@@ -288,6 +288,25 @@
               }
             }
           }
+        },
+        "squad": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "windowMinutes"
+          ],
+          "description": "Squad buy (step 8): present only when the organiser switched it on for the event. windowMinutes is how long a started squad holds its seats (10 minutes to 48 hours).",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "windowMinutes": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 2880
+            }
+          }
         }
       }
     },

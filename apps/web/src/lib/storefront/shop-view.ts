@@ -69,6 +69,7 @@ export function shopEventFromSnapshot(snap: SaleSnapshot, map: string | null, re
       snapshotId: snap.snapshotId,
       version: snap.version,
       maxPerAccount: snap.rules.maxPerAccount,
+      squad: snap.rules.squad?.enabled ? { windowMinutes: snap.rules.squad.windowMinutes } : null,
       pools: snap.pools.map((p) => ({ poolId: p.poolId, scope: p.scope, capacity: p.instances[0]?.capacity ?? 0 })),
       renderedAt: renderedAt.toISOString(),
     },

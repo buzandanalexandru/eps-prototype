@@ -22,6 +22,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/httpx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/version"
 )
 
@@ -42,6 +43,8 @@ type Server struct {
 	Sim *simulation.Service
 	// Tickets, codes, the trip wallet and the door (step 7): nil without a database.
 	Tickets *Tickets
+	// Squad buy (step 8): nil without a database.
+	Squads *squad.Service
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)

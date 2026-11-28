@@ -25,6 +25,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CreateSquadRequestLocale.
+const (
+	CreateSquadRequestLocaleEn CreateSquadRequestLocale = "en"
+	CreateSquadRequestLocaleRo CreateSquadRequestLocale = "ro"
+)
+
+// Valid indicates whether the value is a known member of the CreateSquadRequestLocale enum.
+func (e CreateSquadRequestLocale) Valid() bool {
+	switch e {
+	case CreateSquadRequestLocaleEn:
+		return true
+	case CreateSquadRequestLocaleRo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DoorScansResultResultsResult.
 const (
 	DoorScansResultResultsResultAdmitted DoorScansResultResultsResult = "admitted"
@@ -213,22 +231,22 @@ func (e InstanceAvailabilityStatus) Valid() bool {
 
 // Defines values for OrderViewAccess.
 const (
-	Buyer       OrderViewAccess = "buyer"
-	ExpiredLink OrderViewAccess = "expired_link"
-	Link        OrderViewAccess = "link"
-	ViewLink    OrderViewAccess = "view_link"
+	OrderViewAccessBuyer       OrderViewAccess = "buyer"
+	OrderViewAccessExpiredLink OrderViewAccess = "expired_link"
+	OrderViewAccessLink        OrderViewAccess = "link"
+	OrderViewAccessViewLink    OrderViewAccess = "view_link"
 )
 
 // Valid indicates whether the value is a known member of the OrderViewAccess enum.
 func (e OrderViewAccess) Valid() bool {
 	switch e {
-	case Buyer:
+	case OrderViewAccessBuyer:
 		return true
-	case ExpiredLink:
+	case OrderViewAccessExpiredLink:
 		return true
-	case Link:
+	case OrderViewAccessLink:
 		return true
-	case ViewLink:
+	case OrderViewAccessViewLink:
 		return true
 	default:
 		return false
@@ -730,6 +748,138 @@ func (e SimulationRunState) Valid() bool {
 	}
 }
 
+// Defines values for SquadLinkSeatStatus.
+const (
+	SquadLinkSeatStatusClaimed  SquadLinkSeatStatus = "claimed"
+	SquadLinkSeatStatusCovered  SquadLinkSeatStatus = "covered"
+	SquadLinkSeatStatusJoined   SquadLinkSeatStatus = "joined"
+	SquadLinkSeatStatusOpen     SquadLinkSeatStatus = "open"
+	SquadLinkSeatStatusPaid     SquadLinkSeatStatus = "paid"
+	SquadLinkSeatStatusPaying   SquadLinkSeatStatus = "paying"
+	SquadLinkSeatStatusReleased SquadLinkSeatStatus = "released"
+)
+
+// Valid indicates whether the value is a known member of the SquadLinkSeatStatus enum.
+func (e SquadLinkSeatStatus) Valid() bool {
+	switch e {
+	case SquadLinkSeatStatusClaimed:
+		return true
+	case SquadLinkSeatStatusCovered:
+		return true
+	case SquadLinkSeatStatusJoined:
+		return true
+	case SquadLinkSeatStatusOpen:
+		return true
+	case SquadLinkSeatStatusPaid:
+		return true
+	case SquadLinkSeatStatusPaying:
+		return true
+	case SquadLinkSeatStatusReleased:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SquadSeatStatus.
+const (
+	SquadSeatStatusClaimed  SquadSeatStatus = "claimed"
+	SquadSeatStatusCovered  SquadSeatStatus = "covered"
+	SquadSeatStatusJoined   SquadSeatStatus = "joined"
+	SquadSeatStatusOpen     SquadSeatStatus = "open"
+	SquadSeatStatusPaid     SquadSeatStatus = "paid"
+	SquadSeatStatusPaying   SquadSeatStatus = "paying"
+	SquadSeatStatusReleased SquadSeatStatus = "released"
+)
+
+// Valid indicates whether the value is a known member of the SquadSeatStatus enum.
+func (e SquadSeatStatus) Valid() bool {
+	switch e {
+	case SquadSeatStatusClaimed:
+		return true
+	case SquadSeatStatusCovered:
+		return true
+	case SquadSeatStatusJoined:
+		return true
+	case SquadSeatStatusOpen:
+		return true
+	case SquadSeatStatusPaid:
+		return true
+	case SquadSeatStatusPaying:
+		return true
+	case SquadSeatStatusReleased:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SquadViewCurrency.
+const (
+	SquadViewCurrencyEUR SquadViewCurrency = "EUR"
+	SquadViewCurrencyRON SquadViewCurrency = "RON"
+)
+
+// Valid indicates whether the value is a known member of the SquadViewCurrency enum.
+func (e SquadViewCurrency) Valid() bool {
+	switch e {
+	case SquadViewCurrencyEUR:
+		return true
+	case SquadViewCurrencyRON:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SquadViewRole.
+const (
+	SquadViewRoleLeader SquadViewRole = "leader"
+	SquadViewRoleLink   SquadViewRole = "link"
+	SquadViewRoleMember SquadViewRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the SquadViewRole enum.
+func (e SquadViewRole) Valid() bool {
+	switch e {
+	case SquadViewRoleLeader:
+		return true
+	case SquadViewRoleLink:
+		return true
+	case SquadViewRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SquadViewState.
+const (
+	SquadViewStateActive   SquadViewState = "active"
+	SquadViewStateClosed   SquadViewState = "closed"
+	SquadViewStateComplete SquadViewState = "complete"
+	SquadViewStateExpired  SquadViewState = "expired"
+	SquadViewStateForming  SquadViewState = "forming"
+)
+
+// Valid indicates whether the value is a known member of the SquadViewState enum.
+func (e SquadViewState) Valid() bool {
+	switch e {
+	case SquadViewStateActive:
+		return true
+	case SquadViewStateClosed:
+		return true
+	case SquadViewStateComplete:
+		return true
+	case SquadViewStateExpired:
+		return true
+	case SquadViewStateForming:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketItemState.
 const (
 	TicketItemStateCancelled TicketItemState = "cancelled"
@@ -771,16 +921,16 @@ func (e TopupRequestCurrency) Valid() bool {
 
 // Defines values for TopupRequestLocale.
 const (
-	En TopupRequestLocale = "en"
-	Ro TopupRequestLocale = "ro"
+	TopupRequestLocaleEn TopupRequestLocale = "en"
+	TopupRequestLocaleRo TopupRequestLocale = "ro"
 )
 
 // Valid indicates whether the value is a known member of the TopupRequestLocale enum.
 func (e TopupRequestLocale) Valid() bool {
 	switch e {
-	case En:
+	case TopupRequestLocaleEn:
 		return true
-	case Ro:
+	case TopupRequestLocaleRo:
 		return true
 	default:
 		return false
@@ -962,6 +1112,22 @@ type ClaimResult struct {
 
 // CreateOrderRequest defines model for CreateOrderRequest.
 type CreateOrderRequest = checkout.CreateRequest
+
+// CreateSquadRequest defines model for CreateSquadRequest.
+type CreateSquadRequest struct {
+	EventId  openapi_types.UUID `json:"eventId"`
+	Instance *string            `json:"instance,omitempty"`
+
+	// LeaderName The first name or initials friends see (never an email).
+	LeaderName string                    `json:"leaderName"`
+	Locale     *CreateSquadRequestLocale `json:"locale,omitempty"`
+	ProductId  openapi_types.UUID        `json:"productId"`
+	Size       int                       `json:"size"`
+	Version    int                       `json:"version"`
+}
+
+// CreateSquadRequestLocale defines model for CreateSquadRequest.Locale.
+type CreateSquadRequestLocale string
 
 // DoorDevice defines model for DoorDevice.
 type DoorDevice struct {
@@ -1155,6 +1321,12 @@ type InstanceAvailability struct {
 // InstanceAvailabilityStatus defines model for InstanceAvailability.Status.
 type InstanceAvailabilityStatus string
 
+// JoinSquadRequest defines model for JoinSquadRequest.
+type JoinSquadRequest struct {
+	// DisplayName The first name or initials the leader sees.
+	DisplayName string `json:"displayName"`
+}
+
 // L10n defines model for L10n.
 type L10n struct {
 	En string `json:"en"`
@@ -1247,9 +1419,12 @@ type OrderView struct {
 	SavedCards  []SavedCard `json:"savedCards"`
 
 	// ServerTime The core's clock, so the timer counts down from the server deadline.
-	ServerTime      time.Time      `json:"serverTime"`
-	SnapshotVersion int            `json:"snapshotVersion"`
-	State           OrderViewState `json:"state"`
+	ServerTime      time.Time `json:"serverTime"`
+	SnapshotVersion int       `json:"snapshotVersion"`
+
+	// SquadId The squad this order is a seat of (step 8).
+	SquadId *openapi_types.UUID `json:"squadId,omitempty"`
+	State   OrderViewState      `json:"state"`
 
 	// TicketsToken A guest's signed tickets link (step 7), once the order is issued; opens /t/<token>.
 	TicketsToken *string `json:"ticketsToken,omitempty"`
@@ -1700,6 +1875,84 @@ type SimulationRun struct {
 // SimulationRunState defines model for SimulationRun.State.
 type SimulationRunState string
 
+// SquadCreated defines model for SquadCreated.
+type SquadCreated struct {
+	LeaderOrderId openapi_types.UUID `json:"leaderOrderId"`
+	Squad         SquadView          `json:"squad"`
+}
+
+// SquadJoined defines model for SquadJoined.
+type SquadJoined struct {
+	OrderId openapi_types.UUID `json:"orderId"`
+	Squad   SquadView          `json:"squad"`
+}
+
+// SquadLinkSeat defines model for SquadLinkSeat.
+type SquadLinkSeat struct {
+	CanClaim bool                `json:"canClaim"`
+	CanJoin  bool                `json:"canJoin"`
+	Leader   bool                `json:"leader"`
+	Mine     bool                `json:"mine"`
+	No       int                 `json:"no"`
+	OrderId  *openapi_types.UUID `json:"orderId,omitempty"`
+
+	// Refunded The caller paid after the spot was released, and the payment was refunded.
+	Refunded bool                `json:"refunded"`
+	Status   SquadLinkSeatStatus `json:"status"`
+}
+
+// SquadLinkSeatStatus defines model for SquadLinkSeat.Status.
+type SquadLinkSeatStatus string
+
+// SquadSeat defines model for SquadSeat.
+type SquadSeat struct {
+	// DisplayName Leader views only.
+	DisplayName *string `json:"displayName,omitempty"`
+
+	// Link Leader views only, unpaid and covered seats; the seat link's token.
+	Link   *string         `json:"link,omitempty"`
+	No     int             `json:"no"`
+	Status SquadSeatStatus `json:"status"`
+	You    *bool           `json:"you,omitempty"`
+}
+
+// SquadSeatStatus defines model for SquadSeat.Status.
+type SquadSeatStatus string
+
+// SquadView defines model for SquadView.
+type SquadView struct {
+	Currency      SquadViewCurrency   `json:"currency"`
+	Deadline      time.Time           `json:"deadline"`
+	EventId       openapi_types.UUID  `json:"eventId"`
+	EventName     *L10n               `json:"eventName,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+	Instalments   bool                `json:"instalments"`
+	Instance      *string             `json:"instance,omitempty"`
+	LeaderName    string              `json:"leaderName"`
+	LeaderOrderId *openapi_types.UUID `json:"leaderOrderId,omitempty"`
+	Paid          int                 `json:"paid"`
+	ProductName   *L10n               `json:"productName,omitempty"`
+	Role          SquadViewRole       `json:"role"`
+	Seat          *SquadLinkSeat      `json:"seat,omitempty"`
+	Seats         []SquadSeat         `json:"seats"`
+	ServerTime    time.Time           `json:"serverTime"`
+	Size          int                 `json:"size"`
+	State         SquadViewState      `json:"state"`
+
+	// UnitAllInMinor An amount in minor units (bani, cents).
+	UnitAllInMinor Money `json:"unitAllInMinor"`
+	WindowMinutes  int   `json:"windowMinutes"`
+}
+
+// SquadViewCurrency defines model for SquadView.Currency.
+type SquadViewCurrency string
+
+// SquadViewRole defines model for SquadView.Role.
+type SquadViewRole string
+
+// SquadViewState defines model for SquadView.State.
+type SquadViewState string
+
 // StandPaymentRequest defines model for StandPaymentRequest.
 type StandPaymentRequest struct {
 	AmountMinor int64 `json:"amountMinor"`
@@ -1929,11 +2182,20 @@ type RunId = openapi_types.UUID
 // SaleId defines model for SaleId.
 type SaleId = openapi_types.UUID
 
+// SeatNo defines model for SeatNo.
+type SeatNo = int
+
 // Session defines model for Session.
 type Session = string
 
 // SessionRequired defines model for SessionRequired.
 type SessionRequired = string
+
+// SquadId defines model for SquadId.
+type SquadId = openapi_types.UUID
+
+// SquadToken defines model for SquadToken.
+type SquadToken = string
 
 // Tab defines model for Tab.
 type Tab = string
@@ -2102,6 +2364,17 @@ type DeleteSavedCardParams struct {
 	OrganiserId OrganiserQuery `form:"organiserId" json:"organiserId"`
 }
 
+// CreateSquadParams defines parameters for CreateSquad.
+type CreateSquadParams struct {
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// XEPSPass The waiting room's signed pass (required on sales with a waiting room).
+	XEPSPass *Pass `json:"X-EPS-Pass,omitempty"`
+
+	// XEPSSession The browser's session secret the pass is bound to.
+	XEPSSession *Session `json:"X-EPS-Session,omitempty"`
+}
+
 // GetWalletParams defines parameters for GetWallet.
 type GetWalletParams struct {
 	Currency *GetWalletParamsCurrency `form:"currency,omitempty" json:"currency,omitempty"`
@@ -2180,6 +2453,12 @@ type VerifyOrderOtpJSONRequestBody VerifyOrderOtpJSONBody
 
 // PayOrderJSONRequestBody defines body for PayOrder for application/json ContentType.
 type PayOrderJSONRequestBody = PayRequest
+
+// JoinSquadJSONRequestBody defines body for JoinSquad for application/json ContentType.
+type JoinSquadJSONRequestBody = JoinSquadRequest
+
+// CreateSquadJSONRequestBody defines body for CreateSquad for application/json ContentType.
+type CreateSquadJSONRequestBody = CreateSquadRequest
 
 // TopUpWalletJSONRequestBody defines body for TopUpWallet for application/json ContentType.
 type TopUpWalletJSONRequestBody = TopupRequest
@@ -2342,6 +2621,30 @@ type ServerInterface interface {
 	// DeleteSavedCard Delete a saved card and revoke its provider token
 	// (DELETE /v1/shop/saved-cards/{cardId})
 	DeleteSavedCard(w http.ResponseWriter, r *http.Request, cardId openapi_types.UUID, params DeleteSavedCardParams)
+	// GetSquadLink What a seat link shows (event, leader's name, share price, deadline, paid count, this seat)
+	// (GET /v1/shop/squad-links/{squadToken})
+	GetSquadLink(w http.ResponseWriter, r *http.Request, squadToken SquadToken)
+	// ClaimSquadSeat Claim the ticket the leader covered for this seat (signed-in accounts)
+	// (POST /v1/shop/squad-links/{squadToken}/claim)
+	ClaimSquadSeat(w http.ResponseWriter, r *http.Request, squadToken SquadToken)
+	// JoinSquad Take the seat a link opens, to pay its share (no pass needed; the caller's own cap is checked)
+	// (POST /v1/shop/squad-links/{squadToken}/join)
+	JoinSquad(w http.ResponseWriter, r *http.Request, squadToken SquadToken)
+	// CreateSquad Start a squad (step 8, squad buy)
+	// (POST /v1/shop/squads)
+	CreateSquad(w http.ResponseWriter, r *http.Request, params CreateSquadParams)
+	// GetSquad A squad for its leader (seats, names, links) or a member (states only)
+	// (GET /v1/shop/squads/{squadId})
+	GetSquad(w http.ResponseWriter, r *http.Request, squadId SquadId)
+	// CoverSquadSeat The leader takes over an unpaid seat to pay it (the friend may claim the ticket later)
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/cover)
+	CoverSquadSeat(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo)
+	// ReplaceSquadLink Give an unpaid seat a new link (the old one stops working); leader only
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/link)
+	ReplaceSquadLink(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo)
+	// ReleaseSquadSeat Give an unpaid seat back to stock at once; leader only
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/release)
+	ReleaseSquadSeat(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo)
 	// ListWallets The caller's EPS Wallet balances, one per organiser (simulated money)
 	// (GET /v1/shop/wallets)
 	ListWallets(w http.ResponseWriter, r *http.Request)
@@ -4324,6 +4627,294 @@ func (siw *ServerInterfaceWrapper) DeleteSavedCard(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSquadLink operation middleware
+func (siw *ServerInterfaceWrapper) GetSquadLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadToken" -------------
+	var squadToken SquadToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadToken", r.PathValue("squadToken"), &squadToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadToken", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSquadLink(w, r, squadToken)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClaimSquadSeat operation middleware
+func (siw *ServerInterfaceWrapper) ClaimSquadSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadToken" -------------
+	var squadToken SquadToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadToken", r.PathValue("squadToken"), &squadToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadToken", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClaimSquadSeat(w, r, squadToken)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinSquad operation middleware
+func (siw *ServerInterfaceWrapper) JoinSquad(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadToken" -------------
+	var squadToken SquadToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadToken", r.PathValue("squadToken"), &squadToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadToken", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinSquad(w, r, squadToken)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSquad operation middleware
+func (siw *ServerInterfaceWrapper) CreateSquad(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateSquadParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	// ------------- Optional header parameter "X-EPS-Pass" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-EPS-Pass")]; found {
+		var XEPSPass Pass
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-EPS-Pass", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-EPS-Pass", valueList[0], &XEPSPass, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-EPS-Pass", Err: err})
+			return
+		}
+
+		params.XEPSPass = &XEPSPass
+
+	}
+
+	// ------------- Optional header parameter "X-EPS-Session" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-EPS-Session")]; found {
+		var XEPSSession Session
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-EPS-Session", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-EPS-Session", valueList[0], &XEPSSession, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-EPS-Session", Err: err})
+			return
+		}
+
+		params.XEPSSession = &XEPSSession
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSquad(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSquad operation middleware
+func (siw *ServerInterfaceWrapper) GetSquad(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadId" -------------
+	var squadId SquadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadId", r.PathValue("squadId"), &squadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSquad(w, r, squadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CoverSquadSeat operation middleware
+func (siw *ServerInterfaceWrapper) CoverSquadSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadId" -------------
+	var squadId SquadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadId", r.PathValue("squadId"), &squadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seatNo" -------------
+	var seatNo SeatNo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seatNo", r.PathValue("seatNo"), &seatNo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seatNo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CoverSquadSeat(w, r, squadId, seatNo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceSquadLink operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceSquadLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadId" -------------
+	var squadId SquadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadId", r.PathValue("squadId"), &squadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seatNo" -------------
+	var seatNo SeatNo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seatNo", r.PathValue("seatNo"), &seatNo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seatNo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceSquadLink(w, r, squadId, seatNo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseSquadSeat operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseSquadSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "squadId" -------------
+	var squadId SquadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "squadId", r.PathValue("squadId"), &squadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "squadId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seatNo" -------------
+	var seatNo SeatNo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seatNo", r.PathValue("seatNo"), &seatNo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seatNo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseSquadSeat(w, r, squadId, seatNo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWallets operation middleware
 func (siw *ServerInterfaceWrapper) ListWallets(w http.ResponseWriter, r *http.Request) {
 
@@ -4791,6 +5382,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/wallets/{organiserId}", wrapper.GetWallet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/wallets/{organiserId}/topups", wrapper.TopUpWallet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/wallets/{organiserId}/topups/{attemptId}", wrapper.GetTopup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squads", wrapper.CreateSquad)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/squads/{squadId}", wrapper.GetSquad)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squads/{squadId}/seats/{seatNo}/link", wrapper.ReplaceSquadLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squads/{squadId}/seats/{seatNo}/release", wrapper.ReleaseSquadSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squads/{squadId}/seats/{seatNo}/cover", wrapper.CoverSquadSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/squad-links/{squadToken}", wrapper.GetSquadLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squad-links/{squadToken}/join", wrapper.JoinSquad)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/squad-links/{squadToken}/claim", wrapper.ClaimSquadSeat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organiser/payments/providers", wrapper.GetPaymentProviders)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organiser/payments/providers/{provider}/knobs", wrapper.SetProviderKnobs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/wallets/{organiserId}/pay-code", wrapper.CreatePayCode)
@@ -6998,6 +7597,323 @@ func (response DeleteSavedCarddefaultApplicationProblemPlusJSONResponse) VisitDe
 	return err
 }
 
+type GetSquadLinkRequestObject struct {
+	SquadToken SquadToken `json:"squadToken"`
+}
+
+type GetSquadLinkResponseObject interface {
+	VisitGetSquadLinkResponse(w http.ResponseWriter) error
+}
+
+type GetSquadLink200JSONResponse SquadView
+
+func (response GetSquadLink200JSONResponse) VisitGetSquadLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSquadLinkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSquadLinkdefaultApplicationProblemPlusJSONResponse) VisitGetSquadLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimSquadSeatRequestObject struct {
+	SquadToken SquadToken `json:"squadToken"`
+}
+
+type ClaimSquadSeatResponseObject interface {
+	VisitClaimSquadSeatResponse(w http.ResponseWriter) error
+}
+
+type ClaimSquadSeat200JSONResponse SquadView
+
+func (response ClaimSquadSeat200JSONResponse) VisitClaimSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimSquadSeatdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ClaimSquadSeatdefaultApplicationProblemPlusJSONResponse) VisitClaimSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinSquadRequestObject struct {
+	SquadToken SquadToken `json:"squadToken"`
+	Body       *JoinSquadJSONRequestBody
+}
+
+type JoinSquadResponseObject interface {
+	VisitJoinSquadResponse(w http.ResponseWriter) error
+}
+
+type JoinSquad200JSONResponse SquadJoined
+
+func (response JoinSquad200JSONResponse) VisitJoinSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinSquaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response JoinSquaddefaultApplicationProblemPlusJSONResponse) VisitJoinSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSquadRequestObject struct {
+	Params CreateSquadParams
+	Body   *CreateSquadJSONRequestBody
+}
+
+type CreateSquadResponseObject interface {
+	VisitCreateSquadResponse(w http.ResponseWriter) error
+}
+
+type CreateSquad201JSONResponse SquadCreated
+
+func (response CreateSquad201JSONResponse) VisitCreateSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSquaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSquaddefaultApplicationProblemPlusJSONResponse) VisitCreateSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSquadRequestObject struct {
+	SquadId SquadId `json:"squadId"`
+}
+
+type GetSquadResponseObject interface {
+	VisitGetSquadResponse(w http.ResponseWriter) error
+}
+
+type GetSquad200JSONResponse SquadView
+
+func (response GetSquad200JSONResponse) VisitGetSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSquaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSquaddefaultApplicationProblemPlusJSONResponse) VisitGetSquadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CoverSquadSeatRequestObject struct {
+	SquadId SquadId `json:"squadId"`
+	SeatNo  SeatNo  `json:"seatNo"`
+}
+
+type CoverSquadSeatResponseObject interface {
+	VisitCoverSquadSeatResponse(w http.ResponseWriter) error
+}
+
+type CoverSquadSeat200JSONResponse SquadJoined
+
+func (response CoverSquadSeat200JSONResponse) VisitCoverSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CoverSquadSeatdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CoverSquadSeatdefaultApplicationProblemPlusJSONResponse) VisitCoverSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceSquadLinkRequestObject struct {
+	SquadId SquadId `json:"squadId"`
+	SeatNo  SeatNo  `json:"seatNo"`
+}
+
+type ReplaceSquadLinkResponseObject interface {
+	VisitReplaceSquadLinkResponse(w http.ResponseWriter) error
+}
+
+type ReplaceSquadLink200JSONResponse SquadView
+
+func (response ReplaceSquadLink200JSONResponse) VisitReplaceSquadLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceSquadLinkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceSquadLinkdefaultApplicationProblemPlusJSONResponse) VisitReplaceSquadLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSquadSeatRequestObject struct {
+	SquadId SquadId `json:"squadId"`
+	SeatNo  SeatNo  `json:"seatNo"`
+}
+
+type ReleaseSquadSeatResponseObject interface {
+	VisitReleaseSquadSeatResponse(w http.ResponseWriter) error
+}
+
+type ReleaseSquadSeat200JSONResponse SquadView
+
+func (response ReleaseSquadSeat200JSONResponse) VisitReleaseSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSquadSeatdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReleaseSquadSeatdefaultApplicationProblemPlusJSONResponse) VisitReleaseSquadSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWalletsRequestObject struct {
 }
 
@@ -7602,6 +8518,30 @@ type StrictServerInterface interface {
 	// DeleteSavedCard Delete a saved card and revoke its provider token
 	// (DELETE /v1/shop/saved-cards/{cardId})
 	DeleteSavedCard(ctx context.Context, request DeleteSavedCardRequestObject) (DeleteSavedCardResponseObject, error)
+	// GetSquadLink What a seat link shows (event, leader's name, share price, deadline, paid count, this seat)
+	// (GET /v1/shop/squad-links/{squadToken})
+	GetSquadLink(ctx context.Context, request GetSquadLinkRequestObject) (GetSquadLinkResponseObject, error)
+	// ClaimSquadSeat Claim the ticket the leader covered for this seat (signed-in accounts)
+	// (POST /v1/shop/squad-links/{squadToken}/claim)
+	ClaimSquadSeat(ctx context.Context, request ClaimSquadSeatRequestObject) (ClaimSquadSeatResponseObject, error)
+	// JoinSquad Take the seat a link opens, to pay its share (no pass needed; the caller's own cap is checked)
+	// (POST /v1/shop/squad-links/{squadToken}/join)
+	JoinSquad(ctx context.Context, request JoinSquadRequestObject) (JoinSquadResponseObject, error)
+	// CreateSquad Start a squad (step 8, squad buy)
+	// (POST /v1/shop/squads)
+	CreateSquad(ctx context.Context, request CreateSquadRequestObject) (CreateSquadResponseObject, error)
+	// GetSquad A squad for its leader (seats, names, links) or a member (states only)
+	// (GET /v1/shop/squads/{squadId})
+	GetSquad(ctx context.Context, request GetSquadRequestObject) (GetSquadResponseObject, error)
+	// CoverSquadSeat The leader takes over an unpaid seat to pay it (the friend may claim the ticket later)
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/cover)
+	CoverSquadSeat(ctx context.Context, request CoverSquadSeatRequestObject) (CoverSquadSeatResponseObject, error)
+	// ReplaceSquadLink Give an unpaid seat a new link (the old one stops working); leader only
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/link)
+	ReplaceSquadLink(ctx context.Context, request ReplaceSquadLinkRequestObject) (ReplaceSquadLinkResponseObject, error)
+	// ReleaseSquadSeat Give an unpaid seat back to stock at once; leader only
+	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/release)
+	ReleaseSquadSeat(ctx context.Context, request ReleaseSquadSeatRequestObject) (ReleaseSquadSeatResponseObject, error)
 	// ListWallets The caller's EPS Wallet balances, one per organiser (simulated money)
 	// (GET /v1/shop/wallets)
 	ListWallets(ctx context.Context, request ListWalletsRequestObject) (ListWalletsResponseObject, error)
@@ -9140,6 +10080,231 @@ func (sh *strictHandler) DeleteSavedCard(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetSquadLink operation middleware
+func (sh *strictHandler) GetSquadLink(w http.ResponseWriter, r *http.Request, squadToken SquadToken) {
+	var request GetSquadLinkRequestObject
+
+	request.SquadToken = squadToken
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSquadLink(ctx, request.(GetSquadLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSquadLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSquadLinkResponseObject); ok {
+		if err := validResponse.VisitGetSquadLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClaimSquadSeat operation middleware
+func (sh *strictHandler) ClaimSquadSeat(w http.ResponseWriter, r *http.Request, squadToken SquadToken) {
+	var request ClaimSquadSeatRequestObject
+
+	request.SquadToken = squadToken
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClaimSquadSeat(ctx, request.(ClaimSquadSeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClaimSquadSeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClaimSquadSeatResponseObject); ok {
+		if err := validResponse.VisitClaimSquadSeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinSquad operation middleware
+func (sh *strictHandler) JoinSquad(w http.ResponseWriter, r *http.Request, squadToken SquadToken) {
+	var request JoinSquadRequestObject
+
+	request.SquadToken = squadToken
+
+	var body JoinSquadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinSquad(ctx, request.(JoinSquadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinSquad")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinSquadResponseObject); ok {
+		if err := validResponse.VisitJoinSquadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSquad operation middleware
+func (sh *strictHandler) CreateSquad(w http.ResponseWriter, r *http.Request, params CreateSquadParams) {
+	var request CreateSquadRequestObject
+
+	request.Params = params
+
+	var body CreateSquadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSquad(ctx, request.(CreateSquadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSquad")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSquadResponseObject); ok {
+		if err := validResponse.VisitCreateSquadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSquad operation middleware
+func (sh *strictHandler) GetSquad(w http.ResponseWriter, r *http.Request, squadId SquadId) {
+	var request GetSquadRequestObject
+
+	request.SquadId = squadId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSquad(ctx, request.(GetSquadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSquad")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSquadResponseObject); ok {
+		if err := validResponse.VisitGetSquadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CoverSquadSeat operation middleware
+func (sh *strictHandler) CoverSquadSeat(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo) {
+	var request CoverSquadSeatRequestObject
+
+	request.SquadId = squadId
+	request.SeatNo = seatNo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CoverSquadSeat(ctx, request.(CoverSquadSeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CoverSquadSeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CoverSquadSeatResponseObject); ok {
+		if err := validResponse.VisitCoverSquadSeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceSquadLink operation middleware
+func (sh *strictHandler) ReplaceSquadLink(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo) {
+	var request ReplaceSquadLinkRequestObject
+
+	request.SquadId = squadId
+	request.SeatNo = seatNo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplaceSquadLink(ctx, request.(ReplaceSquadLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceSquadLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceSquadLinkResponseObject); ok {
+		if err := validResponse.VisitReplaceSquadLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseSquadSeat operation middleware
+func (sh *strictHandler) ReleaseSquadSeat(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo) {
+	var request ReleaseSquadSeatRequestObject
+
+	request.SquadId = squadId
+	request.SeatNo = seatNo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReleaseSquadSeat(ctx, request.(ReleaseSquadSeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseSquadSeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseSquadSeatResponseObject); ok {
+		if err := validResponse.VisitReleaseSquadSeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListWallets operation middleware
 func (sh *strictHandler) ListWallets(w http.ResponseWriter, r *http.Request) {
 	var request ListWalletsRequestObject
@@ -9443,249 +10608,272 @@ func (sh *strictHandler) GetWhoami(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"0vjlly//NwAA//8=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

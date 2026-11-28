@@ -24,6 +24,7 @@ import {
   setDaysAction,
   setEventFeePolicyAction,
   setRulesAction,
+  setSquadAction,
 } from "../../actions";
 
 export const metadata = { title: "Event" };
@@ -197,6 +198,25 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </Label>
           </div>
           <Hint>{t("maxPerOrderHint")}</Hint>
+        </ActionForm>
+      </Card>
+
+      <Card id="squad">
+        <h2 className="font-semibold">{t("squadTitle")}</h2>
+        <Hint>{t("squadHint")}</Hint>
+        <p className="text-sm" data-testid="squad-summary">
+          {ev.squad_enabled ? t("squadOn", { n: ev.squad_window_minutes }) : t("squadOff")}
+        </p>
+        <ActionForm action={setSquadAction.bind(null, ev.id)} submit={t("saveSquad")} testId="squad-form">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Check name="squadEnabled" label={t("squadEnabled")} defaultChecked={ev.squad_enabled} data-testid="squad-enabled" />
+            <Label>
+              {t("squadWindow")}
+              <Input name="squadWindow" inputMode="numeric" defaultValue={ev.squad_window_minutes} data-testid="squad-window" />
+              <FieldError name="windowMinutes" />
+            </Label>
+          </div>
+          <Hint>{t("squadPublishHint")}</Hint>
         </ActionForm>
       </Card>
 

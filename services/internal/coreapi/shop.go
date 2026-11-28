@@ -538,6 +538,7 @@ func (s *Server) PayOrder(ctx context.Context, req api.PayOrderRequestObject) (a
 		if err != nil {
 			return s.fail(ctx, err), nil
 		}
+		s.settleSquad(ctx, paid)
 		return okRaw(map[string]any{"order": s.viewOf(ctx, paid, access)}), nil
 	}
 	ret, allowed := s.returnURL(ctx, o.OrganiserID, token(body.ReturnUrl))
@@ -577,10 +578,17 @@ func (s *Server) CancelOrder(ctx context.Context, req api.CancelOrderRequestObje
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
+	// Step 8: a friend's seat order goes back to the squad (its unit stays held for it).
+	if left, handled, err := s.leaveSquad(ctx, o); err != nil {
+		return s.fail(ctx, err), nil
+	} else if handled {
+		return okRaw(s.viewOf(ctx, left, access)), nil
+	}
 	o, err = s.Shop.Checkout.Cancel(ctx, o)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
+	s.settleSquad(ctx, o)
 	return okRaw(s.viewOf(ctx, o, access)), nil
 }
 

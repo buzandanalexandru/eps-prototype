@@ -122,6 +122,10 @@ func (w *Sweeper) SweepOrphans(ctx context.Context, grace time.Duration) (int, e
 		}
 		for _, hid := range ids {
 			orderID, _, _ := strings.Cut(hid, "_")
+			// A squad seat's hold is carried by the seat's current order (step 8, design D1).
+			if cur, err := w.Svc.SeatOrderOfHold(ctx, org, hid); err == nil && cur != "" {
+				orderID = cur
+			}
 			o, err := w.Svc.GetIn(ctx, org, orderID)
 			if err != nil && err != ErrNotFound {
 				continue

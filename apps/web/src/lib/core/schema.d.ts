@@ -406,6 +406,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shop/squads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a squad (step 8, squad buy)
+         * @description Holds `size` units of one ticket product together, all or none, under the leader's pass and
+         *     caps (every seat counts against the leader until a friend pays it), and returns the squad with
+         *     the leader's own order (seat 1), which the leader pays first through the normal checkout. The
+         *     squad then holds its seats for the squad window from the sale snapshot. A repeat with the same
+         *     Idempotency-Key and body returns the same squad.
+         */
+        post: operations["createSquad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squads/{squadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A squad for its leader (seats, names, links) or a member (states only) */
+        get: operations["getSquad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squads/{squadId}/seats/{seatNo}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an unpaid seat a new link (the old one stops working); leader only */
+        post: operations["replaceSquadLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squads/{squadId}/seats/{seatNo}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an unpaid seat back to stock at once; leader only */
+        post: operations["releaseSquadSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squads/{squadId}/seats/{seatNo}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The leader takes over an unpaid seat to pay it (the friend may claim the ticket later) */
+        post: operations["coverSquadSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squad-links/{squadToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a seat link shows (event, leader's name, share price, deadline, paid count, this seat)
+         * @description For anyone with the link (signed in or a guest). An unknown or replaced link is 404; repeated
+         *     unknown links from one client are rate limited (429).
+         */
+        get: operations["getSquadLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squad-links/{squadToken}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the seat a link opens, to pay its share (no pass needed; the caller's own cap is checked) */
+        post: operations["joinSquad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squad-links/{squadToken}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim the ticket the leader covered for this seat (signed-in accounts) */
+        post: operations["claimSquadSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organiser/payments/providers": {
         parameters: {
             query?: never;
@@ -1874,6 +2021,85 @@ export interface components {
         OrderList: {
             orders: components["schemas"]["OrderView"][];
         };
+        CreateSquadRequest: {
+            /** Format: uuid */
+            eventId: string;
+            version: number;
+            /** Format: uuid */
+            productId: string;
+            instance?: string;
+            size: number;
+            /** @description The first name or initials friends see (never an email). */
+            leaderName: string;
+            /** @enum {string} */
+            locale?: "ro" | "en";
+        };
+        JoinSquadRequest: {
+            /** @description The first name or initials the leader sees. */
+            displayName: string;
+        };
+        SquadSeat: {
+            no: number;
+            /** @enum {string} */
+            status: "open" | "joined" | "paying" | "paid" | "covered" | "claimed" | "released";
+            /** @description Leader views only. */
+            displayName?: string;
+            /** @description Leader views only, unpaid and covered seats; the seat link's token. */
+            link?: string;
+            you?: boolean;
+        };
+        SquadLinkSeat: {
+            no: number;
+            /** @enum {string} */
+            status: "open" | "joined" | "paying" | "paid" | "covered" | "claimed" | "released";
+            mine: boolean;
+            /** Format: uuid */
+            orderId?: string;
+            canJoin: boolean;
+            canClaim: boolean;
+            /** @description The caller paid after the spot was released, and the payment was refunded. */
+            refunded: boolean;
+            leader: boolean;
+        };
+        SquadView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            eventId: string;
+            /** @enum {string} */
+            state: "forming" | "active" | "complete" | "closed" | "expired";
+            /** @enum {string} */
+            role: "leader" | "member" | "link";
+            size: number;
+            paid: number;
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            serverTime: string;
+            windowMinutes: number;
+            leaderName: string;
+            eventName?: components["schemas"]["L10n"];
+            productName?: components["schemas"]["L10n"];
+            instance?: string;
+            unitAllInMinor: components["schemas"]["Money"];
+            /** @enum {string} */
+            currency: "RON" | "EUR";
+            seats: components["schemas"]["SquadSeat"][];
+            /** Format: uuid */
+            leaderOrderId?: string;
+            seat?: components["schemas"]["SquadLinkSeat"];
+            instalments: boolean;
+        };
+        SquadCreated: {
+            squad: components["schemas"]["SquadView"];
+            /** Format: uuid */
+            leaderOrderId: string;
+        };
+        SquadJoined: {
+            /** Format: uuid */
+            orderId: string;
+            squad: components["schemas"]["SquadView"];
+        };
         OrderView: {
             /** @description A rehearsal order (step 6, simulated fans; kept out of reports). */
             rehearsal?: boolean;
@@ -1908,6 +2134,11 @@ export interface components {
             };
             detailsGiven: boolean;
             saleId?: string;
+            /**
+             * Format: uuid
+             * @description The squad this order is a seat of (step 8).
+             */
+            squadId?: string;
             /** @description A one-time code must be entered before payment (risk-based OTP, step 5). */
             otpRequired?: boolean;
             /** Format: date-time */
@@ -1978,6 +2209,9 @@ export interface components {
         /** @description The page's tab id (polling is scored per tab). */
         Tab: string;
         SessionRequired: string;
+        SquadId: string;
+        SeatNo: number;
+        SquadToken: string;
         OrderId: string;
         OrganiserId: string;
         OrganiserQuery: string;
@@ -2565,6 +2799,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopupResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSquad: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description The waiting room's signed pass (required on sales with a waiting room). */
+                "X-EPS-Pass"?: components["parameters"]["Pass"];
+                /** @description The browser's session secret the pass is bound to. */
+                "X-EPS-Session"?: components["parameters"]["Session"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSquadRequest"];
+            };
+        };
+        responses: {
+            /** @description The squad, forming, and the leader's order. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSquad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadId: components["parameters"]["SquadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The squad. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceSquadLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadId: components["parameters"]["SquadId"];
+                seatNo: components["parameters"]["SeatNo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The squad with the seat's new link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    releaseSquadSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadId: components["parameters"]["SquadId"];
+                seatNo: components["parameters"]["SeatNo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The squad. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    coverSquadSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadId: components["parameters"]["SquadId"];
+                seatNo: components["parameters"]["SeatNo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The leader's order for the seat, to pay through the normal checkout. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadJoined"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSquadLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadToken: components["parameters"]["SquadToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The squad as this link shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    joinSquad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadToken: components["parameters"]["SquadToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinSquadRequest"];
+            };
+        };
+        responses: {
+            /** @description The caller's order for the seat, to pay through the normal checkout. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadJoined"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    claimSquadSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadToken: components["parameters"]["SquadToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The squad as this link shows it, the seat claimed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadView"];
                 };
             };
             default: components["responses"]["Problem"];

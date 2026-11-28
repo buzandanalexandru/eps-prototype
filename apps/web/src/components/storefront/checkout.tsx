@@ -347,6 +347,14 @@ function OrderScreen(props: ScreenProps) {
         </span>
       </p>
       <Lines order={order} labels={labels} locale={locale} />
+      {order.squadId && (
+        <div className={`${box} flex flex-wrap items-center justify-between gap-2`} data-testid="order-squad">
+          <p className="text-sm">{labels.squadNote}</p>
+          <a href={`${base}/squad?id=${order.squadId}`} className={secondary} data-testid="order-squad-link">
+            {labels.squadNoteLink}
+          </a>
+        </div>
+      )}
       {(order.state === "held" || order.state === "payment_failed" || order.state === "paying") && !ended && (
         <p className="text-lg font-semibold" role="timer" data-testid="hold-timer" data-seconds={left}>
           {fill(labels.holdTimer, { time: clock(left) })}

@@ -19,6 +19,12 @@ const ROUTES: { method: string; path: RegExp }[] = [
   { method: "POST", path: new RegExp(`^wallets/${UUID}/topups$`) },
   { method: "POST", path: new RegExp(`^wallets/${UUID}/pay-code$`) },
   { method: "GET", path: new RegExp(`^wallets/${UUID}/topups/${UUID}$`) },
+  // Squad buy (step 8).
+  { method: "POST", path: /^squads$/ },
+  { method: "GET", path: new RegExp(`^squads/${UUID}$`) },
+  { method: "POST", path: new RegExp(`^squads/${UUID}/seats/([2-9]|10)/(link|release|cover)$`) },
+  { method: "GET", path: /^squad-links\/[A-Za-z0-9_-]{22}$/ },
+  { method: "POST", path: /^squad-links\/[A-Za-z0-9_-]{22}\/(join|claim)$/ },
 ];
 
 // The waiting room (step 5) is the gateway's, not the core's.

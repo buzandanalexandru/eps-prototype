@@ -487,7 +487,10 @@ func (s *Service) claimTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) err
 	if o.BuyerKind != "account" {
 		return nil
 	}
-	list, err := lockTickets(ctx, tx, "order_id = $1 and holder_kind = 'guest' and state <> 'cancelled'", o.ID)
+	// A squad ticket a friend claimed from the leader (step 8) is theirs: a claim of the leader's
+	// guest orders never moves it back.
+	list, err := lockTickets(ctx, tx, `order_id = $1 and holder_kind = 'guest' and state <> 'cancelled'
+		and not exists (select 1 from sales.squad_seats s where s.organiser_id = tickets.organiser_id and s.claimed_ticket_id = tickets.id)`, o.ID)
 	if err != nil {
 		return err
 	}

@@ -133,6 +133,15 @@ type Rules struct {
 		AfterContact []string `json:"afterContact"`
 		Consents     []string `json:"consents"`
 	} `json:"checkoutQuestions"`
+	// Squad is squad buy's switch and window (step 8): nil when the organiser left it off.
+	Squad *SquadRule `json:"squad,omitempty"`
+}
+
+// SquadRule is squad buy on one event (step 8): on or off, and how long a started squad holds its
+// seats (10 minutes to 48 hours).
+type SquadRule struct {
+	Enabled       bool `json:"enabled"`
+	WindowMinutes int  `json:"windowMinutes"`
 }
 
 // Fee is the fee policy and platform fee the prices were computed with.

@@ -36,6 +36,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/service"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/wire"
 )
 
@@ -136,6 +137,10 @@ func main() {
 				}
 				log.Info("ticket backfill done", "orders", n)
 			}()
+			// Step 8: the squad sweep (activation, deadlines, completion) every 2 s: the core settles a
+			// squad at once after a payment, this is the backstop and the deadline clock.
+			squadSvc := wire.Squads(sweep.Checkout.Pool, rdb, sweep.Checkout, nil, log)
+			go (&squad.Sweeper{Svc: squadSvc, Log: log}).Run(lctx, 2*time.Second)
 			cleaner := &simulation.Cleaner{Pool: pool, Redis: rdb, Sales: salesSvc, Log: log}
 			go every(lctx, 30*time.Second, func() {
 				if _, err := cleaner.RunOnce(lctx); err != nil {

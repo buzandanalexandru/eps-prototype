@@ -131,8 +131,9 @@ func IsEventStream(r *http.Request) bool {
 // the first five segments count (review sec M5: latency by route).
 // LogPath is a request path as the access log writes it: a signed ticket link is a capability, so
 // its token is folded (step 7 review sec L2).
+// Squad seat links (step 8) are capabilities too.
 func LogPath(path string) string {
-	if strings.HasPrefix(path, "/v1/ticket-links/") {
+	if strings.HasPrefix(path, "/v1/ticket-links/") || strings.HasPrefix(path, "/v1/shop/squad-links/") {
 		return Route(path)
 	}
 	return path
@@ -144,7 +145,9 @@ func Route(path string) string {
 		parts = parts[:5]
 	}
 	for i, p := range parts {
-		if isID(p) {
+		if i > 0 && (parts[i-1] == "squad-links" || parts[i-1] == "ticket-links") {
+			parts[i] = ":token" // a link's token is never a label or a log line (step 8)
+		} else if isID(p) {
 			parts[i] = ":id"
 		} else if len(p) > 32 {
 			parts[i] = ":x"

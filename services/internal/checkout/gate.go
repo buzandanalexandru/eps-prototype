@@ -26,6 +26,9 @@ type GateHold struct {
 	MaxPerAccount int
 	// HoldMinutes is the snapshot's hold length.
 	HoldMinutes int
+	// Entries (step 8, a squad): the tickets count one per entry id under the person's cap (the
+	// leader's own order and one entry per unpaid seat) instead of all under OrderID.
+	Entries []string
 }
 
 // GateResult is what the gate decided for a hold.

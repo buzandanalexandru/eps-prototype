@@ -234,7 +234,12 @@ func (r *Reconciler) event(ctx context.Context, org, event string) ([]Correction
 		orderID, _, _ := strings.Cut(id, "_")
 		var state, ref string
 		err := db.WithTx(ctx, r.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `select state, hold_ref from sales.orders where id::text = $1`, orderID).Scan(&state, &ref)
+			// A squad seat's hold is carried by the seat's current order, whose id differs from the
+			// hold's once a friend joined (step 8, design D1).
+			return tx.QueryRow(ctx, `select state, hold_ref from sales.orders where id = (select s.order_id from sales.squad_seats s where s.hold_ref = $2)
+				union all
+				select state, hold_ref from sales.orders where id::text = $1 and not exists (select 1 from sales.squad_seats s where s.hold_ref = $2)
+				limit 1`, orderID, id).Scan(&state, &ref)
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return out, err

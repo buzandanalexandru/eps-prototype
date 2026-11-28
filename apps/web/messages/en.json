@@ -191,7 +191,8 @@
     "event_page_slug": "An event page's address is the event's own address.",
     "too_many_events": "A shop shows at most 60 events.",
     "length_required": "The request had no length.",
-    "stale": "The draft was replaced meanwhile."
+    "stale": "The draft was replaced meanwhile.",
+    "squad_window_range": "The squad window is 10 minutes to 48 hours (2,880 minutes)."
   },
   "onboarding": {
     "step": "Step {n} of {of}",
@@ -413,7 +414,15 @@
     "offsetDays": "Move dates by (days)",
     "copy": "Copy as new edition",
     "deleteTitle": "Delete this draft",
-    "delete": "Delete event"
+    "delete": "Delete event",
+    "squadTitle": "Squad buy",
+    "squadHint": "A fan holds tickets for a group; each friend pays their own share from a link. Unpaid shares go back on sale at the squad deadline.",
+    "squadOn": "On · squads hold their seats for {n} minutes",
+    "squadOff": "Off",
+    "squadEnabled": "Offer squad buy",
+    "squadWindow": "Squad window (minutes, 10 to 2,880)",
+    "saveSquad": "Save squad buy",
+    "squadPublishHint": "Takes effect on the shop with the next publish."
   },
   "readiness": {
     "title": "Ready to publish?",

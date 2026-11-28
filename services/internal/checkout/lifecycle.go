@@ -360,6 +360,23 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		case Refunded:
 			out = Outcome{Refund: true}
 			return nil
+		case Expired, Cancelled:
+			// Step 8 (squad buy, design D5): a seat that was released (or handed to someone else)
+			// is never taken again by a late payment; the payment is refunded and no ticket issued.
+			if o.SquadID != nil {
+				_, moved, err := Transition(ctx, tx, orderID, Refunded, "paid after the squad spot was released", ", last_error_code = $4", apperr.SquadSpotGone)
+				if err != nil {
+					return err
+				}
+				if moved {
+					if err := emit(ctx, tx, o, "order.refunded", map[string]any{"reason": apperr.SquadSpotGone}); err != nil {
+						return err
+					}
+				}
+				squadLateRefunds.Inc()
+				out = Outcome{Refund: true}
+				return nil
+			}
 		}
 		// Step 5 (D-7): the cap per person is checked again on the record of truth.
 		if over, err := capOverTx(ctx, tx, o); err != nil {
@@ -419,6 +436,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		if err := capLedgerTx(ctx, tx, o); err != nil {
 			return err
 		}
+		if err := squadTouchTx(ctx, tx, o); err != nil {
+			return err
+		}
 		return emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason})
 	})
 	if err != nil {
@@ -430,6 +450,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 	out.Order, err = s.GetIn(ctx, org, orderID)
 	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil {
 		CountPaid(out.Order)
+	}
+	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil && out.Order.SquadID != nil && s.SquadPaid != nil {
+		s.SquadPaid(context.WithoutCancel(ctx), out.Order)
 	}
 	if err == nil && s.Ended != nil && out.Order != nil && out.Order.SaleID != nil {
 		switch {
@@ -470,6 +493,9 @@ func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason str
 		if err == nil {
 			err = errors.New("checkout: order changed state during payment")
 		}
+		return nil, err
+	}
+	if err := squadTouchTx(ctx, tx, o); err != nil {
 		return nil, err
 	}
 	if err := emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason}); err != nil {

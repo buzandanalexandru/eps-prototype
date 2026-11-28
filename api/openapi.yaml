@@ -29,6 +29,8 @@ tags:
     description: Tickets, rotating codes, the trip wallet and the fan's data (step 7).
   - name: door
     description: Door devices, the door feed and scans (step 7).
+  - name: squads
+    description: Squad buy (step 8).
 paths:
   /healthz:
     get:
@@ -499,6 +501,160 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TopupResult"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads:
+    post:
+      operationId: createSquad
+      summary: Start a squad (step 8, squad buy)
+      description: |
+        Holds `size` units of one ticket product together, all or none, under the leader's pass and
+        caps (every seat counts against the leader until a friend pays it), and returns the squad with
+        the leader's own order (seat 1), which the leader pays first through the normal checkout. The
+        squad then holds its seats for the squad window from the sale snapshot. A repeat with the same
+        Idempotency-Key and body returns the same squad.
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Pass"
+        - $ref: "#/components/parameters/Session"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSquadRequest"
+      responses:
+        "201":
+          description: The squad, forming, and the leader's order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadCreated"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads/{squadId}:
+    get:
+      operationId: getSquad
+      summary: A squad for its leader (seats, names, links) or a member (states only)
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadId"
+      responses:
+        "200":
+          description: The squad.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads/{squadId}/seats/{seatNo}/link:
+    post:
+      operationId: replaceSquadLink
+      summary: Give an unpaid seat a new link (the old one stops working); leader only
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadId"
+        - $ref: "#/components/parameters/SeatNo"
+      responses:
+        "200":
+          description: The squad with the seat's new link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads/{squadId}/seats/{seatNo}/release:
+    post:
+      operationId: releaseSquadSeat
+      summary: Give an unpaid seat back to stock at once; leader only
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadId"
+        - $ref: "#/components/parameters/SeatNo"
+      responses:
+        "200":
+          description: The squad.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads/{squadId}/seats/{seatNo}/cover:
+    post:
+      operationId: coverSquadSeat
+      summary: The leader takes over an unpaid seat to pay it (the friend may claim the ticket later)
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadId"
+        - $ref: "#/components/parameters/SeatNo"
+      responses:
+        "200":
+          description: The leader's order for the seat, to pay through the normal checkout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadJoined"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squad-links/{squadToken}:
+    get:
+      operationId: getSquadLink
+      summary: What a seat link shows (event, leader's name, share price, deadline, paid count, this seat)
+      description: |
+        For anyone with the link (signed in or a guest). An unknown or replaced link is 404; repeated
+        unknown links from one client are rate limited (429).
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadToken"
+      responses:
+        "200":
+          description: The squad as this link shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squad-links/{squadToken}/join:
+    post:
+      operationId: joinSquad
+      summary: Take the seat a link opens, to pay its share (no pass needed; the caller's own cap is checked)
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinSquadRequest"
+      responses:
+        "200":
+          description: The caller's order for the seat, to pay through the normal checkout.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadJoined"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squad-links/{squadToken}/claim:
+    post:
+      operationId: claimSquadSeat
+      summary: Claim the ticket the leader covered for this seat (signed-in accounts)
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadToken"
+      responses:
+        "200":
+          description: The squad as this link shows it, the seat claimed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadView"
         default:
           $ref: "#/components/responses/Problem"
   /v1/organiser/payments/providers:
@@ -1440,6 +1596,30 @@ components:
         type: string
         minLength: 16
         maxLength: 200
+    SquadId:
+      name: squadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SeatNo:
+      name: seatNo
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 2
+        maximum: 10
+    SquadToken:
+      name: squadToken
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 22
+        maxLength: 22
+        pattern: "^[A-Za-z0-9_-]+$"
     OrderId:
       name: orderId
       in: path
@@ -2939,6 +3119,155 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderView"
+    CreateSquadRequest:
+      type: object
+      additionalProperties: false
+      required: [eventId, version, productId, size, leaderName]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        productId:
+          type: string
+          format: uuid
+        instance:
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2})?$"
+        size:
+          type: integer
+          minimum: 2
+          maximum: 10
+        leaderName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The first name or initials friends see (never an email).
+        locale:
+          type: string
+          enum: [ro, en]
+    JoinSquadRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The first name or initials the leader sees.
+    SquadSeat:
+      type: object
+      required: [no, status]
+      properties:
+        no:
+          type: integer
+        status:
+          type: string
+          enum: [open, joined, paying, paid, covered, claimed, released]
+        displayName:
+          type: string
+          description: Leader views only.
+        link:
+          type: string
+          description: Leader views only, unpaid and covered seats; the seat link's token.
+        you:
+          type: boolean
+    SquadLinkSeat:
+      type: object
+      required: [no, status, mine, canJoin, canClaim, refunded, leader]
+      properties:
+        no:
+          type: integer
+        status:
+          type: string
+          enum: [open, joined, paying, paid, covered, claimed, released]
+        mine:
+          type: boolean
+        orderId:
+          type: string
+          format: uuid
+        canJoin:
+          type: boolean
+        canClaim:
+          type: boolean
+        refunded:
+          type: boolean
+          description: The caller paid after the spot was released, and the payment was refunded.
+        leader:
+          type: boolean
+    SquadView:
+      type: object
+      required: [id, eventId, state, role, size, paid, deadline, serverTime, windowMinutes, leaderName, unitAllInMinor, currency, seats, instalments]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [forming, active, complete, closed, expired]
+        role:
+          type: string
+          enum: [leader, member, link]
+        size:
+          type: integer
+        paid:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        serverTime:
+          type: string
+          format: date-time
+        windowMinutes:
+          type: integer
+        leaderName:
+          type: string
+        eventName:
+          $ref: "#/components/schemas/L10n"
+        productName:
+          $ref: "#/components/schemas/L10n"
+        instance:
+          type: string
+        unitAllInMinor:
+          $ref: "#/components/schemas/Money"
+        currency:
+          type: string
+          enum: [RON, EUR]
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SquadSeat"
+        leaderOrderId:
+          type: string
+          format: uuid
+        seat:
+          $ref: "#/components/schemas/SquadLinkSeat"
+        instalments:
+          type: boolean
+    SquadCreated:
+      type: object
+      required: [squad, leaderOrderId]
+      properties:
+        squad:
+          $ref: "#/components/schemas/SquadView"
+        leaderOrderId:
+          type: string
+          format: uuid
+    SquadJoined:
+      type: object
+      required: [orderId, squad]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        squad:
+          $ref: "#/components/schemas/SquadView"
     OrderView:
       type: object
       required: [id, organiserId, eventId, snapshotVersion, state, currency, totalMinor, lines, holdExpiresAt, serverTime, history, questions, canPay, access, savedCards, buyerKind, payPlan, detailsGiven, answers]
@@ -2993,6 +3322,10 @@ components:
           type: boolean
         saleId:
           type: string
+        squadId:
+          type: string
+          format: uuid
+          description: The squad this order is a seat of (step 8).
         otpRequired:
           type: boolean
           description: A one-time code must be entered before payment (risk-based OTP, step 5).

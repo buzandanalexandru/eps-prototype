@@ -2,7 +2,7 @@
 // day and slot choices, the running all-in total and the hand-off URL (design D3.8).
 import { describe, expect, it } from "vitest";
 import { shopEventFromSnapshot } from "@/lib/storefront/shop-view";
-import { addOne, blockedReason, choiceSoldOut, normaliseSelection, canContinue, checkoutHref, instanceFor, missingRequirements, parseItems, removeOne, total, type Availability, type AvailabilityState, type Line, type PickerCtx } from "@/lib/storefront/picker";
+import { addOne, blockedReason, choiceSoldOut, normaliseSelection, canContinue, checkoutHref, instanceFor, missingRequirements, parseItems, removeOne, squadHref, total, type Availability, type AvailabilityState, type Line, type PickerCtx } from "@/lib/storefront/picker";
 import type { SaleSnapshot } from "@/lib/snapshot/types";
 import { galaxiaSnapshot, GA, CAMPING } from "./snapshot-fixture";
 import { availabilityFor, readAnswer } from "@/lib/storefront/availability-answer";
@@ -160,5 +160,23 @@ describe("ticket picker", () => {
     const ctx2: PickerCtx = { event: ev, availability: availabilityFor(same, ev, NOW), now: NOW };
     expect(total(addOne([], ga, null, ctx2), ctx2)).toBe(61398); // step 1 of the snapshot, not the answer's number
     expect(readAnswer(null, 1)).toEqual({ state: "failed" });
+  });
+
+  // Squad-buy spec "Squad buy switched off" (step 8): the squad hand-off is offered only with squad
+  // buy on, for one ticket product, 2 to 10 of it.
+  it("offers Buy as a squad only when switched on, for one ticket product, 2 to 10 of it", () => {
+    const snap = galaxiaSnapshot();
+    const off = ctxOf(snap).event;
+    expect(squadHref("/s/b/en", off, [{ productId: GA, instance: null, qty: 4 }])).toBeNull();
+    snap.rules.squad = { enabled: true, windowMinutes: 30 };
+    const on = ctxOf(snap).event;
+    const href = squadHref("/s/b/en", on, [{ productId: GA, instance: null, qty: 4 }])!;
+    const u = new URL(href, "https://x.test");
+    expect(u.pathname).toBe("/s/b/en/squad");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ start: "1", event: snap.eventId, v: String(snap.version), product: GA, size: "4" });
+    expect(squadHref("/s/b/en", on, [{ productId: GA, instance: null, qty: 1 }])).toBeNull();
+    expect(squadHref("/s/b/en", on, [{ productId: GA, instance: null, qty: 11 }])).toBeNull();
+    expect(squadHref("/s/b/en", on, [{ productId: GA, instance: null, qty: 2 }, { productId: CAMPING, instance: null, qty: 2 }])).toBeNull();
+    expect(squadHref("/s/b/en", on, [{ productId: CAMPING, instance: null, qty: 2 }])).toBeNull();
   });
 });

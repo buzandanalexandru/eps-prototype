@@ -56,6 +56,8 @@ export type ShopEvent = {
     snapshotId: string;
     version: number;
     maxPerAccount: number | null;
+    /** Squad buy (step 8): on with this window in minutes, or null when off. */
+    squad?: { windowMinutes: number } | null;
     pools: { poolId: string; scope: "event" | "day" | "slot"; capacity: number }[];
     /** When the page was rendered (cached pages show it until the browser works out the present). */
     renderedAt: string;

@@ -112,3 +112,21 @@ const (
 	SimRefused = "EPS-SIM-REFUSED"
 	Busy       = "EPS-BUSY"
 )
+
+// Step 8 codes: squad buy.
+const (
+	SquadOff       = "EPS-SQUAD-OFF"        // squad buy is not offered on this sale
+	SquadInvalid   = "EPS-SQUAD-INVALID"    // a malformed squad request
+	SquadShort     = "EPS-SQUAD-SHORT"      // fewer units left than the squad's size
+	SquadNotFound  = "EPS-SQUAD-NOT-FOUND"  // no such squad or link (also a replaced link)
+	SquadForming   = "EPS-SQUAD-FORMING"    // the leader has not paid their share yet
+	SquadEnded     = "EPS-SQUAD-ENDED"      // the squad is over
+	SquadSeatTaken = "EPS-SQUAD-SEAT-TAKEN" // someone else is paying for this spot
+	SquadSeatPaid  = "EPS-SQUAD-SEAT-PAID"  // the spot is already paid
+	SquadSpotGone  = "EPS-SQUAD-SPOT-GONE"  // the spot was released (a late payment is refunded)
+	SquadOrderOpen = "EPS-SQUAD-ORDER-OPEN" // the person has another order in progress for the event
+	SquadNotLeader = "EPS-SQUAD-NOT-LEADER" // only the leader may do this
+	SquadClaimNot  = "EPS-SQUAD-CLAIM-NOT"  // nothing to claim on this spot
+	SquadIssuing   = "EPS-SQUAD-ISSUING"    // the ticket is still being issued
+	SquadOwnSeat   = "EPS-SQUAD-OWN-SEAT"   // the leader opened a seat link of their own squad
+)

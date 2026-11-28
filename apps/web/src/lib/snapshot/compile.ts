@@ -150,6 +150,8 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
       maxPerAccount: ev.max_per_account,
       holdMinutes: ev.hold_minutes ?? 8,
       checkoutQuestions: { afterContact: [...x.checkoutQuestions.afterContact], consents: [...x.checkoutQuestions.consents] },
+      // Step 8: only when switched on, so events without squad buy keep their terms (no new version).
+      ...(ev.squad_enabled ? { squad: { enabled: true, windowMinutes: ev.squad_window_minutes ?? 30 } } : {}),
     },
     pools,
     products,

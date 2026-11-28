@@ -104,6 +104,8 @@ export type SaleSnapshot = {
     holdMinutes: number;
     /** The shop's checkout slots (storefront document checkout.slots) at publish; step 4 asks them. */
     checkoutQuestions: { afterContact: string[]; consents: string[] };
+    /** Squad buy (step 8): present only when switched on; the window a started squad holds its seats. */
+    squad?: { enabled: boolean; windowMinutes: number };
   };
   pools: SnapshotPool[];
   products: SnapshotProduct[];

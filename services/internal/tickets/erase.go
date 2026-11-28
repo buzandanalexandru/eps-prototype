@@ -219,6 +219,17 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 		}
 		out.Orders += int(tag.RowsAffected())
 	}
+	// Squad buy (step 8): the names the person chose and their trace on squads and seats; the
+	// squads themselves stay (other people's seats and tickets).
+	if _, err := tx.Exec(ctx, `update sales.squads set leader_name = null, leader_id = 'erased:' || id::text where leader_id = $1 or leader_id = any($2)`, sub, guests); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `update sales.squad_seats set display_name = null, payer_id = null where payer_id = $1 or payer_id = any($2)`, sub, guests); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `update sales.squad_seats set claimed_by = 'erased:' || squad_id::text || ':' || seat_no where claimed_by = $1`, sub); err != nil {
+		return err
+	}
 	// The account's own top-ups, saved cards and wallets.
 	if _, err := tx.Exec(ctx, `update sales.payment_attempts set buyer_id = 'erased:' || id::text where purpose = 'topup' and buyer_id = $1`, sub); err != nil {
 		return err
