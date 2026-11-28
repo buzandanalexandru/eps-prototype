@@ -48,13 +48,13 @@
 
 ## 8. Ship (CLAUDE.md loop)
 
-- [ ] 8.1 Run the step's Go tests and web unit tests, then the full suite once; verify all pass locally.
-- [ ] 8.2 Open a PR from `step-7-tickets-and-wallet` to `main`; verify CI is green and the Vercel preview, Neon branch and DOKS preview images are deployed.
-- [ ] 8.3 Run the three adversarial reviewers in parallel (correctness: windows, skew, reissue races, redelivery, offline sync; security and data: key handling, holder checks, organiser isolation of door-sync, personal data in codes; spec and scale: every scenario tested, issuing lag at 100k fans, sync load from many doors); verify each report is in the PR.
-- [ ] 8.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
-- [ ] 8.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: the trip wallet, the live ticket, and on a phone viewport the door page admitting a rotating QR and rejecting a screenshot of it taken a minute earlier; plus API checks of keys, codes and door-sync against the deployed Go core; verify the run passes and its report is linked in the PR.
-- [ ] 8.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
-- [ ] 8.7 Run the Playwright smoke test against production (open the wallet, show a live code, verify a scan on the door page); verify it passes.
+- [x] 8.1 Run the step's Go tests and web unit tests, then the full suite once; verify all pass locally.
+- [x] 8.2 Open a PR from `step-7-tickets-and-wallet` to `main`; verify CI is green and the Vercel preview, Neon branch and DOKS preview images are deployed.
+- [x] 8.3 Run the three adversarial reviewers in parallel (correctness: windows, skew, reissue races, redelivery, offline sync; security and data: key handling, holder checks, organiser isolation of door-sync, personal data in codes; spec and scale: every scenario tested, issuing lag at 100k fans, sync load from many doors); verify each report is in the PR.
+- [x] 8.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
+- [x] 8.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: the trip wallet, the live ticket, and on a phone viewport the door page admitting a rotating QR and rejecting a screenshot of it taken a minute earlier; plus API checks of keys, codes and door-sync against the deployed Go core; verify the run passes and its report is linked in the PR.
+- [x] 8.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
+- [x] 8.7 Run the Playwright smoke test against production (open the wallet, show a live code, verify a scan on the door page); verify it passes.
 
 ## Workflow follow-up
 
