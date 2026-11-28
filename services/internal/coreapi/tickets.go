@@ -33,6 +33,8 @@ func (r raw) VisitNameTicketLinkResponse(w http.ResponseWriter) error     { retu
 func (r raw) VisitRegisterDoorDeviceResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r raw) VisitDoorSyncResponse(w http.ResponseWriter) error           { return r.write(w) }
 func (r raw) VisitUploadDoorScansResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r raw) VisitRevokeDoorDeviceResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r raw) VisitGetDoorSummaryResponse(w http.ResponseWriter) error     { return r.write(w) }
 
 func ticketsUnavailable(ctx context.Context) raw {
 	return problemRaw(ctx, apperr.New(http.StatusServiceUnavailable, apperr.Unavailable, "Tickets are not configured.", true))
@@ -269,9 +271,7 @@ func (s *Server) DoorSync(ctx context.Context, req api.DoorSyncRequestObject) (a
 	if req.Params.After != nil {
 		sr.ManifestAfter = *req.Params.After
 	}
-	if req.Params.Device != nil {
-		sr.DeviceID = *req.Params.Device
-	}
+	sr.DeviceToken = req.Params.XEPSDoorDevice
 	out, err := s.Tickets.Door.Sync(ctx, st, req.EventId.String(), sr)
 	if err != nil {
 		return s.fail(ctx, err), nil
@@ -291,9 +291,36 @@ func (s *Server) UploadDoorScans(ctx context.Context, req api.UploadDoorScansReq
 	for _, sc := range req.Body.Scans {
 		scans = append(scans, door.Scan{ID: sc.Id.String(), TicketID: sc.TicketId.String(), Generation: sc.Generation, ScannedAt: sc.ScannedAt})
 	}
-	res, err := s.Tickets.Door.Upload(ctx, st, req.EventId.String(), req.Body.DeviceId.String(), scans)
+	var rejected map[string]int
+	if req.Body.Rejected != nil {
+		rejected = *req.Body.Rejected
+	}
+	res, err := s.Tickets.Door.Upload(ctx, st, req.EventId.String(), req.Params.XEPSDoorDevice, scans, rejected)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
 	return okRaw(map[string]any{"results": res}), nil
+}
+
+func (s *Server) RevokeDoorDevice(ctx context.Context, req api.RevokeDoorDeviceRequestObject) (api.RevokeDoorDeviceResponseObject, error) {
+	st, r, ok := s.doorReady(ctx)
+	if !ok {
+		return r, nil
+	}
+	if err := s.Tickets.Door.Revoke(ctx, st, req.EventId.String(), req.DeviceId.String()); err != nil {
+		return s.fail(ctx, err), nil
+	}
+	return raw{status: http.StatusNoContent}, nil
+}
+
+func (s *Server) GetDoorSummary(ctx context.Context, req api.GetDoorSummaryRequestObject) (api.GetDoorSummaryResponseObject, error) {
+	st, r, ok := s.doorReady(ctx)
+	if !ok {
+		return r, nil
+	}
+	sum, err := s.Tickets.Door.Summary(ctx, st, req.EventId.String())
+	if err != nil {
+		return s.fail(ctx, err), nil
+	}
+	return okRaw(sum), nil
 }

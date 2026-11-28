@@ -483,13 +483,16 @@ func (s *Service) LinkFor(ctx context.Context, o *checkout.Order) string {
 	if o == nil || s.Links == nil || o.BuyerKind != "guest" || o.State != checkout.Issued {
 		return ""
 	}
-	until := s.now().Add(30 * 24 * time.Hour)
-	if snap, err := s.Snaps.LoadVersion(ctx, o.EventID, o.SnapshotVersion); err == nil {
-		if end, ok := eventEnd(snap); ok && end.After(s.now()) {
-			until = end.Add(48 * time.Hour)
-		}
+	// Until two days after the event, whatever the date now (review sec L1); no link without it.
+	snap, err := s.Snaps.LoadVersion(ctx, o.EventID, o.SnapshotVersion)
+	if err != nil || snap == nil {
+		return ""
 	}
-	return s.Links.TicketsLinkFor(o.ID, until)
+	end, ok := eventEnd(snap)
+	if !ok || !end.Add(48*time.Hour).After(s.now()) {
+		return ""
+	}
+	return s.Links.TicketsLinkFor(o.ID, end.Add(48*time.Hour))
 }
 
 // LinkHolder checks a tickets link and returns its order's organiser and the guest it names. A

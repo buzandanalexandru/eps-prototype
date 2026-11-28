@@ -62,12 +62,16 @@ type QueueFrame struct {
 
 // SalesFrame is what was sold (paid or issued orders of the sale's event).
 type SalesFrame struct {
-	Sold         int64   `json:"sold"`
-	Capacity     int64   `json:"capacity"`
-	PaidOrders   int64   `json:"paidOrders"`
-	RevenueMinor int64   `json:"revenueMinor"`
-	Currency     string  `json:"currency"`
-	SoldPerMin   float64 `json:"soldPerMin"`
+	Sold       int64 `json:"sold"`
+	Capacity   int64 `json:"capacity"`
+	PaidOrders int64 `json:"paidOrders"`
+	// Issuing (step 7 review): paid orders whose tickets are not issued yet, and the oldest one's
+	// wait in seconds (the issue lag the dashboard shows).
+	Issuing         int64   `json:"issuing"`
+	IssueLagSeconds float64 `json:"issueLagSeconds"`
+	RevenueMinor    int64   `json:"revenueMinor"`
+	Currency        string  `json:"currency"`
+	SoldPerMin      float64 `json:"soldPerMin"`
 }
 
 // ProviderFrame is one provider for the sale's merchant.
@@ -464,6 +468,10 @@ func (a *Aggregator) facts(ctx context.Context, f *Frame, org, event string) err
 			coalesce((select sum(l.qty) from sales.order_lines l join sales.orders x on x.organiser_id = l.organiser_id and x.id = l.order_id
 			          where x.event_id = $1 and x.state in ('paid', 'issued')), 0)
 			from sales.orders o where o.event_id = $1 and o.state in ('paid', 'issued')`, event).Scan(&f.Sales.PaidOrders, &f.Sales.RevenueMinor, &f.Sales.Sold); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `select count(*), coalesce(extract(epoch from now() - min(paid_at)), 0) from sales.orders
+			where event_id = $1 and state = 'paid' and not rehearsal`, event).Scan(&f.Sales.Issuing, &f.Sales.IssueLagSeconds); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select a.provider, count(*), count(*) filter (where a.state = 'succeeded'),

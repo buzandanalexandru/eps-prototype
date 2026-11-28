@@ -1026,6 +1026,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organiser/events/{eventId}/door/devices/{deviceId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a door device at once (owner or admin) */
+        post: operations["revokeDoorDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/door/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entries, conflicts, rejected scans by reason and the devices of an event's door */
+        get: operations["getDoorSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organiser/events/{eventId}/door-sync": {
         parameters: {
             query?: never;
@@ -1193,7 +1227,35 @@ export interface components {
         DoorDeviceRequest: {
             gate: string;
         };
+        DoorSummary: {
+            entries: number;
+            conflicts: number;
+            rejectedOnServer: {
+                [key: string]: number;
+            };
+            rejectedOnDevice: {
+                [key: string]: number;
+            };
+            devices: {
+                deviceId: string;
+                gate: string;
+                createdBy: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                lastSyncAt?: string;
+                /** Format: date-time */
+                revokedAt?: string;
+                stale: boolean;
+                rejected: {
+                    [key: string]: number;
+                };
+            }[];
+        };
         DoorDevice: {
+            deviceToken: string;
+            /** Format: date-time */
+            deviceTokenExpiresAt: string;
             deviceId: string;
             eventId: string;
             gate: string;
@@ -1215,6 +1277,8 @@ export interface components {
                 data: {
                     [key: string]: unknown;
                 };
+                /** @description Manifest rows only, the ticket's current holder name (never stored in the feed). */
+                name?: string;
                 /** Format: date-time */
                 at: string;
             }[];
@@ -1230,6 +1294,9 @@ export interface components {
                 eg?: string;
             }[];
             manifestNext?: string;
+            deviceToken?: string;
+            /** Format: date-time */
+            deviceTokenExpiresAt?: string;
             products?: {
                 [key: string]: components["schemas"]["L10n"];
             };
@@ -1241,8 +1308,10 @@ export interface components {
             };
         };
         DoorScansRequest: {
-            /** Format: uuid */
-            deviceId: string;
+            /** @description Scans the device refused offline since its last upload, counted by reason. */
+            rejected?: {
+                [key: string]: number;
+            };
             scans: {
                 /** Format: uuid */
                 id: string;
@@ -1257,7 +1326,8 @@ export interface components {
             results: {
                 id: string;
                 /** @enum {string} */
-                result: "admitted" | "conflict" | "unknown";
+                result: "admitted" | "conflict" | "rejected" | "unknown";
+                reason?: string;
                 /** Format: date-time */
                 firstAt?: string;
                 firstGate?: string;
@@ -1896,6 +1966,8 @@ export interface components {
     };
     parameters: {
         TicketId: string;
+        /** @description The door device's token from registration, renewed by every sync (review D-d). */
+        DoorDeviceToken: string;
         LinkToken: string;
         RunId: string;
         SaleId: string;
@@ -3415,15 +3487,62 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    revokeDoorDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDoorSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorSummary"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     doorSync: {
         parameters: {
             query?: {
                 since?: number;
                 manifest?: boolean;
                 after?: string;
-                device?: string;
             };
-            header?: never;
+            header: {
+                /** @description The door device's token from registration, renewed by every sync (review D-d). */
+                "X-EPS-Door-Device": components["parameters"]["DoorDeviceToken"];
+            };
             path: {
                 eventId: components["parameters"]["EventId"];
             };
@@ -3446,7 +3565,10 @@ export interface operations {
     uploadDoorScans: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description The door device's token from registration, renewed by every sync (review D-d). */
+                "X-EPS-Door-Device": components["parameters"]["DoorDeviceToken"];
+            };
             path: {
                 eventId: components["parameters"]["EventId"];
             };

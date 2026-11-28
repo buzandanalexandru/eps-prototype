@@ -13,7 +13,6 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/coreapi"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
-	"github.com/buzandanalexandru/eps-prototype/services/internal/door"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/health"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/httpx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/inventory"
@@ -57,7 +56,7 @@ func main() {
 			onSale = wire.OnSale(pool, rdb, snaps, shop.Checkout, log)
 			sim = wire.Simulation(pool, rdb, snaps, onSale.Sales, shop.Knobs, log)
 			ts := wire.Tickets(pool, rdb, snaps, &wire.Services{Checkout: shop.Checkout, Payments: shop.Payments, Wallet: shop.Wallet}, ticketKeys, log)
-			tix = &coreapi.Tickets{Svc: ts, Door: &door.Service{Pool: pool, Snaps: snaps}}
+			tix = &coreapi.Tickets{Svc: ts, Door: wire.Door(pool, snaps)}
 		}
 		avail = &snapshot.AvailabilityService{Store: snaps, Usage: usage, Redis: rdb}
 		if u, ok := usage.(checkout.Usage); ok {

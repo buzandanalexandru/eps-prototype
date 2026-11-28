@@ -16,14 +16,19 @@ import (
 func TestRevocationFeedSinceCursor(t *testing.T) {
 	x := setup(t)
 	ctx := context.Background()
-	d := &door.Service{Pool: x.Pool, Snaps: x.Store}
+	d := &door.Service{Pool: x.Pool, Snaps: x.Store, Anytime: true, DeviceKey: []byte("k")}
 	staff := door.Staff{Org: x.sale.Org, Role: "box_office", Sub: "s"}
 	_, list := x.issued(t, salestest.Buyer(), ga(3))
 	if _, err := x.svc.Reissue(ctx, x.sale.Org, list[0].ID, 1, tickets.Change{Reason: "transferred", HolderKind: "account", HolderID: "u2"}); err != nil {
 		t.Fatal(err)
 	}
-	first, err := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{})
-	if err != nil || len(first.Feed) != 1 || first.Feed[0].Kind != "revoked" {
+	dev, err := d.Register(ctx, staff, x.sale.Event, "Gate A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{DeviceToken: dev.Token})
+	// Three manifest rows (the issue: product, no name; review D-g), then the revocation.
+	if err != nil || len(first.Feed) != 4 || first.Feed[3].Kind != "revoked" || first.Feed[0].Kind != "manifest" || first.Feed[0].Data["product"] == nil || first.Feed[0].Data["name"] != nil {
 		t.Fatalf("first sync: %+v %v", first, err)
 	}
 	for _, id := range []string{list[1].ID, list[2].ID} {
@@ -31,11 +36,11 @@ func TestRevocationFeedSinceCursor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	next, err := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{Since: first.Cursor})
+	next, err := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{Since: first.Cursor, DeviceToken: dev.Token})
 	if err != nil || len(next.Feed) != 2 || next.Feed[0].TicketID != list[1].ID || next.Feed[1].TicketID != list[2].ID || next.Cursor != first.Cursor+2 {
 		t.Fatalf("since %d: %+v %v", first.Cursor, next, err)
 	}
-	if again, _ := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{Since: next.Cursor}); len(again.Feed) != 0 || again.Cursor != next.Cursor {
+	if again, _ := d.Sync(ctx, staff, x.sale.Event, door.SyncRequest{Since: next.Cursor, DeviceToken: dev.Token}); len(again.Feed) != 0 || again.Cursor != next.Cursor {
 		t.Fatalf("nothing new: %+v", again)
 	}
 	other := x.NewSale(t, 10, 10)

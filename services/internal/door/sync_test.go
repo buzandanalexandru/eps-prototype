@@ -20,13 +20,13 @@ func TestTwoOfflineDevicesAdmitTheSameTicket(t *testing.T) {
 	ids := x.ticketsFor(t, 1)
 	gateA, gateB := x.device(t, "Gate A"), x.device(t, "Gate B")
 	st := x.staff("box_office")
-	start, _ := x.door.Sync(ctx, st, x.sale.Event, door.SyncRequest{Manifest: true})
+	start, _ := x.door.Sync(ctx, st, x.sale.Event, door.SyncRequest{Manifest: true, DeviceToken: gateA})
 	// B scanned later by its clock but uploads first.
-	rb, err := x.door.Upload(ctx, st, x.sale.Event, gateB, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0.Add(2 * time.Minute)}})
+	rb, err := x.door.Upload(ctx, st, x.sale.Event, gateB, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0.Add(2 * time.Minute)}}, nil)
 	if err != nil || rb[0].Result != "admitted" {
 		t.Fatalf("B: %+v %v", rb, err)
 	}
-	ra, err := x.door.Upload(ctx, st, x.sale.Event, gateA, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0}})
+	ra, err := x.door.Upload(ctx, st, x.sale.Event, gateA, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0}}, nil)
 	if err != nil || ra[0].Result != "admitted" {
 		t.Fatalf("A (first by device time): %+v %v", ra, err)
 	}
@@ -42,7 +42,7 @@ func TestTwoOfflineDevicesAdmitTheSameTicket(t *testing.T) {
 	}
 	// Both devices see the conflict in their feed.
 	for _, dev := range []string{gateA, gateB} {
-		s, err := x.door.Sync(ctx, st, x.sale.Event, door.SyncRequest{Since: start.Cursor, DeviceID: dev})
+		s, err := x.door.Sync(ctx, st, x.sale.Event, door.SyncRequest{Since: start.Cursor, DeviceToken: dev})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +57,7 @@ func TestTwoOfflineDevicesAdmitTheSameTicket(t *testing.T) {
 		}
 	}
 	// A third scan later than both is a conflict naming the first entry.
-	rc, _ := x.door.Upload(ctx, st, x.sale.Event, gateB, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0.Add(5 * time.Minute)}})
+	rc, _ := x.door.Upload(ctx, st, x.sale.Event, gateB, []door.Scan{{ID: uuid.NewString(), TicketID: ids[0], Generation: 1, ScannedAt: t0.Add(5 * time.Minute)}}, nil)
 	if rc[0].Result != "conflict" || rc[0].FirstGate == nil || *rc[0].FirstGate != "Gate A" {
 		t.Fatalf("third scan: %+v", rc[0])
 	}
@@ -81,7 +81,7 @@ func TestOfflineScansUploadExactlyOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res, err := x.door.Upload(ctx, st, x.sale.Event, dev, scans)
+			res, err := x.door.Upload(ctx, st, x.sale.Event, dev, scans, nil)
 			if err == nil {
 				for _, r := range res {
 					if r.Result != "admitted" {

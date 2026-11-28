@@ -1270,6 +1270,40 @@ paths:
                 $ref: "#/components/schemas/DoorDevice"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/door/devices/{deviceId}/revoke:
+    post:
+      operationId: revokeDoorDevice
+      summary: Revoke a door device at once (owner or admin)
+      tags: [door]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/door/summary:
+    get:
+      operationId: getDoorSummary
+      summary: Entries, conflicts, rejected scans by reason and the devices of an event's door
+      tags: [door]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DoorSummary"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/organiser/events/{eventId}/door-sync:
     get:
       operationId: doorSync
@@ -1282,6 +1316,7 @@ paths:
       tags: [door]
       parameters:
         - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/DoorDeviceToken"
         - name: since
           in: query
           required: false
@@ -1295,12 +1330,6 @@ paths:
           schema:
             type: boolean
         - name: after
-          in: query
-          required: false
-          schema:
-            type: string
-            maxLength: 36
-        - name: device
           in: query
           required: false
           schema:
@@ -1322,6 +1351,7 @@ paths:
       tags: [door]
       parameters:
         - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/DoorDeviceToken"
       requestBody:
         required: true
         content:
@@ -1346,6 +1376,15 @@ components:
       schema:
         type: string
         format: uuid
+    DoorDeviceToken:
+      name: X-EPS-Door-Device
+      in: header
+      required: true
+      description: The door device's token from registration, renewed by every sync (review D-d).
+      schema:
+        type: string
+        minLength: 20
+        maxLength: 600
     LinkToken:
       name: linkToken
       in: path
@@ -1714,10 +1753,58 @@ components:
           type: string
           minLength: 1
           maxLength: 60
+    DoorSummary:
+      type: object
+      required: [entries, conflicts, rejectedOnServer, rejectedOnDevice, devices]
+      properties:
+        entries:
+          type: integer
+        conflicts:
+          type: integer
+        rejectedOnServer:
+          type: object
+          additionalProperties:
+            type: integer
+        rejectedOnDevice:
+          type: object
+          additionalProperties:
+            type: integer
+        devices:
+          type: array
+          items:
+            type: object
+            required: [deviceId, gate, createdBy, createdAt, stale, rejected]
+            properties:
+              deviceId:
+                type: string
+              gate:
+                type: string
+              createdBy:
+                type: string
+              createdAt:
+                type: string
+                format: date-time
+              lastSyncAt:
+                type: string
+                format: date-time
+              revokedAt:
+                type: string
+                format: date-time
+              stale:
+                type: boolean
+              rejected:
+                type: object
+                additionalProperties:
+                  type: integer
     DoorDevice:
       type: object
-      required: [deviceId, eventId, gate]
+      required: [deviceId, eventId, gate, deviceToken, deviceTokenExpiresAt]
       properties:
+        deviceToken:
+          type: string
+        deviceTokenExpiresAt:
+          type: string
+          format: date-time
         deviceId:
           type: string
         eventId:
@@ -1757,6 +1844,9 @@ components:
               data:
                 type: object
                 additionalProperties: true
+              name:
+                type: string
+                description: Manifest rows only, the ticket's current holder name (never stored in the feed).
               at:
                 type: string
                 format: date-time
@@ -1785,6 +1875,11 @@ components:
                 type: string
         manifestNext:
           type: string
+        deviceToken:
+          type: string
+        deviceTokenExpiresAt:
+          type: string
+          format: date-time
         products:
           type: object
           additionalProperties:
@@ -1803,12 +1898,15 @@ components:
               type: string
     DoorScansRequest:
       type: object
-      required: [deviceId, scans]
+      required: [scans]
       additionalProperties: false
       properties:
-        deviceId:
-          type: string
-          format: uuid
+        rejected:
+          type: object
+          description: Scans the device refused offline since its last upload, counted by reason.
+          additionalProperties:
+            type: integer
+            minimum: 0
         scans:
           type: array
           maxItems: 200
@@ -1844,7 +1942,9 @@ components:
                 type: string
               result:
                 type: string
-                enum: [admitted, conflict, unknown]
+                enum: [admitted, conflict, rejected, unknown]
+              reason:
+                type: string
               firstAt:
                 type: string
                 format: date-time

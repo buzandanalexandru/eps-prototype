@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -201,19 +202,26 @@ func (s *Service) IssueTx(ctx context.Context, tx pgx.Tx, orderID string) (int, 
 	rows, err := tx.Query(ctx, `insert into sales.tickets (id, organiser_id, event_id, order_id, line_no, unit_no, product_id, instance_id, snapshot_version, holder_kind, holder_id)
 		select gen_random_uuid(), $1, $2, $3, u.line_no, u.unit_no, u.product_id::uuid, u.instance_id, $4, $5, $6
 		from unnest($7::int[], $8::int[], $9::text[], $10::text[]) as u(line_no, unit_no, product_id, instance_id)
-		on conflict (organiser_id, order_id, line_no, unit_no) do nothing returning id::text`,
+		on conflict (organiser_id, order_id, line_no, unit_no) do nothing returning id::text, product_id::text, coalesce(instance_id, '')`,
 		o.OrganiserID, o.EventID, o.ID, o.SnapshotVersion, o.BuyerKind, o.BuyerID, lines, units, products, instances)
 	if err != nil {
 		return 0, err
 	}
 	var ids []string
+	var manifest []FeedRow
+	one := 1
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, product, instance string
+		if err := rows.Scan(&id, &product, &instance); err != nil {
 			rows.Close()
 			return 0, err
 		}
 		ids = append(ids, id)
+		data := map[string]any{"product": product}
+		if d := DayOf(instance); d != "" {
+			data["day"] = d
+		}
+		manifest = append(manifest, FeedRow{Kind: "manifest", TicketID: id, Generation: &one, Data: data})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -238,6 +246,11 @@ func (s *Service) IssueTx(ctx context.Context, tx pgx.Tx, orderID string) (int, 
 	if err := s.syncSuspensionTx(ctx, tx, o); err != nil {
 		return 0, err
 	}
+	// Prepared doors learn the new tickets (product, day; never a name) through their feed (review
+	// D-g); the feed counter is taken last.
+	if _, err := FeedManyTx(ctx, tx, o.OrganiserID, o.EventID, manifest); err != nil {
+		return 0, err
+	}
 	return len(ids), nil
 }
 
@@ -246,18 +259,65 @@ func (s *Service) IssueTx(ctx context.Context, tx pgx.Tx, orderID string) (int, 
 
 // FeedTx appends a row to an event's door feed with the event's next sequence number. The
 // counter's row lock orders concurrent writers, so rows commit in sequence order.
-func FeedTx(ctx context.Context, tx pgx.Tx, org, eventID, kind, ticketID string, generation *int, data map[string]any) (int64, error) {
-	var seq int64
-	if err := tx.QueryRow(ctx, `insert into sales.door_counters (organiser_id, event_id, seq) values ($1, $2, 1)
-		on conflict (organiser_id, event_id) do update set seq = sales.door_counters.seq + 1 returning seq`, org, eventID).Scan(&seq); err != nil {
+// FeedRow is one row to append to an event's door feed.
+type FeedRow struct {
+	Kind       string
+	TicketID   string
+	Generation *int
+	Data       map[string]any
+}
+
+// FeedManyTx appends rows to an event's door feed in one round trip for the sequence (it takes the
+// event's counter row lock once, last: review D-f) and one multi-row insert. It returns the last
+// sequence number.
+func FeedManyTx(ctx context.Context, tx pgx.Tx, org, eventID string, rows []FeedRow) (int64, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	var last int64
+	if err := tx.QueryRow(ctx, `insert into sales.door_counters (organiser_id, event_id, seq) values ($1, $2, $3)
+		on conflict (organiser_id, event_id) do update set seq = sales.door_counters.seq + $3 returning seq`, org, eventID, len(rows)).Scan(&last); err != nil {
 		return 0, err
 	}
-	if data == nil {
-		data = map[string]any{}
+	seqs := make([]int64, len(rows))
+	kinds := make([]string, len(rows))
+	tickets := make([]string, len(rows))
+	gens := make([]*int32, len(rows))
+	datas := make([]string, len(rows))
+	for i, r := range rows {
+		seqs[i] = last - int64(len(rows)) + int64(i) + 1
+		kinds[i], tickets[i] = r.Kind, r.TicketID
+		if r.Generation != nil {
+			g := int32(*r.Generation)
+			gens[i] = &g
+		}
+		d := r.Data
+		if d == nil {
+			d = map[string]any{}
+		}
+		b, err := json.Marshal(d)
+		if err != nil {
+			return 0, err
+		}
+		datas[i] = string(b)
 	}
-	_, err := tx.Exec(ctx, `insert into sales.door_feed (organiser_id, event_id, seq, kind, ticket_id, generation, data) values ($1, $2, $3, $4, $5, $6, $7)`,
-		org, eventID, seq, kind, ticketID, generation, data)
-	return seq, err
+	_, err := tx.Exec(ctx, `insert into sales.door_feed (organiser_id, event_id, seq, kind, ticket_id, generation, data)
+		select $1, $2, u.seq, u.kind, u.ticket_id::uuid, u.gen, u.data::jsonb from unnest($3::bigint[], $4::text[], $5::text[], $6::int[], $7::text[]) as u(seq, kind, ticket_id, gen, data)`,
+		org, eventID, seqs, kinds, tickets, gens, datas)
+	return last, err
+}
+
+func FeedTx(ctx context.Context, tx pgx.Tx, org, eventID, kind, ticketID string, generation *int, data map[string]any) (int64, error) {
+	return FeedManyTx(ctx, tx, org, eventID, []FeedRow{{Kind: kind, TicketID: ticketID, Generation: generation, Data: data}})
+}
+
+// DayOf is the local date of a day or slot pool instance (<pool>@<YYYY-MM-DD>[T<hh:mm>]), or "".
+func DayOf(instance string) string {
+	_, rest, ok := strings.Cut(instance, "@")
+	if !ok || len(rest) < 10 {
+		return ""
+	}
+	return rest[:10]
 }
 
 // Change is what a reissue changes besides the generation.
@@ -490,15 +550,26 @@ func (s *Service) Backstop(ctx context.Context, age time.Duration, limit int) (i
 	if err != nil {
 		return 0, err
 	}
+	// One failing order never blocks the others (review L1); only orders it actually issued count.
 	n := 0
+	var first error
 	for _, r := range refs {
-		if err := s.SyncOrder(ctx, r.org, r.id); err != nil {
-			return n, err
+		k, err := s.Issue(ctx, r.org, r.id)
+		if err != nil {
+			if s.Log != nil {
+				s.Log.Warn("issuer backstop: order not issued", "organiser", r.org, "order", r.id, "error", err.Error())
+			}
+			if first == nil {
+				first = err
+			}
+			continue
 		}
-		n++
+		if k > 0 {
+			n++
+		}
 	}
 	backfilled.Add(int64(n))
-	return n, nil
+	return n, first
 }
 
 // Backfill issues tickets for orders that step 4's stub marked issued without tickets, a page at
@@ -530,10 +601,17 @@ func (s *Service) Backfill(ctx context.Context, after string, limit int) (string
 	}
 	n := 0
 	for _, r := range refs {
-		if _, err := s.Issue(ctx, r.org, r.id); err != nil {
-			return r.id, n, err
+		k, err := s.Issue(ctx, r.org, r.id)
+		if err != nil {
+			// Logged and passed (the backstop retries paid orders; review L1).
+			if s.Log != nil {
+				s.Log.Warn("ticket backfill: order not issued", "organiser", r.org, "order", r.id, "error", err.Error())
+			}
+			continue
 		}
-		n++
+		if k > 0 {
+			n++
+		}
 	}
 	backfilled.Add(int64(n))
 	return refs[len(refs)-1].id, n, nil

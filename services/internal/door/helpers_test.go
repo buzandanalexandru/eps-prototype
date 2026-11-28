@@ -26,7 +26,7 @@ func setup(t *testing.T) *env {
 	e := salestest.Setup(t)
 	x := &env{Env: e, sale: e.NewSale(t, 100, 100)}
 	x.tix = &tickets.Service{Pool: e.Pool, Snaps: e.Store, Links: e.Svc.Links, Log: e.Log}
-	x.door = &door.Service{Pool: e.Pool, Snaps: e.Store}
+	x.door = &door.Service{Pool: e.Pool, Snaps: e.Store, Anytime: true, DeviceKey: []byte("device-key")}
 	return x
 }
 
@@ -68,7 +68,11 @@ func (x *env) device(t *testing.T, gate string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d.ID
+	// Registered two hours ago, so the scans' device times (half an hour ago) are not clamped.
+	if _, err := x.Pool.Exec(context.Background(), "update sales.door_devices set created_at = now() - interval '2 hours' where id = $1", d.ID); err != nil {
+		t.Fatal(err)
+	}
+	return d.Token
 }
 
 var t0 = time.Now().Add(-30 * time.Minute).UTC().Truncate(time.Second)

@@ -119,8 +119,10 @@ func main() {
 			// Step 7: the issuer's backstop (paid orders without tickets 30 s after payment, a lost
 			// event) every 15 s, and once per lease the backfill of orders step 4's stub marked
 			// issued without tickets.
+			// Two minutes after payment: well above the issuer's lag at a peak (recorded in design), so
+			// the backstop never races the stream.
 			go every(lctx, 15*time.Second, func() {
-				if n, err := ts.Backstop(lctx, 30*time.Second, 200); err != nil {
+				if n, err := ts.Backstop(lctx, 2*time.Minute, 200); err != nil {
 					log.Warn("issuer backstop", "error", err.Error())
 				} else if n > 0 {
 					log.Info("issuer backstop issued orders", "orders", n)
@@ -145,7 +147,8 @@ func main() {
 		// Step 7: the issuer (it replaces step 4's stub, under the same consumer group): order.paid
 		// issues tickets, instalment events suspend and lift them, cancellations and refunds cancel
 		// them, a claim moves them. Up to 8 entries at once, on its own pool.
-		issuer := &outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "issuer", Name: host, Log: log, Handle: ts.HandleEvent, Parallel: 8}
+		// Parallel matches the issuer's pool (WORKER_POOL_ISSUER, 4): no entry waits for a connection.
+		issuer := &outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "issuer", Name: host, Log: log, Handle: ts.HandleEvent, Parallel: 4}
 		go issuer.Run(ctx)
 		life := &onsale.Lifecycle{Checkout: svc.Checkout, Engine: &queue.Engine{Redis: rdb}, Caps: &botdefence.Caps{Redis: rdb}}
 		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "onsale", Name: host, Log: log, Handle: life.Handle}).Run(ctx)
@@ -174,6 +177,11 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 	metrics.NewGauge("eps_outbox_pending", load(&pending))
 	metrics.NewGauge("eps_outbox_oldest_seconds", load(&oldest))
 	metrics.NewGauge("eps_payment_attempts_unresolved", load(&unresolved))
+	// Step 7 review M6: the issuer's backlog and its oldest wait, and stale door devices.
+	var unissued, unissuedAge, staleDoors atomic.Uint64
+	metrics.NewGauge("eps_tickets_paid_unissued", load(&unissued))
+	metrics.NewGauge("eps_tickets_paid_unissued_oldest_seconds", load(&unissuedAge))
+	metrics.NewGauge("eps_door_devices_stale", load(&staleDoors))
 	go every(ctx, 10*time.Second, func() {
 		_ = db.WithTx(ctx, pool, db.RoleCore, "", func(tx pgx.Tx) error {
 			var p, u int64
@@ -183,6 +191,13 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 			}
 			if err := tx.QueryRow(ctx, "select sales.unresolved_count()").Scan(&u); err != nil {
 				return err
+			}
+			var pu, sd int64
+			var pa float64
+			if err := tx.QueryRow(ctx, "select paid_unissued, oldest_seconds, stale_devices from sales.ticket_backlog()").Scan(&pu, &pa, &sd); err == nil {
+				unissued.Store(math.Float64bits(float64(pu)))
+				unissuedAge.Store(math.Float64bits(pa))
+				staleDoors.Store(math.Float64bits(float64(sd)))
 			}
 			pending.Store(math.Float64bits(float64(p)))
 			oldest.Store(math.Float64bits(o))

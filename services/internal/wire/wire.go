@@ -22,6 +22,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/botdefence"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/coreapi"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/door"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/inventory"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/onsale"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/payments"
@@ -262,4 +263,18 @@ func TicketKeys(log *slog.Logger) *tickets.KeyRing {
 		log.Warn("TICKET_SIGNING_KEY not set (dev): ticket codes use a per-process key")
 	}
 	return r
+}
+
+// Door is step 7's door service: device tokens are signed with a key derived from ORDER_LINK_KEY
+// (every core of an environment agrees, no new secret); DOOR_ANYTIME=on (previews and local
+// development only) opens the door outside the event's window.
+func Door(pool *pgxpool.Pool, snaps *snapshot.Store) *door.Service {
+	base := os.Getenv("ORDER_LINK_KEY")
+	if base == "" {
+		base = "dev-door-device-key"
+	}
+	m := hmac.New(sha256.New, []byte(base))
+	m.Write([]byte("eps-door-devices-v1"))
+	anytime := os.Getenv("DOOR_ANYTIME") == "on" && env("EPS_ENV", "dev") != "prod"
+	return &door.Service{Pool: pool, Snaps: snaps, DeviceKey: m.Sum(nil), Anytime: anytime}
 }

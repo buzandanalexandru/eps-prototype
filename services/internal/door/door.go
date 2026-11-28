@@ -7,12 +7,9 @@ package door
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +20,6 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
-	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 )
 
 // Roles that may run a door (A3): owner, admin and box office.
@@ -41,7 +37,19 @@ type Service struct {
 	Pool  *pgxpool.Pool
 	Snaps checkout.SnapshotSource
 	Now   func() time.Time
+	// Anytime opens the door outside the event's window (previews and local development, whose
+	// e2e suite scans sample events months ahead; never production). Review D-c.
+	Anytime bool
+	// DeviceKey signs device tokens (review D-d).
+	DeviceKey []byte
 }
+
+// Door window (review D-c): a door syncs and uploads from a week before the event starts until a
+// day after it ends; the manifest (with holder names) is not served outside it.
+const (
+	WindowBefore = 7 * 24 * time.Hour
+	WindowAfter  = 24 * time.Hour
+)
 
 func (s *Service) now() time.Time {
 	if s.Now != nil {
@@ -70,53 +78,47 @@ func notFound() *apperr.Problem {
 // Access checks that the caller is door staff of the event's organiser. Another organiser's staff,
 // or a role without door rights, get "not found" and no event data.
 func (s *Service) Access(ctx context.Context, st Staff, eventID string) error {
+	return s.access(ctx, st, eventID, false)
+}
+
+// access is Access; anytime skips the door window (Studio's summary and revocation).
+func (s *Service) access(ctx context.Context, st Staff, eventID string, anytime bool) error {
 	if st.Org == "" || !slices.Contains(DoorRoles, st.Role) {
 		return notFound()
 	}
 	if _, err := uuid.Parse(eventID); err != nil {
 		return notFound()
 	}
-	if snap, err := s.Snaps.Load(ctx, eventID); err == nil && snap != nil {
-		if snap.OrganiserID == st.Org {
-			return nil
+	snap, err := s.Snaps.Load(ctx, eventID)
+	if err != nil || snap == nil {
+		// Off sale: a ticket of the event (under the caller's own scope) proves it is theirs and
+		// names the snapshot its window comes from.
+		var v *int
+		if err := db.WithTx(ctx, s.Pool, db.RoleCore, st.Org, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "select max(snapshot_version) from sales.tickets where event_id = $1", eventID).Scan(&v)
+		}); err != nil {
+			return err
 		}
+		if v == nil {
+			return notFound()
+		}
+		if snap, err = s.Snaps.LoadVersion(ctx, eventID, *v); err != nil || snap == nil {
+			return notFound()
+		}
+	}
+	if snap.OrganiserID != st.Org {
 		return notFound()
 	}
-	// Off sale: the event's tickets (under the caller's own scope) still prove it is theirs.
-	var n int
-	if err := db.WithTx(ctx, s.Pool, db.RoleCore, st.Org, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "select count(*) from (select 1 from sales.tickets where event_id = $1 limit 1) x", eventID).Scan(&n)
-	}); err != nil {
-		return err
-	}
-	if n == 0 {
-		return notFound()
+	if !s.Anytime && !anytime {
+		start, err1 := time.Parse(time.RFC3339, snap.Event.StartsAt)
+		end, err2 := time.Parse(time.RFC3339, snap.Event.EndsAt)
+		now := s.now()
+		if err1 != nil || err2 != nil || now.Before(start.Add(-WindowBefore)) || now.After(end.Add(WindowAfter)) {
+			return apperr.New(http.StatusForbidden, "EPS-DOOR-CLOSED", "The door opens a week before the event and closes a day after it.", false).
+				With("opensAt", start.Add(-WindowBefore).UTC().Format(time.RFC3339))
+		}
 	}
 	return nil
-}
-
-// Device is a registered door device.
-type Device struct {
-	ID      string `json:"deviceId"`
-	EventID string `json:"eventId"`
-	Gate    string `json:"gate"`
-}
-
-// Register records a door device for an event at a gate.
-func (s *Service) Register(ctx context.Context, st Staff, eventID, gate string) (*Device, error) {
-	if err := s.Access(ctx, st, eventID); err != nil {
-		return nil, err
-	}
-	gate = strings.Join(strings.Fields(gate), " ")
-	if gate == "" || utf8.RuneCountInString(gate) > 40 {
-		return nil, apperr.New(http.StatusUnprocessableEntity, "invalid_request", "Name the gate (at most 40 characters).", false)
-	}
-	d := &Device{ID: uuid.NewString(), EventID: eventID, Gate: gate}
-	err := db.WithTx(ctx, s.Pool, db.RoleCore, st.Org, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "insert into sales.door_devices (id, organiser_id, event_id, gate, created_by) values ($1, $2, $3, $4, $5)", d.ID, st.Org, eventID, gate, st.Sub)
-		return err
-	})
-	return d, err
 }
 
 // ManifestItem is one ticket of the event as the door knows it (no personal data except the name
@@ -147,15 +149,18 @@ type FeedRow struct {
 
 // Sync is the answer of a door sync.
 type Sync struct {
-	ServerTime   time.Time                `json:"serverTime"`
-	EventID      string                   `json:"eventId"`
-	Cursor       int64                    `json:"cursor"`
-	More         bool                     `json:"more"`
-	Feed         []FeedRow                `json:"feed"`
-	Manifest     []ManifestItem           `json:"manifest,omitempty"`
-	ManifestNext string                   `json:"manifestNext,omitempty"`
-	Products     map[string]snapshot.L10n `json:"products,omitempty"`
-	Event        *EventInfo               `json:"event,omitempty"`
+	ServerTime   time.Time      `json:"serverTime"`
+	EventID      string         `json:"eventId"`
+	Cursor       int64          `json:"cursor"`
+	More         bool           `json:"more"`
+	Feed         []FeedRow      `json:"feed"`
+	Manifest     []ManifestItem `json:"manifest,omitempty"`
+	ManifestNext string         `json:"manifestNext,omitempty"`
+	// DeviceToken is the device\'s renewed token (review D-d).
+	DeviceToken          string                   `json:"deviceToken"`
+	DeviceTokenExpiresAt time.Time                `json:"deviceTokenExpiresAt"`
+	Products             map[string]snapshot.L10n `json:"products,omitempty"`
+	Event                *EventInfo               `json:"event,omitempty"`
 }
 
 // EventInfo is what the door page shows about the event.
@@ -172,7 +177,7 @@ type SyncRequest struct {
 	Since         int64
 	Manifest      bool
 	ManifestAfter string
-	DeviceID      string
+	DeviceToken   string
 }
 
 // Sync answers a door device: the event's feed rows after its cursor in order (at most FeedPage,
@@ -183,13 +188,15 @@ func (s *Service) Sync(ctx context.Context, st Staff, eventID string, r SyncRequ
 	}
 	out := &Sync{EventID: eventID, Feed: []FeedRow{}}
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, st.Org, func(tx pgx.Tx) error {
-		if r.DeviceID != "" {
-			if _, err := uuid.Parse(r.DeviceID); err == nil {
-				if _, err := tx.Exec(ctx, "update sales.door_devices set last_sync_at = now() where id = $1 and event_id = $2", r.DeviceID, eventID); err != nil {
-					return err
-				}
-			}
+		deviceID, _, _, err := s.device(ctx, tx, st, eventID, r.DeviceToken)
+		if err != nil {
+			return err
 		}
+		if _, err := tx.Exec(ctx, "update sales.door_devices set last_sync_at = now() where id = $1", deviceID); err != nil {
+			return err
+		}
+		until := s.now().Add(DeviceTokenLife)
+		out.DeviceToken, out.DeviceTokenExpiresAt = s.deviceToken(deviceID, eventID, st.Sub, until), until.UTC()
 		if r.Manifest {
 			// The cursor is read before the page, so a change made while the device pages through
 			// the manifest is in its feed afterwards (applying it twice is harmless).
@@ -200,7 +207,7 @@ func (s *Service) Sync(ctx context.Context, st Staff, eventID string, r SyncRequ
 			if _, err := uuid.Parse(after); err != nil {
 				after = "00000000-0000-0000-0000-000000000000"
 			}
-			rows, err := tx.Query(ctx, `select t.id::text, t.product_id::text, t.generation, t.state, t.holder_name, to_char(t.picked_day, 'YYYY-MM-DD'), a.scanned_at, a.gate
+			rows, err := tx.Query(ctx, `select t.id::text, t.product_id::text, t.generation, t.state, t.holder_name, coalesce(to_char(t.picked_day, 'YYYY-MM-DD'), nullif(substring(t.instance_id from '@([0-9]{4}-[0-9]{2}-[0-9]{2})'), '')), a.scanned_at, a.gate
 				from sales.tickets t left join sales.ticket_scans a on a.organiser_id = t.organiser_id and a.ticket_id = t.id and a.result = 'admitted'
 				where t.event_id = $1 and t.id > $2 order by t.id limit $3`, eventID, after, ManifestPage+1)
 			if err != nil {
@@ -269,170 +276,5 @@ func (s *Service) Sync(ctx context.Context, st Staff, eventID string, r SyncRequ
 	}
 	syncC.Inc()
 	out.ServerTime = s.now().UTC()
-	return out, nil
-}
-
-// Scan is one scan a device admitted locally.
-type Scan struct {
-	ID         string    `json:"id"`
-	TicketID   string    `json:"ticketId"`
-	Generation int       `json:"generation"`
-	ScannedAt  time.Time `json:"scannedAt"`
-}
-
-// ScanResult is the server's decision on one uploaded scan.
-type ScanResult struct {
-	ID     string `json:"id"`
-	Result string `json:"result"` // admitted | conflict | unknown
-	// First names the entry that counts when the result is a conflict.
-	FirstAt   *time.Time `json:"firstAt,omitempty"`
-	FirstGate *string    `json:"firstGate,omitempty"`
-}
-
-// Upload records a device's scans, idempotently by scan id: a scan id seen before returns its
-// stored result. For each ticket the first entry by device time counts; a later one is recorded as
-// a conflict, and an earlier one arriving late takes the first place, the other becoming the
-// conflict. Tickets are locked in id order, so two devices' uploads never deadlock.
-func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceID string, scans []Scan) ([]ScanResult, error) {
-	if err := s.Access(ctx, st, eventID); err != nil {
-		return nil, err
-	}
-	if len(scans) > MaxScans {
-		return nil, apperr.New(http.StatusRequestEntityTooLarge, "invalid_request", "At most 200 scans per upload.", false)
-	}
-	if _, err := uuid.Parse(deviceID); err != nil {
-		return nil, apperr.New(http.StatusUnprocessableEntity, "invalid_request", "Unknown device.", false)
-	}
-	now := s.now()
-	sorted := append([]Scan(nil), scans...)
-	slices.SortFunc(sorted, func(a, b Scan) int { return strings.Compare(a.TicketID+a.ID, b.TicketID+b.ID) })
-	results := map[string]ScanResult{}
-	err := db.WithTx(ctx, s.Pool, db.RoleCore, st.Org, func(tx pgx.Tx) error {
-		var gate string
-		if err := tx.QueryRow(ctx, "select gate from sales.door_devices where id = $1 and event_id = $2", deviceID, eventID).Scan(&gate); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return apperr.New(http.StatusUnprocessableEntity, "invalid_request", "Unknown device.", false)
-			}
-			return err
-		}
-		for _, sc := range sorted {
-			if _, err := uuid.Parse(sc.ID); err != nil {
-				continue
-			}
-			if _, err := uuid.Parse(sc.TicketID); err != nil {
-				results[sc.ID] = ScanResult{ID: sc.ID, Result: "unknown"}
-				continue
-			}
-			res, err := s.record(ctx, tx, st.Org, eventID, deviceID, gate, sc, now)
-			if err != nil {
-				return err
-			}
-			results[sc.ID] = res
-		}
-		_, err := tx.Exec(ctx, "update sales.door_devices set last_sync_at = now() where id = $1", deviceID)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ScanResult, 0, len(scans))
-	for _, sc := range scans {
-		if r, ok := results[sc.ID]; ok {
-			out = append(out, r)
-		}
-	}
-	return out, nil
-}
-
-func (s *Service) record(ctx context.Context, tx pgx.Tx, org, eventID, deviceID, gate string, sc Scan, now time.Time) (ScanResult, error) {
-	// The ticket, locked first: entries of one ticket (and repeats of one upload) are decided one
-	// at a time, and what an earlier upload stored is visible once the lock is ours.
-	var gen int
-	if err := tx.QueryRow(ctx, "select generation from sales.tickets where id = $1 and event_id = $2 for update", sc.TicketID, eventID).Scan(&gen); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ScanResult{ID: sc.ID, Result: "unknown"}, nil
-		}
-		return ScanResult{}, err
-	}
-	// A repeat of an uploaded scan: its stored result.
-	var prev string
-	err := tx.QueryRow(ctx, "select result from sales.ticket_scans where id = $1", sc.ID).Scan(&prev)
-	if err == nil {
-		return s.result(ctx, tx, sc.ID, sc.TicketID, prev)
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return ScanResult{}, err
-	}
-	at := sc.ScannedAt.UTC()
-	if at.IsZero() || at.After(now.Add(5*time.Minute)) || at.Before(now.Add(-14*24*time.Hour)) {
-		at = now.UTC() // a device clock far off: the arrival time stands in
-	}
-	g := sc.Generation
-	if g < 1 || g > 65535 {
-		g = gen
-	}
-	var firstID, firstGate, firstDevice string
-	var firstAt time.Time
-	err = tx.QueryRow(ctx, "select id::text, scanned_at, gate, device_id::text from sales.ticket_scans where ticket_id = $1 and result = 'admitted'", sc.TicketID).Scan(&firstID, &firstAt, &firstGate, &firstDevice)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		if err := insertScan(ctx, tx, org, eventID, deviceID, gate, sc, g, at, "admitted"); err != nil {
-			return ScanResult{}, err
-		}
-		scansC.Inc()
-		if _, err := tickets.FeedTx(ctx, tx, org, eventID, "entry", sc.TicketID, &g, map[string]any{"at": at, "gate": gate, "device": deviceID, "scan": sc.ID}); err != nil {
-			return ScanResult{}, err
-		}
-		return ScanResult{ID: sc.ID, Result: "admitted"}, nil
-	case err != nil:
-		return ScanResult{}, err
-	}
-	scansC.Inc()
-	conflictsC.Inc()
-	if at.Before(firstAt) {
-		// This entry was first by device time: it takes the first place, the other becomes the conflict.
-		if _, err := tx.Exec(ctx, "update sales.ticket_scans set result = 'conflict' where id = $1", firstID); err != nil {
-			return ScanResult{}, err
-		}
-		if err := insertScan(ctx, tx, org, eventID, deviceID, gate, sc, g, at, "admitted"); err != nil {
-			return ScanResult{}, err
-		}
-		if _, err := tickets.FeedTx(ctx, tx, org, eventID, "entry", sc.TicketID, &g, map[string]any{"at": at, "gate": gate, "device": deviceID, "scan": sc.ID}); err != nil {
-			return ScanResult{}, err
-		}
-		if _, err := tickets.FeedTx(ctx, tx, org, eventID, "conflict", sc.TicketID, &g, map[string]any{
-			"first": map[string]any{"at": at, "gate": gate, "device": deviceID, "scan": sc.ID},
-			"dup":   map[string]any{"at": firstAt, "gate": firstGate, "device": firstDevice, "scan": firstID}}); err != nil {
-			return ScanResult{}, err
-		}
-		return ScanResult{ID: sc.ID, Result: "admitted"}, nil
-	}
-	if err := insertScan(ctx, tx, org, eventID, deviceID, gate, sc, g, at, "conflict"); err != nil {
-		return ScanResult{}, err
-	}
-	if _, err := tickets.FeedTx(ctx, tx, org, eventID, "conflict", sc.TicketID, &g, map[string]any{
-		"first": map[string]any{"at": firstAt, "gate": firstGate, "device": firstDevice, "scan": firstID},
-		"dup":   map[string]any{"at": at, "gate": gate, "device": deviceID, "scan": sc.ID}}); err != nil {
-		return ScanResult{}, err
-	}
-	return ScanResult{ID: sc.ID, Result: "conflict", FirstAt: &firstAt, FirstGate: &firstGate}, nil
-}
-
-func insertScan(ctx context.Context, tx pgx.Tx, org, eventID, deviceID, gate string, sc Scan, gen int, at time.Time, result string) error {
-	_, err := tx.Exec(ctx, `insert into sales.ticket_scans (organiser_id, id, event_id, ticket_id, generation, device_id, gate, scanned_at, result)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, org, sc.ID, eventID, sc.TicketID, gen, deviceID, gate, at, result)
-	return err
-}
-
-// result is the current decision on a stored scan (its first entry when it is a conflict).
-func (s *Service) result(ctx context.Context, tx pgx.Tx, scanID, ticketID, res string) (ScanResult, error) {
-	out := ScanResult{ID: scanID, Result: res}
-	if res == "conflict" {
-		var at time.Time
-		var gate string
-		if err := tx.QueryRow(ctx, "select scanned_at, gate from sales.ticket_scans where ticket_id = $1 and result = 'admitted'", ticketID).Scan(&at, &gate); err == nil {
-			out.FirstAt, out.FirstGate = &at, &gate
-		}
-	}
 	return out, nil
 }

@@ -84,6 +84,11 @@ CREATE TABLE sales.door_devices (
     created_by   text        NOT NULL CHECK (length(created_by) BETWEEN 1 AND 200),
     created_at   timestamptz NOT NULL DEFAULT now(),
     last_sync_at timestamptz,
+    -- Revoked by the organiser in Studio (review D-d): its token stops working at once.
+    revoked_at   timestamptz,
+    revoked_by   text,
+    -- Scans the device refused offline, counted by reason (screenshots, forgeries, other events).
+    rejected     jsonb       NOT NULL DEFAULT '{}'::jsonb,
     UNIQUE (organiser_id, id)
 );
 CREATE INDEX door_devices_event_idx ON sales.door_devices (organiser_id, event_id);
@@ -100,7 +105,10 @@ CREATE TABLE sales.ticket_scans (
     gate         text        NOT NULL CHECK (length(gate) BETWEEN 1 AND 40),
     scanned_at   timestamptz NOT NULL,
     received_at  timestamptz NOT NULL DEFAULT now(),
-    result       text        NOT NULL CHECK (result IN ('admitted', 'conflict')),
+    -- rejected: the device admitted it offline, but the server knew better (a stale generation, a
+    -- cancelled or suspended ticket: review D-d); never counted as an entry.
+    result       text        NOT NULL CHECK (result IN ('admitted', 'conflict', 'rejected')),
+    reason       text        CHECK (reason IS NULL OR length(reason) <= 40),
     PRIMARY KEY (organiser_id, id),
     FOREIGN KEY (organiser_id, ticket_id) REFERENCES sales.tickets (organiser_id, id),
     FOREIGN KEY (organiser_id, device_id) REFERENCES sales.door_devices (organiser_id, id)
@@ -218,6 +226,24 @@ GRANT SELECT (organiser_id, ticket_id, data), UPDATE (data) ON sales.door_feed T
 CREATE POLICY sales_index ON sales.door_feed FOR ALL TO eps_sales_index USING (true) WITH CHECK (true);
 REVOKE ALL ON FUNCTION sales.scrub_feed_names(uuid, uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION sales.scrub_feed_names(uuid, uuid[]) TO eps_core;
+-- +goose StatementBegin
+-- The issuer's and the doors' health (metrics, review M6): paid real orders still without tickets,
+-- the oldest one's wait, and door devices of the last two days not revoked that have not synced for
+-- ten minutes. Counts only.
+CREATE FUNCTION sales.ticket_backlog()
+RETURNS TABLE (paid_unissued bigint, oldest_seconds double precision, stale_devices bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $fn$
+    SELECT (SELECT count(*) FROM sales.orders WHERE state = 'paid' AND NOT rehearsal),
+           (SELECT coalesce(extract(epoch FROM now() - min(paid_at)), 0) FROM sales.orders WHERE state = 'paid' AND NOT rehearsal),
+           (SELECT count(*) FROM sales.door_devices WHERE revoked_at IS NULL AND created_at > now() - interval '2 days'
+              AND coalesce(last_sync_at, created_at) < now() - interval '10 minutes')
+$fn$;
+-- +goose StatementEnd
+GRANT SELECT (created_at, last_sync_at, revoked_at) ON sales.door_devices TO eps_sales_index;
+CREATE POLICY sales_index ON sales.door_devices FOR SELECT TO eps_sales_index USING (true);
+REVOKE ALL ON FUNCTION sales.ticket_backlog() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sales.ticket_backlog() TO eps_core;
 REVOKE ALL ON FUNCTION sales.ticket_organiser(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.holder_organisers(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.paid_orders_unissued(interval, int) FROM PUBLIC;
@@ -234,4 +260,5 @@ ALTER FUNCTION sales.issued_orders_without_tickets(uuid, int) OWNER TO eps_sales
 ALTER FUNCTION sales.person_organisers(text, text) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.recent_sales(int) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.scrub_feed_names(uuid, uuid[]) OWNER TO eps_sales_index;
+ALTER FUNCTION sales.ticket_backlog() OWNER TO eps_sales_index;
 REVOKE CREATE ON SCHEMA sales FROM eps_sales_index;

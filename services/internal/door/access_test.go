@@ -21,7 +21,11 @@ func TestDoorAccess(t *testing.T) {
 	ctx := context.Background()
 	ids := x.ticketsFor(t, 3)
 	for _, role := range []string{"owner", "admin", "box_office"} {
-		s, err := x.door.Sync(ctx, x.staff(role), x.sale.Event, door.SyncRequest{Manifest: true})
+		d, err := x.door.Register(ctx, x.staff(role), x.sale.Event, "Gate "+role)
+		if err != nil {
+			t.Fatalf("%s: %v", role, err)
+		}
+		s, err := x.door.Sync(ctx, x.staff(role), x.sale.Event, door.SyncRequest{Manifest: true, DeviceToken: d.Token})
 		if err != nil {
 			t.Fatalf("%s: %v", role, err)
 		}
@@ -43,7 +47,7 @@ func TestDoorAccess(t *testing.T) {
 		if _, err := x.door.Register(ctx, st, x.sale.Event, "Gate A"); !isNotFound(err) {
 			t.Fatalf("%+v registered a device: %v", st, err)
 		}
-		if _, err := x.door.Upload(ctx, st, x.sale.Event, "00000000-0000-4000-8000-000000000001", []door.Scan{{ID: "00000000-0000-4000-8000-000000000002", TicketID: ids[0], Generation: 1, ScannedAt: t0}}); !isNotFound(err) {
+		if _, err := x.door.Upload(ctx, st, x.sale.Event, x.device(t, "Gate Z"), []door.Scan{{ID: "00000000-0000-4000-8000-000000000002", TicketID: ids[0], Generation: 1, ScannedAt: t0}}, nil); !isNotFound(err) {
 			t.Fatalf("%+v uploaded scans: %v", st, err)
 		}
 	}
