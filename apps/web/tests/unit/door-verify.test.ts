@@ -113,12 +113,31 @@ describe("Clock correction and sync state", () => {
   });
   it("feed rows apply once, in order", () => {
     applyFeed(st, [
-      { seq: 2, kind: "manifest", ticketId: TICKET, generation: 1, data: { name: "Ion Pop" }, at: "" },
-      { seq: 1, kind: "manifest", ticketId: TICKET, generation: 1, data: { name: "Old" }, at: "" },
+      { seq: 2, kind: "manifest", ticketId: TICKET, generation: 1, data: { named: true }, at: "", name: "Ion Pop" },
+      { seq: 1, kind: "manifest", ticketId: TICKET, generation: 1, data: { named: true }, at: "", name: "Old" },
     ]);
     expect(st.tickets.get(TICKET)?.name).toBe("Ion Pop");
-    applyFeed(st, [{ seq: 1, kind: "manifest", ticketId: TICKET, generation: 1, data: { name: "Replay" }, at: "" }]);
+    applyFeed(st, [{ seq: 1, kind: "manifest", ticketId: TICKET, generation: 1, data: { named: true }, at: "", name: "Replay" }]);
     expect(st.tickets.get(TICKET)?.name).toBe("Ion Pop");
     expect(st.cursor).toBe(2);
+  });
+});
+
+describe("Review D-g: new tickets and the ticket's day", () => {
+  it("a ticket issued after preparing arrives through the feed, without a name", async () => {
+    const NEW = "7a2d2b4f-1c3e-4f5a-9b8c-0d1e2f3a4b5c";
+    applyFeed(st, [{ seq: 1, kind: "manifest", ticketId: NEW, generation: 1, data: { product: "camping" }, at: "" }]);
+    expect(st.tickets.get(NEW)).toMatchObject({ product: "camping", gen: 1, state: "valid", name: null });
+    expect(await checkScan(code({ window: W, ticket: NEW }), st, NOW)).toMatchObject({ ok: true, product: "camping" });
+    // A later name change: the name comes with the sync answer, not from the feed row.
+    applyFeed(st, [{ seq: 2, kind: "manifest", ticketId: NEW, generation: 1, data: { named: true }, at: "", name: "Ion Pop" }]);
+    expect(st.tickets.get(NEW)?.name).toBe("Ion Pop");
+  });
+  it("a day ticket is valid on its day and that night until 06:00, refused on another day", async () => {
+    st.tz = "Europe/Bucharest";
+    applyManifest(st, [{ t: TICKET, p: "day", g: 1, s: "valid", d: "2027-07-15" }]);
+    expect(await checkScan(code({ window: W }), st, NOW)).toMatchObject({ ok: true, day: "2027-07-15" }); // 21:04 UTC is 00:04 the next morning in Bucharest: still that night
+    const nextAfternoon = Date.parse("2027-07-16T12:00:00Z");
+    expect(await checkScan(code({ window: windowOf(nextAfternoon) }), st, nextAfternoon)).toMatchObject({ ok: false, reason: "wrong_day", day: "2027-07-15" });
   });
 });

@@ -21,10 +21,16 @@ function files(dir: string, out: string[] = []): string[] {
 }
 
 const SECRET = /TICKET_SIGNING_KEY|TICKET_RETIRED_KEYS/;
+// Key material itself (review L4): a PEM private key, or a 32-byte hex seed next to a key name.
+const MATERIAL = /-----BEGIN (?:ED25519 |OPENSSH )?PRIVATE KEY-----(?:\\n|\s)+[A-Za-z0-9+/]{40}|(?:SIGNING|PRIVATE|SEED)[A-Z_]*["'=:\s]+[0-9a-f]{64}\b/i;
 
 it("the web app's code and Vercel environment never name the ticket signing key", () => {
   const bad = [...files(path.join(WEB, "src")), ...files(path.join(WEB, "public")), path.join(ROOT, "deploy/scripts/vercel-env.sh")]
-    .filter((f) => existsSync(f) && SECRET.test(readFileSync(f, "utf8")));
+    .filter((f) => existsSync(f) && (SECRET.test(readFileSync(f, "utf8")) || MATERIAL.test(readFileSync(f, "utf8"))));
+  // The pattern does find key material.
+  expect(MATERIAL.test('TICKET_SIGNING_KEY="' + "ab".repeat(32) + '"')).toBe(true);
+  expect(MATERIAL.test("-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g")).toBe(true);
+  expect(MATERIAL.test('indexOf("-----BEGIN PRIVATE KEY-----")')).toBe(false);
   expect(bad).toEqual([]);
   expect(Object.keys(process.env).filter((k) => SECRET.test(k))).toEqual([]);
 });
@@ -43,6 +49,10 @@ it("only the core's chart values receive it", () => {
 
 it("the build output (when built) carries no ticket key", () => {
   const out = path.join(WEB, ".next");
-  const bad = files(path.join(out, "server")).concat(files(path.join(out, "static"))).filter((f) => SECRET.test(readFileSync(f, "utf8")));
+  // preview-props.json holds Next.js's own draft-mode keys, not ticket keys.
+  const bad = files(path.join(out, "server")).concat(files(path.join(out, "static"))).filter((f) => !f.endsWith("preview-props.json")).filter((f) => {
+    const text = readFileSync(f, "utf8");
+    return SECRET.test(text) || MATERIAL.test(text);
+  });
   expect(bad).toEqual([]);
 });
