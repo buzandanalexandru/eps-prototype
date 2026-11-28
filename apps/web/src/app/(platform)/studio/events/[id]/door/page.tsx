@@ -71,7 +71,7 @@ export default async function DoorSummaryPage({ params, searchParams }: { params
           {r.data.devices.length === 0 && <p className="text-sm text-muted-foreground">{t("noDevices")}</p>}
           <ul className="space-y-2">
             {r.data.devices.map((d) => (
-              <li key={d.deviceId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm" data-testid="door-device" data-stale={d.stale ? "true" : "false"}>
+              <li key={d.deviceId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm" data-testid="door-device" data-device-id={d.deviceId} data-stale={d.stale ? "true" : "false"}>
                 <span className="break-words">
                   <b>{d.gate}</b> · {t("lastSyncAt", { at: fmt(d.lastSyncAt) })}
                   {d.stale && ` · ${t("staleDevice")}`}

@@ -82,7 +82,7 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
   const t = useTranslations("door");
   const data = useRef<Loaded | null>(null);
   const [view, setView] = useState<Loaded | null>(null);
-  const [phase, setPhase] = useState<"loading" | "unprepared" | "preparing" | "ready" | "denied" | "closed">("loading");
+  const [phase, setPhase] = useState<"loading" | "unprepared" | "preparing" | "ready" | "denied" | "closed" | "revoked">("loading");
   const [gate, setGate] = useState("Gate A");
   const [progress, setProgress] = useState(0);
   const [online, setOnline] = useState(true);
@@ -103,7 +103,7 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
 
   /** Forgets the device's data of this event (revoked, denied, signed out, event over). */
   const wipe = useCallback(
-    async (to: "denied" | "unprepared" | "closed") => {
+    async (to: "denied" | "unprepared" | "closed" | "revoked") => {
       await forget(eventId).catch(() => undefined);
       data.current = null;
       setView(null);
@@ -121,7 +121,8 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
   const refused = useCallback(
     async (status: number, code?: string) => {
       if (status === 401 || status === 404) {
-        await wipe("denied");
+        // EPS-DOOR-DEVICE: this device's registration was revoked or has lapsed.
+        await wipe(code === "EPS-DOOR-DEVICE" ? "revoked" : "denied");
         return true;
       }
       if (status === 403 && code === "EPS-DOOR-CLOSED") {
@@ -299,7 +300,7 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
 
   // ---- a scan: decided and shown at once, then stored
   const handle = useCallback(
-    async (raw: string) => {
+    async (raw: string, fromCamera = false) => {
       const d = data.current;
       if (!d || showing.current) return; // detection pauses while a result shows
       const text = raw.trim();
@@ -308,8 +309,9 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
       if (lastCode.current && lastCode.current.code === text && nowMs - lastCode.current.at < 2500) return;
       lastCode.current = { code: text, at: nowMs };
       const r = await checkScan(text, d.state, nowMs);
-      // The same holder still in front of the camera: no second result (review D-e).
-      if (!r.ok && r.reason === "already" && r.token && nowMs - (lastAdmit.current.get(r.token.ticketId) ?? 0) < REPEAT_QUIET_MS) return;
+      // The same holder still in front of the camera: no second result (review D-e). A code typed
+      // or a picture chosen by staff is a deliberate check and always shows its result.
+      if (fromCamera && !r.ok && r.reason === "already" && r.token && nowMs - (lastAdmit.current.get(r.token.ticketId) ?? 0) < REPEAT_QUIET_MS) return;
       const at = correctedNow(d.state, nowMs);
       showing.current = true;
       setResult({ ...r, at });
@@ -374,7 +376,7 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
         if (!showing.current && v.readyState >= 2) {
           try {
             const text = await decode(v, v.videoWidth, v.videoHeight);
-            if (text) await handle(text);
+            if (text) await handle(text, true);
           } catch {
             // a frame that could not be read
           }
@@ -420,15 +422,15 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
             : t(`reason_${r.reason ?? "invalid"}` as "reason_invalid");
   const productName = (id?: string) => (id && d?.state.products[id] ? d.state.products[id][locale] || d.state.products[id].en : "");
 
-  if (phase === "denied" || phase === "closed") {
+  if (phase === "denied" || phase === "closed" || phase === "revoked") {
     return (
       <p role="alert" data-testid="door-denied" data-reason={phase}>
-        {phase === "closed" ? t("closed") : t("denied")}
+        {phase === "closed" ? t("closed") : phase === "revoked" ? t("revoked") : t("denied")}
       </p>
     );
   }
   return (
-    <div className="space-y-4" data-testid="door" data-phase={phase}>
+    <div className="space-y-4" data-testid="door" data-phase={phase} data-device-id={d?.device.deviceId}>
       {d && (
         <header className={`space-y-1 rounded-xl border p-3 text-sm ${age?.stale ? "border-amber-500 bg-amber-100 text-amber-950" : ""}`} data-testid="door-header" data-stale={age?.stale ? "true" : "false"}>
           <p className="font-semibold break-words">

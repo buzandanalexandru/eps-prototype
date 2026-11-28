@@ -105,7 +105,25 @@ case "${1-}" in
           echo "url=https://$(jq -r .url <<<"$d")"
           echo "origins=$(jq -r '[("https://" + .url)] + [(.alias // [])[] | "https://" + .] | unique | join(",")' <<<"$d")"
           exit 0 ;;
-        ERROR | CANCELED) echo "Vercel redeploy $new ended $state" >&2; exit 1 ;;
+        CANCELED)
+          # A newer commit of the branch became READY meanwhile (Vercel's ignore step then skips
+          # the redeploy): that deployment was built after the variables were set, so it is the
+          # one to use (step 7 review). Only deployments created after this redeploy count.
+          if [[ -n "${GIT_BRANCH:-}" ]]; then
+            since=$(jq -r .createdAt <<<"$d")
+            latest=$(v GET "/v6/deployments?projectId=$PROJECT&teamId=$TEAM&state=READY&limit=20" |
+              jq -r --arg b "$GIT_BRANCH" --argjson since "${since:-0}" \
+                '[.deployments[] | select(.meta.githubCommitRef == $b and (.created // .createdAt) >= $since)] | sort_by(.created // .createdAt) | last | .url // empty')
+            if [[ -n "$latest" ]]; then
+              echo "Redeploy $new was cancelled; the branch's newest READY deployment is $latest." >&2
+              d=$(v GET "/v13/deployments/$latest?teamId=$TEAM")
+              echo "url=https://$(jq -r .url <<<"$d")"
+              echo "origins=$(jq -r '[("https://" + .url)] + [(.alias // [])[] | "https://" + .] | unique | join(",")' <<<"$d")"
+              exit 0
+            fi
+          fi
+          echo "Vercel redeploy $new ended $state" >&2; exit 1 ;;
+        ERROR) echo "Vercel redeploy $new ended $state" >&2; exit 1 ;;
       esac
       sleep 10
     done
