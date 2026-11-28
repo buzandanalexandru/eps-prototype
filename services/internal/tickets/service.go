@@ -425,22 +425,21 @@ func (s *Service) HandleEvent(ctx context.Context, e outbox.Envelope) error {
 	default:
 		return nil
 	}
-	id := orderIDOf(e.Payload)
-	if id == "" || e.OrganiserID == "" {
+	if e.OrganiserID == "" {
 		return nil
 	}
-	if e.Type == "order.instalment_overdue" || e.Type == "order.instalment_paid" {
-		return db.WithTx(ctx, s.Pool, db.RoleCore, e.OrganiserID, func(tx pgx.Tx) error {
-			o, err := checkout.LoadTx(ctx, tx, id, true)
-			if errors.Is(err, checkout.ErrNotFound) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			return s.syncSuspensionTx(ctx, tx, o)
-		})
+	id := orderIDOf(e.Payload)
+	if id == "" && (e.Type == "order.instalment_overdue" || e.Type == "order.instalment_paid") {
+		// Events written before the payload carried the order (review D-a): the plan names it.
+		var err error
+		if id, err = s.orderOfPlan(ctx, e.OrganiserID, e.Payload); err != nil || id == "" {
+			return err
+		}
 	}
+	if id == "" {
+		return nil
+	}
+	// Every event goes through SyncOrder, so a cancelled or defaulted order is never lifted.
 	return s.SyncOrder(ctx, e.OrganiserID, id)
 }
 
@@ -532,6 +531,27 @@ func (s *Service) RunBackfill(ctx context.Context) (int, error) {
 		}
 	}
 	return total, ctx.Err()
+}
+
+// orderOfPlan finds the order of an instalment event's plan.
+func (s *Service) orderOfPlan(ctx context.Context, org string, payload []byte) (string, error) {
+	var p struct {
+		PlanID string `json:"planId"`
+	}
+	if jsonUnmarshal(payload, &p) != nil {
+		return "", nil
+	}
+	if _, err := uuid.Parse(p.PlanID); err != nil {
+		return "", nil
+	}
+	var id string
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "select order_id::text from sales.instalment_plans where id = $1", p.PlanID).Scan(&id)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }

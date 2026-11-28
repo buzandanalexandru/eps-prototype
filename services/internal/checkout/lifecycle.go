@@ -516,6 +516,16 @@ func (s *Service) CommitStock(ctx context.Context, o *Order, ref string) error {
 
 // RefundPaidTx undoes a paid order whose stock could not be committed (the wallet's compensation).
 func RefundPaidTx(ctx context.Context, tx pgx.Tx, o *Order, code string) error {
+	// The issuer may already have issued it (step 7 review, corr M5): back to paid first, recorded,
+	// so the refund moves it and the issuer then cancels its tickets on order.refunded.
+	if tag, err := tx.Exec(ctx, "update sales.orders set state = 'paid', updated_at = now() where id = $1 and state = 'issued'", o.ID); err != nil {
+		return err
+	} else if tag.RowsAffected() == 1 {
+		if _, err := tx.Exec(ctx, `insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason)
+			select organiser_id, id, 'issued', 'paid', 'stock could not be committed: tickets to be cancelled' from sales.orders where id = $1`, o.ID); err != nil {
+			return err
+		}
+	}
 	_, moved, err := Transition(ctx, tx, o.ID, Refunded, "stock could not be committed", ", last_error_code = $4", code)
 	if err != nil || !moved {
 		return err

@@ -329,7 +329,15 @@ func PartResultTx(ctx context.Context, tx pgx.Tx, org, planID string, n int, ok 
 	if !ok {
 		typ = "order.instalment_overdue"
 	}
-	_, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: typ, OrganiserID: org, Payload: map[string]any{"planId": planID, "part": n}})
+	// The order and event travel with the event (step 7 review D-a): the issuer suspends and lifts
+	// the order's tickets from it.
+	var orderID, eventID string
+	if err := tx.QueryRow(ctx, `select o.id::text, o.event_id::text from sales.instalment_plans l join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
+		where l.id = $1`, planID).Scan(&orderID, &eventID); err != nil {
+		return err
+	}
+	_, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: typ, OrganiserID: org, EventID: eventID,
+		Payload: map[string]any{"planId": planID, "part": n, "orderId": orderID, "eventId": eventID}})
 	return err
 }
 
