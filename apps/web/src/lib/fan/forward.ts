@@ -9,7 +9,7 @@ import { sharedMembershipLookup } from "@/lib/auth/membership";
 import { getAuth } from "@/lib/auth/server";
 import { getAppPool } from "@/lib/db/pool";
 import { coreBaseUrl } from "@/lib/core/url";
-import type { Route } from "./routes";
+import { doorDeviceHeader, sameOriginJson, type Route } from "./routes";
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -23,6 +23,7 @@ export function problem(status: number, code: string) {
 
 export async function forwardToCore(req: Request, route: Route | null, target: string, opts: { organiser?: boolean } = {}) {
   if (!route) return problem(404, "not_found");
+  if (!sameOriginJson(req)) return problem(403, "EPS-FORBIDDEN");
   const base = coreBaseUrl();
   if (!base) return problem(503, "EPS-UNAVAILABLE");
   let token = "";
@@ -40,6 +41,8 @@ export async function forwardToCore(req: Request, route: Route | null, target: s
   const headers = new Headers({ Accept: "application/json" });
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (body) headers.set("Content-Type", "application/json");
+  const device = doorDeviceHeader(req.headers);
+  if (opts.organiser && device) headers.set("X-EPS-Door-Device", device);
   let res: Response;
   try {
     res = await fetch(`${base}${target}`, { method: req.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(15_000) });

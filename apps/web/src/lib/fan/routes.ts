@@ -24,6 +24,8 @@ export const DOOR_ROUTES: Route[] = [
   { method: "POST", path: new RegExp(`^events/${UUID}/door/devices$`), token: "account" },
   { method: "GET", path: new RegExp(`^events/${UUID}/door-sync$`), token: "account" },
   { method: "POST", path: new RegExp(`^events/${UUID}/door/scans$`), token: "account" },
+  { method: "GET", path: new RegExp(`^events/${UUID}/door/summary$`), token: "account" },
+  { method: "POST", path: new RegExp(`^events/${UUID}/door/devices/${UUID}/revoke$`), token: "account" },
 ];
 
 export function matchRoute(routes: Route[], method: string, path: string): Route | null {
@@ -38,8 +40,29 @@ export function doorQuery(search: URLSearchParams): string {
   if (search.get("manifest") === "true") out.set("manifest", "true");
   const after = search.get("after");
   if (after && new RegExp(`^${UUID}$`).test(after)) out.set("after", after);
-  const device = search.get("device");
-  if (device && new RegExp(`^${UUID}$`).test(device)) out.set("device", device);
   const s = out.toString();
   return s ? `?${s}` : "";
+}
+
+/** The door device token a door call carries (passed on as X-EPS-Door-Device). */
+export function doorDeviceHeader(h: Headers): string | null {
+  const v = h.get("x-eps-door-device");
+  return v && v.length <= 600 && /^[A-Za-z0-9_.-]+$/.test(v) ? v : null;
+}
+
+/** Non-GET calls must come from our own pages, as JSON (step 7 review sec L3). */
+export function sameOriginJson(req: { method: string; headers: Headers; url: string }): boolean {
+  if (req.method === "GET") return true;
+  const ct = req.headers.get("content-type") ?? "";
+  if (!ct.toLowerCase().startsWith("application/json")) return false;
+  const origin = req.headers.get("origin");
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin") return false;
+  if (!origin) return true; // same-origin requests from older browsers may omit Origin; fetch-site guards modern ones
+  try {
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }

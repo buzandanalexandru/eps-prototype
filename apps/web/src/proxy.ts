@@ -32,6 +32,18 @@ export function proxy(req: NextRequest) {
     const target = signInRedirect(pathname, search, Boolean(getSessionCookie(req)));
     if (target) return NextResponse.redirect(new URL(target, req.url));
   }
+  // The shop hands its language to the fan's ticket pages (review L2): ?lang= sets the language
+  // cookie once and the address loses it.
+  const lang = req.nextUrl.searchParams.get("lang");
+  if ((lang === "ro" || lang === "en") && (pathname === "/wallet" || pathname.startsWith("/wallet/") || pathname.startsWith("/t/"))) {
+    const to = new URL(req.url);
+    to.searchParams.delete("lang");
+    const res = NextResponse.redirect(to, 307);
+    res.cookies.set(LOCALE_COOKIE, lang, { path: "/", maxAge: 365 * 24 * 3600, sameSite: "lax" });
+    res.headers.set("Cache-Control", "private, no-store");
+    if (pathname.startsWith("/t/")) res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
+  }
   // A shop address without a language: the visitor's language (cookie, then browser).
   const bare = /^\/s\/([^/]+)\/?$/.exec(pathname);
   if (bare) {
@@ -91,6 +103,8 @@ function baseHeaders(frame: boolean): Record<string, string> {
 
 export function layoutFor(pathname: string): "bare" | "wide" | null {
   if (pathname.startsWith("/studio/builder/frame/") || pathname.startsWith("/p/") || pathname === "/s" || pathname.startsWith("/s/")) return "bare";
+  // The door page: a phone at the gate, no site navigation (review L6).
+  if (pathname.startsWith("/door/")) return "bare";
   if (pathname === "/studio/builder" || pathname.startsWith("/studio/builder/")) return "wide";
   return null;
 }

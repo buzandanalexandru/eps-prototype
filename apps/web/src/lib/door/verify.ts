@@ -23,19 +23,22 @@ export type DoorState = {
   admitted: Map<string, Entry>;
   conflicts: { ticketId: string; first: Entry; dup: Entry }[];
   products: Record<string, L10n>;
+  /** The event's time zone (a day ticket is checked against the local date). */
+  tz: string;
 };
 
 export function emptyState(eventId: string): DoorState {
-  return { eventId, keys: new Map(), offsetMs: null, lastSyncAt: null, cursor: 0, tickets: new Map(), revoked: new Map(), suspended: new Set(), admitted: new Map(), conflicts: [], products: {} };
+  return { eventId, keys: new Map(), offsetMs: null, lastSyncAt: null, cursor: 0, tickets: new Map(), revoked: new Map(), suspended: new Set(), admitted: new Map(), conflicts: [], products: {}, tz: "Europe/Bucharest" };
 }
 
 export type ScanResult =
   | { ok: true; token: TicketToken; product?: string; name?: string | null; day?: string | null }
   | {
       ok: false;
-      reason: "invalid" | "other_event" | "expired" | "not_yet" | "replaced" | "cancelled" | "suspended" | "already";
+      reason: "invalid" | "other_event" | "expired" | "not_yet" | "replaced" | "cancelled" | "suspended" | "already" | "wrong_day";
       token?: TicketToken;
       entry?: Entry;
+      day?: string;
     };
 
 /** The corrected current time of the device. */
@@ -64,9 +67,33 @@ export async function checkScan(code: string, state: DoorState, deviceNow: numbe
   const minGen = Math.max(rev?.minGen ?? 1, info?.gen ?? 1);
   if (t.generation < minGen) return { ok: false, reason: "replaced", token: t };
   if (state.suspended.has(t.ticketId) || info?.state === "suspended") return { ok: false, reason: "suspended", token: t };
+  // A ticket for one day (a day ticket, a slot or a picked day): that local date, or its night until
+  // 06:00 the next morning (review D-g).
+  if (info?.day && !onDay(info.day, correctedNow(state, deviceNow), state.tz)) return { ok: false, reason: "wrong_day", token: t, day: info.day };
   const entry = state.admitted.get(t.ticketId);
   if (entry) return { ok: false, reason: "already", token: t, entry };
   return { ok: true, token: t, product: info?.product, name: info?.name ?? null, day: info?.day ?? null };
+}
+
+/** The local date (YYYY-MM-DD) and hour of an instant in a time zone. */
+export function localDayHour(ms: number, tz: string): { day: string; hour: number } {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(new Date(ms));
+  } catch {
+    parts = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(new Date(ms));
+  }
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return { day: `${g("year")}-${g("month")}-${g("day")}`, hour: Number(g("hour")) % 24 };
+}
+
+/** Whether `ms` falls on `day` in the zone: that date, or the night after it until 06:00. */
+export function onDay(day: string, ms: number, tz: string): boolean {
+  const now = localDayHour(ms, tz);
+  if (now.day === day) return true;
+  const next = new Date(`${day}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return now.day === next.toISOString().slice(0, 10) && now.hour < 6;
 }
 
 /** Records a local admission (the device writes it first, then uploads it). */
@@ -75,7 +102,7 @@ export function admit(state: DoorState, ticketId: string, entry: Entry): void {
 }
 
 export type ManifestItem = { t: string; p: string; g: number; s: string; n?: string | null; d?: string | null; ea?: string | null; eg?: string | null };
-export type FeedRow = { seq: number; kind: string; ticketId: string; generation?: number | null; data: Record<string, unknown>; at: string };
+export type FeedRow = { seq: number; kind: string; ticketId: string; generation?: number | null; data: Record<string, unknown>; at: string; name?: string | null };
 
 export function applyManifest(state: DoorState, items: ManifestItem[]): void {
   for (const m of items) {
@@ -93,12 +120,20 @@ function entryOf(v: unknown): Entry | null {
   return Number.isFinite(at) ? { at, gate: String(o.gate ?? ""), device: typeof o.device === "string" ? o.device : undefined } : null;
 }
 
-/** Applies feed rows in sequence order (rows at or below the cursor are skipped). */
-export function applyFeed(state: DoorState, rows: FeedRow[]): void {
+/** Applies feed rows in sequence order (rows at or below the cursor are skipped). Returns the
+ *  tickets whose record changed (the page stores only those). */
+export function applyFeed(state: DoorState, rows: FeedRow[]): Set<string> {
+  const changed = new Set<string>();
   for (const r of [...rows].sort((a, b) => a.seq - b.seq)) {
     if (r.seq <= state.cursor) continue;
     state.cursor = r.seq;
-    const info = state.tickets.get(r.ticketId);
+    changed.add(r.ticketId);
+    let info = state.tickets.get(r.ticketId);
+    if (!info && r.kind === "manifest") {
+      // A ticket issued after the device was prepared (review D-g).
+      info = { product: String(r.data?.product ?? ""), gen: r.generation ?? 1, state: "valid", name: null, day: null };
+      state.tickets.set(r.ticketId, info);
+    }
     switch (r.kind) {
       case "revoked": {
         const reason = String(r.data?.reason ?? "replaced");
@@ -137,12 +172,16 @@ export function applyFeed(state: DoorState, rows: FeedRow[]): void {
       }
       case "manifest":
         if (info) {
-          if (typeof r.data?.name === "string") info.name = r.data.name;
+          // The name comes with the sync answer, never from the feed itself (review D-c).
+          if (r.data?.named) info.name = r.name ?? null;
           if (typeof r.data?.day === "string") info.day = r.data.day;
+          if (typeof r.data?.product === "string" && r.data.product) info.product = r.data.product;
+          if (r.generation) info.gen = Math.max(info.gen, r.generation);
         }
         break;
     }
   }
+  return changed;
 }
 
 /** Records a sync: the clock offset from the server's time (half the round trip) and its moment. */

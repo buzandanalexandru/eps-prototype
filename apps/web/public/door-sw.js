@@ -1,10 +1,18 @@
 // The door page's service worker (step 7, design D7): it keeps the door page and its scripts so a
 // prepared phone reloads and scans with no network. API calls always go to the network (scans are
 // stored in IndexedDB by the page and uploaded when online). Scope: /door/.
-const CACHE = "eps-door-v1";
+// Versioned (review L6): a new version drops every older door cache when it activates.
+const CACHE = "eps-door-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("eps-door-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
 
 // The page sends the address of itself and of the scripts and styles it loaded.
 self.addEventListener("message", (e) => {

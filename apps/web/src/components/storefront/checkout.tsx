@@ -370,7 +370,7 @@ function OrderScreen(props: ScreenProps) {
           {order.state === "issued" && (order.ticketsToken || (order.access === "buyer" && order.buyerKind === "account")) && (
             <>
               <p className="text-sm">{labels.ticketsLead}</p>
-              <a href={order.ticketsToken ? `/t/${order.ticketsToken}` : "/wallet"} className={primary} data-testid="open-tickets">
+              <a href={order.ticketsToken ? `/t/${order.ticketsToken}?lang=${locale}` : `/wallet?lang=${locale}`} className={primary} data-testid="open-tickets">
                 {labels.openTickets}
               </a>
             </>

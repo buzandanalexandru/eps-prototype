@@ -1112,7 +1112,8 @@
       "a": "A",
       "b": "B"
     },
-    "unavailable": "Could not reach the platform's core ({code}), for example under a rehearsal's load. Trying again every few seconds."
+    "unavailable": "Could not reach the platform's core ({code}), for example under a rehearsal's load. Trying again every few seconds.",
+    "issuing": "Issuing (orders · oldest wait)"
   },
   "trip": {
     "title": "My tickets",
@@ -1168,7 +1169,7 @@
     "nameBy": "Name it by {date}. After that the name is locked.",
     "nameLabel": "Full name",
     "nameSave": "Save name",
-    "nameLocked": "The name is locked: the deadline to name this ticket has passed.",
+    "nameLocked": "The name is locked: the deadline to name this ticket has passed. Ask at the help desk at the venue.",
     "nameSaved": "Name saved",
     "overdueTitle": "Payment overdue",
     "overdueLead": "Pay the overdue instalment of {amount} to show your code again.",
@@ -1270,7 +1271,7 @@
     "scanImage": "Scan from image",
     "enterCode": "Code",
     "check": "Check",
-    "noCamera": "This browser cannot read QR codes with the camera. Type the code or scan from an image.",
+    "noCamera": "The camera is not available here. Type the code or scan from an image.",
     "valid": "Valid",
     "reason_invalid": "Not a valid ticket",
     "reason_other_event": "Ticket for another event",
@@ -1288,6 +1289,31 @@
     "denied": "Only the event organiser's owner, admins and box office can open the door page.",
     "unreachable": "Could not reach the platform. Connect and try again.",
     "openDoor": "Door scanning",
-    "sync": "Sync now"
+    "sync": "Sync now",
+    "reason_already_short": "Already scanned on this device",
+    "reason_wrong_day": "Ticket for {day}",
+    "closed": "The door opens a week before the event and closes a day after it. This device forgot the event's data.",
+    "revoked": "This device was revoked: its data is deleted.",
+    "entries": "Entries",
+    "refusedOnDevices": "Refused at the gate (offline checks)",
+    "refusedOnServer": "Refused by the server after upload",
+    "devices": "Door devices",
+    "noDevices": "No device prepared yet.",
+    "lastSyncAt": "last sync {at}",
+    "staleDevice": "not synced for over 10 minutes",
+    "revokedAt": "revoked {at}",
+    "revoke": "Revoke",
+    "revokedDone": "The device was revoked.",
+    "summaryTab": "Door",
+    "why_invalid": "not a ticket",
+    "why_other_event": "another event",
+    "why_expired": "expired code (screenshot)",
+    "why_not_yet": "code ahead of time",
+    "why_replaced": "transferred or replaced",
+    "why_cancelled": "cancelled",
+    "why_suspended": "suspended",
+    "why_already": "already scanned",
+    "why_wrong_day": "wrong day",
+    "why_stale": "old generation"
   }
 }

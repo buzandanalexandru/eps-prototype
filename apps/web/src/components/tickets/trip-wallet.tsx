@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import type { BrandLook } from "@/lib/fan/core";
 import { fmtDate, fmtDay } from "@/lib/trip/format";
 import { headerAction, nextAction, timeline, type NextAction, type TicketItem, type Trip, type TripEvent } from "@/lib/trip/timeline";
+import { pollTrip } from "@/lib/trip/poll";
 import { call } from "./api";
 
 const FALLBACK: BrandLook = { brandId: "", slug: "", name: "", primary: "#1f2937", onPrimary: "#ffffff", surface: "#ffffff", onSurface: "#111827", logo: null };
@@ -42,20 +43,22 @@ export function TripWallet({ initial, looks, locale, unreachable }: { initial: T
   const [trip, setTrip] = useState<Trip | null>(initial);
   const [down, setDown] = useState(unreachable);
   const [now, setNow] = useState(() => Date.now());
-  const pending = !trip || trip.events.some((e) => e.pending.length > 0);
-
+  // Issuing orders: ask again until their tickets are there (lib/trip/poll.ts).
   useEffect(() => {
-    if (!pending && !down) return;
-    const id = window.setInterval(async () => {
-      const r = await call<Trip>("GET", "/api/fan/me/trip");
-      if (r.status === 200 && Array.isArray(r.body.events)) {
-        setTrip(r.body);
+    return pollTrip(
+      initial,
+      async () => {
+        const r = await call<Trip>("GET", "/api/fan/me/trip");
+        return r.status === 200 && Array.isArray(r.body.events) ? r.body : null;
+      },
+      (t) => {
+        setTrip(t);
         setDown(false);
-      } else setDown(true);
-      setNow(Date.now());
-    }, down ? 5000 : 3000);
-    return () => window.clearInterval(id);
-  }, [pending, down]);
+        setNow(Date.now());
+      },
+      () => setDown(true),
+    );
+  }, [initial]);
 
   if (!trip) {
     return (

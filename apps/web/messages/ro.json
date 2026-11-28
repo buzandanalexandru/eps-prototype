@@ -1112,7 +1112,8 @@
       "a": "A",
       "b": "B"
     },
-    "unavailable": "Nu am putut contacta nucleul platformei ({code}), de exemplu sub încărcarea unei repetiții. Reîncercăm la câteva secunde."
+    "unavailable": "Nu am putut contacta nucleul platformei ({code}), de exemplu sub încărcarea unei repetiții. Reîncercăm la câteva secunde.",
+    "issuing": "Bilete în emitere (comenzi · cea mai lungă așteptare)"
   },
   "trip": {
     "title": "Biletele mele",
@@ -1168,7 +1169,7 @@
     "nameBy": "Până pe {date}. După aceea numele nu mai poate fi schimbat.",
     "nameLabel": "Nume complet",
     "nameSave": "Salvează numele",
-    "nameLocked": "Numele este blocat: termenul pentru completare a trecut.",
+    "nameLocked": "Numele este blocat: termenul pentru completare a trecut. Întreabă la punctul de informare de la eveniment.",
     "nameSaved": "Nume salvat",
     "overdueTitle": "Plată restantă",
     "overdueLead": "Plătește rata restantă de {amount} ca să vezi din nou codul.",
@@ -1270,7 +1271,7 @@
     "scanImage": "Scanează dintr-o imagine",
     "enterCode": "Cod",
     "check": "Verifică",
-    "noCamera": "Acest browser nu poate citi coduri QR cu camera. Scrie codul sau scanează dintr-o imagine.",
+    "noCamera": "Camera nu este disponibilă aici. Scrie codul sau scanează dintr-o imagine.",
     "valid": "Valid",
     "reason_invalid": "Nu este un bilet valid",
     "reason_other_event": "Bilet pentru alt eveniment",
@@ -1288,6 +1289,31 @@
     "denied": "Doar proprietarul, administratorii și casieria organizatorului evenimentului pot deschide pagina de intrare.",
     "unreachable": "Nu am putut contacta platforma. Conectează-te și încearcă din nou.",
     "openDoor": "Scanare la intrare",
-    "sync": "Sincronizează acum"
+    "sync": "Sincronizează acum",
+    "reason_already_short": "Deja scanat pe acest dispozitiv",
+    "reason_wrong_day": "Bilet pentru {day}",
+    "closed": "Intrarea se deschide cu o săptămână înainte de eveniment și se închide la o zi după el. Acest dispozitiv a șters datele evenimentului.",
+    "revoked": "Acest dispozitiv a fost revocat: datele lui au fost șterse.",
+    "entries": "Intrări",
+    "refusedOnDevices": "Refuzate la poartă (verificări fără rețea)",
+    "refusedOnServer": "Refuzate de server după trimitere",
+    "devices": "Dispozitive de intrare",
+    "noDevices": "Niciun dispozitiv pregătit încă.",
+    "lastSyncAt": "ultima sincronizare {at}",
+    "staleDevice": "nesincronizat de peste 10 minute",
+    "revokedAt": "revocat {at}",
+    "revoke": "Revocă",
+    "revokedDone": "Dispozitivul a fost revocat.",
+    "summaryTab": "Intrare",
+    "why_invalid": "nu este bilet",
+    "why_other_event": "alt eveniment",
+    "why_expired": "cod expirat (captură de ecran)",
+    "why_not_yet": "cod din viitor",
+    "why_replaced": "transferat sau înlocuit",
+    "why_cancelled": "anulat",
+    "why_suspended": "suspendat",
+    "why_already": "deja scanat",
+    "why_wrong_day": "altă zi",
+    "why_stale": "generație veche"
   }
 }
