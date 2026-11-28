@@ -35,4 +35,6 @@ expect 1 "an unknown top-level path builds" VERCEL_ENV=preview VERCEL_GIT_PREVIO
 base=$(git rev-parse HEAD)
 mkdir -p docs && echo d > docs/x.md && git add -A && git commit -qm docs
 expect 0 "docs alone skip" VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA="$base"
+now=$(git rev-parse HEAD)
+expect 1 "a redeploy of the same commit builds" VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA="$now" VERCEL_GIT_COMMIT_SHA="$now"
 echo "vercel-ignore.sh: all cases pass"

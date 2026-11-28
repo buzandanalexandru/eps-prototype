@@ -9,6 +9,10 @@ core:
   database: { enabled: true, maxConns: 8 }
   # The deployed e2e suite holds from one runner address: previews allow far more per client.
   holdLimits: { perMinute: 2000, live: 1000 }
+  extraEnv:
+    # Step 7 review D-c: the deployed e2e suite scans sample events months ahead, so previews open
+    # the door outside the event's window; production never does.
+    DOOR_ANYTIME: "on"
 gateway:
   replicas: 1
   # The deployed e2e suite joins waiting rooms from one runner address.

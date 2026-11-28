@@ -22,6 +22,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/botdefence"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/coreapi"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/door"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/inventory"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/onsale"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/payments"
@@ -29,6 +30,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/sales"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/wallet"
 )
 
@@ -240,4 +242,39 @@ func ServeInternal(log *slog.Logger, sim *simulation.Service) {
 		}
 	}()
 	log.Info("simulator API on", "port", port)
+}
+
+// Tickets wires step 7's tickets service over the checkout's links and the wallet (late check-in
+// fees). keys may be nil in the worker, which issues but never signs codes.
+func Tickets(pool *pgxpool.Pool, rdb *redis.Client, snaps *snapshot.Store, s *Services, keys *tickets.KeyRing, log *slog.Logger) *tickets.Service {
+	return &tickets.Service{Pool: pool, Snaps: snaps, Keys: keys, Links: s.Checkout.Links, Redis: rdb, Pay: s.Wallet.PayFeeTx,
+		IdentitySecret: IdentitySecret(), Log: log, CodesPerMinute: envInt("TICKET_CODES_PER_MINUTE", 30)}
+}
+
+// TicketKeys reads the ticket signing key (TICKET_SIGNING_KEY from eps-runtime, the core only).
+// Outside EPS_ENV=dev the core stops without it (fail closed: no unsigned or unverifiable codes).
+func TicketKeys(log *slog.Logger) *tickets.KeyRing {
+	r, err := tickets.KeyRingFromEnv(os.Getenv)
+	if err != nil {
+		log.Error("ticket signing key", "error", err.Error())
+		os.Exit(1)
+	}
+	if r.Ephemeral() {
+		log.Warn("TICKET_SIGNING_KEY not set (dev): ticket codes use a per-process key")
+	}
+	return r
+}
+
+// Door is step 7's door service: device tokens are signed with a key derived from ORDER_LINK_KEY
+// (every core of an environment agrees, no new secret); DOOR_ANYTIME=on (previews and local
+// development only) opens the door outside the event's window.
+func Door(pool *pgxpool.Pool, snaps *snapshot.Store) *door.Service {
+	base := os.Getenv("ORDER_LINK_KEY")
+	if base == "" {
+		base = "dev-door-device-key"
+	}
+	m := hmac.New(sha256.New, []byte(base))
+	m.Write([]byte("eps-door-devices-v1"))
+	anytime := os.Getenv("DOOR_ANYTIME") == "on" && env("EPS_ENV", "dev") != "prod"
+	return &door.Service{Pool: pool, Snaps: snaps, DeviceKey: m.Sum(nil), Anytime: anytime}
 }

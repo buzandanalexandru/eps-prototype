@@ -20,7 +20,7 @@ export type Frame = {
   rehearsal: boolean;
   phase: string;
   queue: { state: string; waiting: number; prequeue: number; slow: number; admittedTotal: number; admittedPerMin: number; active: number; rate: number; activeLimit: number; paused: boolean };
-  sales: { sold: number; capacity: number; paidOrders: number; revenueMinor: number; currency: string; soldPerMin: number };
+  sales: { sold: number; capacity: number; paidOrders: number; revenueMinor: number; currency: string; soldPerMin: number; issuing?: number; issueLagSeconds?: number };
   payments: { attemptsPerMin: number; failuresPerMin: number; successRate: number | null; failoversTotal: number; providers: Record<string, Provider> };
   bots: { flagged: number; sentBack: number; passesRejected: number; otpChallenged: number; otpFailed: number };
   stock: StockLine[];
@@ -237,6 +237,7 @@ export function LiveDashboard({ saleId, gateway, admin, initialRate, initialPaus
             {tile("failuresPerMin", nf(f.payments.failuresPerMin), "failures")}
             {tile("failovers", nf(f.payments.failoversTotal), "failovers")}
             {tile("botsFlagged", nf(f.bots.flagged), "bots")}
+            {tile("issuing", `${nf(f.sales.issuing ?? 0)} · ${nf(Math.round(f.sales.issueLagSeconds ?? 0))} s`, "issuing")}
           </div>
           <Card>
             <div className="grid gap-4 sm:grid-cols-3">

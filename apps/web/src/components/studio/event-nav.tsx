@@ -3,8 +3,9 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { EventGraph } from "@/lib/catalogue/domain";
 import { lt } from "@/lib/studio/text";
 
-export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" }) {
+export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" | "door" }) {
   const t = await getTranslations("events");
+  const td = await getTranslations("door");
   const locale = await getLocale();
   const base = `/studio/events/${g.event.id}`;
   const tabs = [
@@ -30,6 +31,11 @@ export async function EventNav({ g, current }: { g: EventGraph; current: "detail
             {label}
           </Link>
         ))}
+        {g.event.status === "published" && (
+          <Link href={`${base}/door`} aria-current={current === "door" ? "page" : undefined} className={`-mb-px border-b-2 pb-1 ${current === "door" ? "border-primary font-semibold" : "border-transparent"}`} data-testid="event-door-link">
+            {td("summaryTab")}
+          </Link>
+        )}
       </nav>
     </div>
   );

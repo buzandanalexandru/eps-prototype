@@ -77,7 +77,7 @@ func WithAccessLog(log *slog.Logger, service string) func(http.Handler) http.Han
 				level = slog.LevelWarn
 			}
 			log.Log(r.Context(), level, "request",
-				"method", r.Method, "path", r.URL.Path, "status", rec.status,
+				"method", r.Method, "path", LogPath(r.URL.Path), "status", rec.status,
 				"durationMs", time.Since(start).Milliseconds(), "requestId", RequestID(r.Context()))
 		})
 	}
@@ -129,6 +129,15 @@ func IsEventStream(r *http.Request) bool {
 
 // Route folds a path into a bounded label: ids (uuids, long hex or digits) become ":id" and only
 // the first five segments count (review sec M5: latency by route).
+// LogPath is a request path as the access log writes it: a signed ticket link is a capability, so
+// its token is folded (step 7 review sec L2).
+func LogPath(path string) string {
+	if strings.HasPrefix(path, "/v1/ticket-links/") {
+		return Route(path)
+	}
+	return path
+}
+
 func Route(path string) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	if len(parts) > 5 {

@@ -7,6 +7,11 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" || exit 1
 base="${VERCEL_GIT_PREVIOUS_SHA:-}"
 if [[ -z "$base" ]]; then echo "No previous deployment of this branch: build."; exit 1; fi
+# A redeploy of the same commit (the preview workflow rebuilds a deployment so it picks up its new
+# database variables): it is asked for on purpose, so it builds (step 7: a new branch's first
+# preview was otherwise CANCELED and never got its database).
+head=$(git rev-parse HEAD 2>/dev/null || echo "")
+if [[ "$base" == "${VERCEL_GIT_COMMIT_SHA:-$head}" || "$base" == "$head" ]]; then echo "Redeploy of the same commit: build."; exit 1; fi
 if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   git fetch --quiet --depth=100 origin "$base" 2>/dev/null || true
 fi
