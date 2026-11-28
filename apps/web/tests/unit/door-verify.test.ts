@@ -2,7 +2,7 @@
 // codes signed here by a test key the way the core signs them (design D2).
 import { generateKeyPairSync, sign } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { admit, applyFeed, applyManifest, checkScan, emptyState, recordSync, syncAge, type DoorState } from "@/lib/door/verify";
+import { admit, applyFeed, applyManifest, checkScan, emptyState, quietRepeat, recordSync, REPEAT_QUIET_MS, syncAge, type DoorState } from "@/lib/door/verify";
 import { fromBase64Url, windowOf } from "@/lib/tickets/token";
 
 const EVENT = "1b4e28ba-2fa1-4d2a-883f-0016d3cca427";
@@ -139,5 +139,18 @@ describe("Review D-g: new tickets and the ticket's day", () => {
     expect(await checkScan(code({ window: W }), st, NOW)).toMatchObject({ ok: true, day: "2027-07-15" }); // 21:04 UTC is 00:04 the next morning in Bucharest: still that night
     const nextAfternoon = Date.parse("2027-07-16T12:00:00Z");
     expect(await checkScan(code({ window: windowOf(nextAfternoon) }), st, nextAfternoon)).toMatchObject({ ok: false, reason: "wrong_day", day: "2027-07-15" });
+  });
+});
+
+describe("the holder still in front of the camera (review D-e)", () => {
+  const already = { ok: false as const, reason: "already" as const };
+  it("is quiet for camera frames within 10 s of the admission", () => {
+    expect(quietRepeat(already, 1000, 1000 + REPEAT_QUIET_MS - 1, true)).toBe(true);
+    expect(quietRepeat(already, 1000, 1000 + REPEAT_QUIET_MS, true)).toBe(false);
+  });
+  it("always answers a typed code or a picture, and other refusals", () => {
+    expect(quietRepeat(already, 1000, 2000, false)).toBe(false);
+    expect(quietRepeat({ ok: false, reason: "expired" }, 1000, 2000, true)).toBe(false);
+    expect(quietRepeat(already, undefined, 2000, true)).toBe(false);
   });
 });

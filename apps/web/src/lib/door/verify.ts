@@ -194,6 +194,18 @@ export function recordSync(state: DoorState, serverTime: string, sentAt: number,
 
 export const STALE_AFTER_MS = 10 * 60 * 1000;
 
+/** How long the camera stays quiet about a ticket it has just admitted (review D-e). */
+export const REPEAT_QUIET_MS = 10_000;
+
+/**
+ * True when a camera frame shows a ticket this device admitted less than REPEAT_QUIET_MS ago: the
+ * holder is still in front of the camera, so no second (red) result. A typed code or a chosen
+ * picture is a deliberate check and always shows its result.
+ */
+export function quietRepeat(r: ScanResult, admittedAt: number | undefined, nowMs: number, fromCamera: boolean): boolean {
+  return fromCamera && !r.ok && r.reason === "already" && admittedAt !== undefined && nowMs - admittedAt < REPEAT_QUIET_MS;
+}
+
 /** How long ago the device last synced, and whether that is stale (amber after 10 minutes). */
 export function syncAge(state: Pick<DoorState, "lastSyncAt" | "offsetMs">, deviceNow: number): { minutes: number | null; stale: boolean; neverClock: boolean } {
   if (state.lastSyncAt === null) return { minutes: null, stale: true, neverClock: state.offsetMs === null };

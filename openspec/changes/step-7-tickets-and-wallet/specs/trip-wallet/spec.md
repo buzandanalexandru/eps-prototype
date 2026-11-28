@@ -61,7 +61,7 @@ Between payment and issuing, the wallet SHALL show the order's items as "Issuing
 #### Scenario: Order paid a moment ago
 - **WHEN** the fan opens the wallet right after paying and the tickets are not issued yet
 - **THEN** the items show "Issuing" and turn into tickets without a manual reload
-Test: apps/web/tests/e2e/trip-wallet.spec.ts
+Test: apps/web/tests/e2e/trip-wallet.spec.ts, apps/web/tests/unit/trip-issuing.test.tsx
 
 ### Requirement: Romanian and English
 The trip wallet and the live ticket SHALL be available in Romanian and English with correct diacritics, and dates and prices MUST be formatted for the chosen language and the shop's currency.

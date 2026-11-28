@@ -8,7 +8,7 @@
 // jsQR. A revoked, denied or signed-out device, or one 12 hours after the event, forgets everything.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { applyFeed, applyManifest, admit, checkScan, correctedNow, emptyState, recordSync, syncAge, type FeedRow, type ManifestItem, type ScanResult } from "@/lib/door/verify";
+import { applyFeed, applyManifest, admit, checkScan, correctedNow, emptyState, quietRepeat, recordSync, syncAge, type FeedRow, type ManifestItem, type ScanResult } from "@/lib/door/verify";
 import { forget, load, putTickets, recordScan, removePending, saveMeta, type Loaded, type LogLine } from "@/lib/door/store";
 import { fromBase64Url } from "@/lib/tickets/token";
 import { fmtDay } from "@/lib/trip/format";
@@ -32,7 +32,6 @@ type Detector = { detect: (src: CanvasImageSource | ImageBitmap) => Promise<{ ra
 type JsQR = (data: Uint8ClampedArray, w: number, h: number, o?: { inversionAttempts?: "dontInvert" | "attemptBoth" }) => { data: string } | null;
 
 const SYNC_EVERY_MS = 30_000;
-const REPEAT_QUIET_MS = 10_000;
 const RESULT_MS = 1800;
 const WIPE_AFTER_END_MS = 12 * 3600_000;
 
@@ -311,7 +310,7 @@ export function DoorApp({ eventId, locale }: { eventId: string; locale: "ro" | "
       const r = await checkScan(text, d.state, nowMs);
       // The same holder still in front of the camera: no second result (review D-e). A code typed
       // or a picture chosen by staff is a deliberate check and always shows its result.
-      if (fromCamera && !r.ok && r.reason === "already" && r.token && nowMs - (lastAdmit.current.get(r.token.ticketId) ?? 0) < REPEAT_QUIET_MS) return;
+      if (quietRepeat(r, r.ok || !r.token ? undefined : lastAdmit.current.get(r.token.ticketId), nowMs, fromCamera)) return;
       const at = correctedNow(d.state, nowMs);
       showing.current = true;
       setResult({ ...r, at });

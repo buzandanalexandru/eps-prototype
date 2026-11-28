@@ -22,10 +22,10 @@ Test: services/internal/tickets/issue_test.go
 #### Scenario: Status page shows issuing honestly
 - **WHEN** an order is paid but its tickets have not been issued yet
 - **THEN** the status page and the trip wallet show "Issuing your tickets" and refresh on their own until the tickets appear
-Test: apps/web/tests/e2e/tickets.spec.ts
+Test: apps/web/tests/e2e/tickets.spec.ts, apps/web/tests/unit/trip-issuing.test.tsx
 
 ### Requirement: Issuing is idempotent
-Issuing SHALL be idempotent per order unit: a redelivered or duplicated `order.paid` event MUST NOT create extra tickets or extra `ticket.issued` events.
+Issuing SHALL be idempotent per order unit: a redelivered or duplicated `order.paid` event MUST NOT create extra tickets or extra `order.issued` events.
 
 #### Scenario: Event delivered twice
 - **WHEN** the same `order.paid` event is delivered twice, including concurrently to two worker replicas
@@ -118,7 +118,7 @@ Test: apps/web/tests/unit/no-ticket-secret.test.ts
 Test: services/internal/tickets/keys_test.go
 
 ### Requirement: Revocation feed for door devices
-The system SHALL publish, per event, an ordered feed of revocations and suspensions since a cursor, readable only by that event's organiser staff, so door devices can learn about reissued and suspended tickets.
+The system SHALL publish, per event, an ordered feed of revocations, suspensions and new tickets since a cursor, readable only by that event's organiser staff through a registered door device, so door devices can learn about reissued, suspended and newly issued tickets (with their product and day). Feed rows MUST NOT carry a holder's name: a renamed ticket's row only says the name changed, and devices read the current name from the sync answer.
 
 #### Scenario: Door device reads revocations since its cursor
 - **WHEN** a door device of the event's organiser requests the feed since its last cursor
@@ -149,16 +149,16 @@ Test: services/internal/tickets/suspend_test.go
 Test: services/internal/tickets/suspend_test.go
 
 ### Requirement: Personalise each ticket before its deadline
-For products that require it, the holder SHALL name each ticket until the product's personalisation deadline (the event's start when the product sets none); after the deadline the name MUST be locked. The door MUST learn the name through its feed. A ticket that requires personalisation MUST show "Name this ticket" instead of a code until it is named.
+For products that require it, the holder SHALL name each ticket until the product's personalisation deadline (the event's end when the product sets none); after the deadline the name MUST be locked and the page MUST say "Ask at the help desk". The door MUST learn that the name changed through its feed and read the current name in its sync answer. A ticket that requires personalisation MUST show "Name this ticket" instead of a code until it is named.
 
 #### Scenario: Name a ticket before the deadline
 - **WHEN** the holder enters a name for a ticket before the deadline
-- **THEN** the ticket shows the name and its live code, and the door feed carries the name
+- **THEN** the ticket shows the name and its live code, the door feed says the name changed (without the name) and the door's sync answer carries the name
 Test: services/internal/tickets/personalise_test.go
 
 #### Scenario: Deadline has passed
 - **WHEN** the holder tries to change the name after the deadline
-- **THEN** the change is refused and the page says the name is locked
+- **THEN** the change is refused and the page says the name is locked and to ask at the help desk
 Test: services/internal/tickets/personalise_test.go
 
 ### Requirement: Online check-in with a paid late check-in
@@ -183,7 +183,7 @@ A flexible day ticket SHALL let the holder pick one of its days that has not pas
 Test: services/internal/tickets/pick_test.go
 
 ### Requirement: Signed link for guest buyers
-A guest buyer SHALL be able to open their order's tickets from a signed link without an account, until two days after the event. The link MUST be scoped to that order and MUST fail if altered. Printable tickets MUST NOT carry an entry code.
+A guest buyer SHALL be able to open their order's tickets from a signed link without an account, until two days after the event ends (never longer, and no link for an order without an event snapshot). The link MUST be scoped to that order and MUST fail if altered, and its token MUST NOT appear in access logs. Printable tickets MUST NOT carry an entry code.
 
 #### Scenario: Guest opens the signed link
 - **WHEN** a guest opens the link from their confirmation email
