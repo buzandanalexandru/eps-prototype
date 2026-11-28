@@ -50,7 +50,7 @@ func TestLeaderCoversTheLastSeat(t *testing.T) {
 	}
 	pagePost(t, res.ActionURL, "approve")
 	r.waitState(t, o.ID, checkout.Paid)
-	v := r.view(t, leader, c.Squad.ID)
+	v := r.waitSquad(t, leader, c.Squad.ID, squad.Complete)
 	if v.State != squad.Complete || seatStatus(v, 4) != squad.SeatCovered {
 		t.Fatalf("squad %s seat 4 %s", v.State, seatStatus(v, 4))
 	}

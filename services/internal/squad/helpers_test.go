@@ -277,3 +277,17 @@ func seatStatus(v *squad.View, no int) string {
 	}
 	return ""
 }
+
+// waitSquad waits for a squad to reach a state (the core settles it right after the payment's
+// transaction, which a test may see first).
+func (r *rig) waitSquad(t *testing.T, leader checkout.Buyer, id, state string) *squad.View {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		v := r.view(t, leader, id)
+		if v.State == state || time.Now().After(deadline) {
+			return v
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

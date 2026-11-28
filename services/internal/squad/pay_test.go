@@ -86,7 +86,7 @@ func TestFriendChoosesInstalments(t *testing.T) {
 	if plan != "active" || parts < 1 {
 		t.Fatalf("plan %q with %d scheduled parts", plan, parts)
 	}
-	if v := r.view(t, leader, c.Squad.ID); v.State != squad.Complete {
+	if v := r.waitSquad(t, leader, c.Squad.ID, squad.Complete); v.State != squad.Complete {
 		t.Fatalf("squad %s", v.State)
 	}
 }

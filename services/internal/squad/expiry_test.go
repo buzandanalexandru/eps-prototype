@@ -71,7 +71,7 @@ func TestPaymentInFlightAtTheDeadline(t *testing.T) {
 	// Confirmed afterwards (40 s in the scenario: within the attempt's limit).
 	pagePost(t, res.ActionURL, "approve")
 	r.waitState(t, j.OrderID, checkout.Paid)
-	v := r.view(t, leader, c.Squad.ID)
+	v := r.waitSquad(t, leader, c.Squad.ID, squad.Complete)
 	if v.State != squad.Complete || v.Paid != 2 {
 		t.Fatalf("after: %s paid %d", v.State, v.Paid)
 	}
