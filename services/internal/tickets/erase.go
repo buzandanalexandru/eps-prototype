@@ -36,7 +36,9 @@ type Erased struct {
 // open instalment payments are cancelled; tickets the person holds are cancelled (the door feed
 // revokes them and drops the name) and lose the holder; wallets lose their owner and stand code;
 // saved cards are removed; waiting-room audit rows (a keyed hash of sale and subject) are deleted.
-// Refused while the person has an order in progress (held or paying).
+// Refused while the person has an order in progress (held, paying, or paid and still being
+// issued). Only rows of the requesting account, or of its guest identities on its own orders, are
+// touched (review D-b).
 func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 	if p.Sub == "" || strings.HasPrefix(p.Sub, "erased:") {
 		return nil, apperr.New(http.StatusUnprocessableEntity, "invalid_request", "Nothing to erase.", false)
@@ -65,7 +67,7 @@ func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 	for _, org := range orgs {
 		var live int
 		if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `select count(*) from sales.orders where state in ('held', 'paying', 'payment_failed')
+			return tx.QueryRow(ctx, `select count(*) from sales.orders where (state in ('held', 'paying', 'payment_failed') or (state = 'paid' and not rehearsal))
 				and (buyer_id = $1 or ($2 <> '' and buyer_kind = 'guest' and buyer_email = $2))`, p.Sub, email).Scan(&live)
 		}); err != nil {
 			return nil, err
@@ -75,10 +77,9 @@ func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 		}
 	}
 	out := &Erased{Organisers: len(orgs)}
-	subs := map[string]bool{p.Sub: true}
 	for _, org := range orgs {
 		if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-			return s.eraseIn(ctx, tx, org, p.Sub, email, subs, out)
+			return s.eraseIn(ctx, tx, org, p.Sub, email, out)
 		}); err != nil {
 			return nil, err
 		}
@@ -106,9 +107,8 @@ func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 		}
 		byOrg := map[string][]string{}
 		for _, x := range sales {
-			for sub := range subs {
-				byOrg[x.org] = append(byOrg[x.org], queue.IdentityHash(s.IdentitySecret, x.id, sub))
-			}
+			// The account's own places only (review D-b: a guest id may be someone else's too).
+			byOrg[x.org] = append(byOrg[x.org], queue.IdentityHash(s.IdentitySecret, x.id, p.Sub))
 		}
 		for org, hashes := range byOrg {
 			if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
@@ -126,47 +126,79 @@ func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 	return out, nil
 }
 
-func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string, subs map[string]bool, out *Erased) error {
-	// The person's orders: bought with the account, or as a guest with their email.
-	rows, err := tx.Query(ctx, `select id::text, buyer_id from sales.orders where buyer_id = $1 or ($2 <> '' and buyer_kind = 'guest' and buyer_email = $2)`, sub, email)
+func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string, out *Erased) error {
+	// The person's orders, locked (review D-b: an issue or a payment cannot run underneath): bought
+	// with the account, or as a guest with their verified email.
+	rows, err := tx.Query(ctx, `select id::text, buyer_id, buyer_kind, case when rehearsal and state = 'paid' then 'rehearsal' else state end from sales.orders
+		where buyer_id = $1 or ($2 <> '' and buyer_kind = 'guest' and buyer_email = $2) order by id for update`, sub, email)
 	if err != nil {
 		return err
 	}
-	var orders []string
+	var orders, guests []string
+	live := false
 	for rows.Next() {
-		var id, buyer string
-		if err := rows.Scan(&id, &buyer); err != nil {
+		var id, buyer, kind, state string
+		if err := rows.Scan(&id, &buyer, &kind, &state); err != nil {
 			rows.Close()
 			return err
 		}
 		orders = append(orders, id)
-		subs[buyer] = true
+		if kind == "guest" {
+			guests = append(guests, buyer)
+		}
+		if state == "held" || state == "paying" || state == "payment_failed" || state == "paid" {
+			live = true
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	ids := make([]string, 0, len(subs))
-	for k := range subs {
-		ids = append(ids, k)
+	if live {
+		return apperr.New(http.StatusConflict, CodeLiveOrder, "Finish or cancel your order in progress first.", true)
 	}
-	// Tickets they hold: cancelled through the feed (the door drops the name), then without holder.
-	list, err := queryTickets(ctx, tx, "holder_id = any($1) and state <> 'cancelled'", ids)
+	// Tickets the person holds: with the account, or with one of their guest identities on one of
+	// their own orders (a guest id other people also bought with stays theirs). Locked in id order
+	// before any feed write (review D-f), cancelled through the feed, then without holder.
+	tks, err := lockTickets(ctx, tx, `holder_id = $1 or (holder_id = any($2) and order_id = any($3::uuid[]))`, sub, guests, orders)
 	if err != nil {
 		return err
 	}
-	for _, t := range list {
-		if _, err := ReissueTx(ctx, tx, t.ID, t.Generation, Change{Reason: "erased", Cancel: true, ClearName: true}); err != nil {
+	ids := make([]string, 0, len(tks))
+	for _, t := range tks {
+		ids = append(ids, t.ID)
+		if t.State != Cancelled {
+			if _, err := ReissueTx(ctx, tx, t.ID, t.Generation, Change{Reason: "erased", Cancel: true, ClearName: true}); err != nil {
+				return err
+			}
+		}
+	}
+	if len(ids) > 0 {
+		tag, err := tx.Exec(ctx, `update sales.tickets set holder_kind = 'erased', holder_id = 'erased:' || id::text, prev_holder_id = null, holder_name = null, updated_at = now()
+			where id = any($1::uuid[])`, ids)
+		if err != nil {
+			return err
+		}
+		out.Tickets += int(tag.RowsAffected())
+		if err := scrubFeedNamesTx(ctx, tx, org, ids); err != nil {
 			return err
 		}
 	}
-	tag, err := tx.Exec(ctx, `update sales.tickets set holder_kind = 'erased', holder_id = 'erased:' || id::text, prev_holder_id = null, holder_name = null, updated_at = now()
-		where holder_id = any($1) or prev_holder_id = any($1)`, ids)
-	if err != nil {
+	// Someone else holds a ticket the person held before: only the person's trace goes.
+	if _, err := tx.Exec(ctx, `update sales.tickets set prev_holder_id = null where prev_holder_id = $1`, sub); err != nil {
 		return err
 	}
-	out.Tickets += int(tag.RowsAffected())
 	if len(orders) > 0 {
+		// Saved cards of the person's guest identities that their own orders used.
+		if len(guests) > 0 {
+			tag, err := tx.Exec(ctx, `update sales.saved_payment_methods set owner_id = 'erased:' || id::text, label = 'Removed card', deleted_at = coalesce(deleted_at, now())
+				where owner_id = any($1) and id in (select saved_method_id from sales.payment_attempts where order_id = any($2::uuid[]) and saved_method_id is not null
+					union select saved_method_id from sales.instalment_plans where order_id = any($2::uuid[]) and saved_method_id is not null)`, guests, orders)
+			if err != nil {
+				return err
+			}
+			out.SavedCards += int(tag.RowsAffected())
+		}
 		if _, err := tx.Exec(ctx, `update sales.instalment_parts set state = 'cancelled' where state in ('scheduled', 'overdue')
 			and plan_id in (select id from sales.instalment_plans where order_id = any($1::uuid[]) and state in ('pending', 'active'))`, orders); err != nil {
 			return err
@@ -187,18 +219,26 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 		}
 		out.Orders += int(tag.RowsAffected())
 	}
-	if _, err := tx.Exec(ctx, `update sales.payment_attempts set buyer_id = 'erased:' || id::text where purpose = 'topup' and buyer_id = any($1)`, ids); err != nil {
+	// The account's own top-ups, saved cards and wallets.
+	if _, err := tx.Exec(ctx, `update sales.payment_attempts set buyer_id = 'erased:' || id::text where purpose = 'topup' and buyer_id = $1`, sub); err != nil {
 		return err
 	}
-	tag, err = tx.Exec(ctx, `update sales.saved_payment_methods set owner_id = 'erased:' || id::text, label = 'Removed card', deleted_at = coalesce(deleted_at, now()) where owner_id = any($1)`, ids)
+	tag, err := tx.Exec(ctx, `update sales.saved_payment_methods set owner_id = 'erased:' || id::text, label = 'Removed card', deleted_at = coalesce(deleted_at, now()) where owner_id = $1`, sub)
 	if err != nil {
 		return err
 	}
 	out.SavedCards += int(tag.RowsAffected())
-	tag, err = tx.Exec(ctx, `update sales.wallet_accounts set owner = 'erased:' || id::text, code = null where owner = any($1) and kind in ('fan_balance', 'fan_season_credit')`, ids)
+	tag, err = tx.Exec(ctx, `update sales.wallet_accounts set owner = 'erased:' || id::text, code = null where owner = $1 and kind in ('fan_balance', 'fan_season_credit')`, sub)
 	if err != nil {
 		return err
 	}
 	out.Wallets += int(tag.RowsAffected())
 	return nil
+}
+
+// scrubFeedNamesTx removes holder names that older feed rows still carry (review D-c) through the
+// index role's narrow function: the feed stays append-only for the core otherwise.
+func scrubFeedNamesTx(ctx context.Context, tx pgx.Tx, org string, ticketIDs []string) error {
+	_, err := tx.Exec(ctx, "select sales.scrub_feed_names($1::uuid, $2::uuid[])", org, ticketIDs)
+	return err
 }

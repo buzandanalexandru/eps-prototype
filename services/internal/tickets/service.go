@@ -106,6 +106,26 @@ func queryTickets(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]
 	return out, rows.Err()
 }
 
+// lockTickets reads and locks tickets matching where in id order: every writer that changes
+// several tickets and then the door feed takes its ticket locks this way first, then the event's
+// feed counter last (review D-f), so two writers never wait on each other in a cycle.
+func lockTickets(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]*Ticket, error) {
+	rows, err := tx.Query(ctx, "select "+ticketCols+" from sales.tickets where "+where+" order by id for update", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Ticket
+	for rows.Next() {
+		t, err := scanTicket(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // Service is the tickets side of the core and the worker.
 type Service struct {
 	Pool  *pgxpool.Pool
@@ -357,6 +377,10 @@ func (s *Service) syncSuspensionTx(ctx context.Context, tx pgx.Tx, o *checkout.O
 	if !overdue {
 		from, to, kind = Suspended, Valid, "lifted"
 	}
+	// The order's tickets locked in id order before the feed (review D-f).
+	if _, err := lockTickets(ctx, tx, "order_id = $1", o.ID); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `update sales.tickets set state = $2, updated_at = now() where order_id = $1 and state = $3 returning id::text, generation`, o.ID, to, from)
 	if err != nil {
 		return err
@@ -385,7 +409,7 @@ func (s *Service) syncSuspensionTx(ctx context.Context, tx pgx.Tx, o *checkout.O
 }
 
 func (s *Service) cancelOrderTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, reason string) error {
-	list, err := queryTickets(ctx, tx, "order_id = $1 and state <> 'cancelled'", o.ID)
+	list, err := lockTickets(ctx, tx, "order_id = $1 and state <> 'cancelled'", o.ID)
 	if err != nil {
 		return err
 	}
@@ -403,7 +427,7 @@ func (s *Service) claimTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) err
 	if o.BuyerKind != "account" {
 		return nil
 	}
-	list, err := queryTickets(ctx, tx, "order_id = $1 and holder_kind = 'guest' and state <> 'cancelled'", o.ID)
+	list, err := lockTickets(ctx, tx, "order_id = $1 and holder_kind = 'guest' and state <> 'cancelled'", o.ID)
 	if err != nil {
 		return err
 	}

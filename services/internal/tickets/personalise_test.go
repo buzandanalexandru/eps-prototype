@@ -45,8 +45,8 @@ func TestPersonaliseUntilTheDeadline(t *testing.T) {
 	if c, err := x.svc.CodesFor(ctx, holder(b), tk.ID); err != nil || len(c.Codes) == 0 {
 		t.Fatalf("codes after naming: %v", err)
 	}
-	if n := x.count(t, "select count(*) from sales.door_feed where ticket_id = $1 and kind = 'manifest' and data->>'name' = 'Ana Pop'", tk.ID); n != 1 {
-		t.Fatalf("%d manifest rows with the name, want 1 (the door learns it)", n)
+	if n := x.count(t, "select count(*) from sales.door_feed where ticket_id = $1 and kind = 'manifest' and not data ? 'name'", tk.ID); n != 1 {
+		t.Fatalf("%d manifest rows without a name, want 1 (the door learns the change, the feed keeps no name)", n)
 	}
 	if _, err := x.svc.Personalise(ctx, holder(salestest.Buyer()), tk.ID, "Someone"); code(err) != tickets.CodeNotFound {
 		t.Fatalf("a stranger renamed it: %v", err)

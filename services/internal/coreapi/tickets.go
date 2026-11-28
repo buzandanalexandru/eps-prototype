@@ -180,8 +180,9 @@ func (s *Server) EraseMyData(ctx context.Context, _ api.EraseMyDataRequestObject
 		return r, nil
 	}
 	c, ok := auth.FromContext(ctx)
-	if !ok || c.Subject == "" || c.Sim || c.Kind == auth.KindGuest {
-		return problemRaw(ctx, apperr.New(http.StatusForbidden, apperr.Forbidden, "Sign in to delete your data.", false)), nil
+	if !ok || c.Subject == "" || c.Sim || c.Kind != auth.KindFan {
+		// Fans only (review D-b): an organiser's team member leaves the team first.
+		return problemRaw(ctx, apperr.New(http.StatusForbidden, apperr.Forbidden, "Only a fan account can delete its data here; leave any organiser team first.", false)), nil
 	}
 	out, err := s.Tickets.Svc.Erase(ctx, tickets.Person{Sub: c.Subject, Email: c.Email})
 	if err != nil {

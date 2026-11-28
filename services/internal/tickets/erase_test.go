@@ -39,6 +39,9 @@ func TestEraseMyData(t *testing.T) {
 	if out, err := x.Svc.Complete(ctx, other.Org, go1.ID, "pg", "test", nil); err != nil || !out.Paid {
 		t.Fatal(err)
 	}
+	if _, err := x.svc.Issue(ctx, other.Org, go1.ID); err != nil {
+		t.Fatal(err)
+	}
 	// A rehearsal order of the same person (the presenter joined a rehearsal).
 	reh := x.paid(t, me, ga(1))
 	_, _ = x.Pool.Exec(ctx, "update sales.orders set rehearsal = true where id = $1", reh.ID)

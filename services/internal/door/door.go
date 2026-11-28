@@ -140,6 +140,9 @@ type FeedRow struct {
 	Generation *int           `json:"generation,omitempty"`
 	Data       map[string]any `json:"data"`
 	At         time.Time      `json:"at"`
+	// Name is the ticket's current holder name on manifest rows (read from the ticket, never
+	// stored in the append-only feed: review D-c).
+	Name *string `json:"name,omitempty"`
 }
 
 // Sync is the answer of a door sync.
@@ -224,8 +227,9 @@ func (s *Service) Sync(ctx context.Context, st Staff, eventID string, r SyncRequ
 			}
 			return nil
 		}
-		rows, err := tx.Query(ctx, `select seq, kind, ticket_id::text, generation, data, at from sales.door_feed where event_id = $1 and seq > $2 order by seq limit $3`,
-			eventID, max(r.Since, 0), FeedPage+1)
+		rows, err := tx.Query(ctx, `select f.seq, f.kind, f.ticket_id::text, f.generation, f.data, f.at, case when f.kind = 'manifest' then t.holder_name end
+			from sales.door_feed f join sales.tickets t on t.organiser_id = f.organiser_id and t.id = f.ticket_id
+			where f.event_id = $1 and f.seq > $2 order by f.seq limit $3`, eventID, max(r.Since, 0), FeedPage+1)
 		if err != nil {
 			return err
 		}
@@ -233,7 +237,7 @@ func (s *Service) Sync(ctx context.Context, st Staff, eventID string, r SyncRequ
 		for rows.Next() {
 			var f FeedRow
 			var raw []byte
-			if err := rows.Scan(&f.Seq, &f.Kind, &f.TicketID, &f.Generation, &raw, &f.At); err != nil {
+			if err := rows.Scan(&f.Seq, &f.Kind, &f.TicketID, &f.Generation, &raw, &f.At, &f.Name); err != nil {
 				return err
 			}
 			_ = json.Unmarshal(raw, &f.Data)

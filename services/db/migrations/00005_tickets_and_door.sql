@@ -202,6 +202,22 @@ AS $fn$
     ORDER BY s.created_at DESC LIMIT least(greatest(p_limit, 1), 5000)
 $fn$;
 -- +goose StatementEnd
+-- +goose StatementBegin
+-- Holder names in older door feed rows of erased tickets (review D-c): feed rows no longer carry a
+-- name, and this removes any that one did, for the given tickets of one organiser only. The feed
+-- stays append-only for the core; only this function may change it.
+CREATE FUNCTION sales.scrub_feed_names(p_org uuid, p_tickets uuid[]) RETURNS bigint
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $fn$
+    WITH x AS (UPDATE sales.door_feed SET data = data - 'name'
+               WHERE organiser_id = p_org AND ticket_id = ANY (p_tickets) AND data ? 'name' RETURNING 1)
+    SELECT count(*) FROM x
+$fn$;
+-- +goose StatementEnd
+GRANT SELECT (organiser_id, ticket_id, data), UPDATE (data) ON sales.door_feed TO eps_sales_index;
+CREATE POLICY sales_index ON sales.door_feed FOR ALL TO eps_sales_index USING (true) WITH CHECK (true);
+REVOKE ALL ON FUNCTION sales.scrub_feed_names(uuid, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sales.scrub_feed_names(uuid, uuid[]) TO eps_core;
 REVOKE ALL ON FUNCTION sales.ticket_organiser(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.holder_organisers(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.paid_orders_unissued(interval, int) FROM PUBLIC;
@@ -217,4 +233,5 @@ ALTER FUNCTION sales.paid_orders_unissued(interval, int) OWNER TO eps_sales_inde
 ALTER FUNCTION sales.issued_orders_without_tickets(uuid, int) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.person_organisers(text, text) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.recent_sales(int) OWNER TO eps_sales_index;
+ALTER FUNCTION sales.scrub_feed_names(uuid, uuid[]) OWNER TO eps_sales_index;
 REVOKE CREATE ON SCHEMA sales FROM eps_sales_index;

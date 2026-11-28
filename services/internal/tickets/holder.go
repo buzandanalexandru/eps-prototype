@@ -167,12 +167,13 @@ func (s *Service) itemOf(ctx context.Context, tx pgx.Tx, t *Ticket, snap *snapsh
 	return it
 }
 
-// nameDeadline is a named product's personalisation deadline: its own, else the event's start.
+// nameDeadline is a named product's personalisation deadline: its own, else the event's end
+// (review D-h: a fan arriving with an unnamed ticket can still name it at the gate).
 func nameDeadline(snap *snapshot.Snapshot, p *snapshot.Product) *time.Time {
 	if d := parseTime(p.PersonaliseBy); d != nil {
 		return d
 	}
-	if t, ok := eventStart(snap); ok {
+	if t, ok := eventEnd(snap); ok {
 		return &t
 	}
 	return nil
@@ -377,8 +378,9 @@ func (s *Service) mutate(ctx context.Context, h Holder, ticketID string, f func(
 }
 
 // Personalise names a ticket (and is the only way to change the name) until the product's
-// personalisation deadline, the event's start when it has none. After it, the name is locked. The
-// door learns the new name through a manifest row of its feed.
+// personalisation deadline, the event's end when it has none (review D-h). After it, the name is
+// locked. The door learns that the name changed through a manifest row of its feed, which carries
+// no name (review D-c): the sync answer reads the current name from the ticket.
 func (s *Service) Personalise(ctx context.Context, h Holder, ticketID, name string) (*Event, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || utf8.RuneCountInString(name) > 120 || strings.ContainsAny(name, "<>\x00") {
@@ -392,7 +394,7 @@ func (s *Service) Personalise(ctx context.Context, h Holder, ticketID, name stri
 			return err
 		}
 		g := t.Generation
-		_, err := FeedTx(ctx, tx, t.OrganiserID, t.EventID, "manifest", t.ID, &g, map[string]any{"name": name})
+		_, err := FeedTx(ctx, tx, t.OrganiserID, t.EventID, "manifest", t.ID, &g, map[string]any{"named": true})
 		return err
 	})
 }
