@@ -204,6 +204,8 @@ jobs:
           deploy/scripts/vercel-env.sh upsert-branch EPS_DATABASE_URL WEB_URL "$GIT_BRANCH"
           deploy/scripts/vercel-env.sh upsert-branch EPS_DATABASE_URL_UNPOOLED WEB_URL_UNPOOLED "$GIT_BRANCH"
           deploy/scripts/vercel-env.sh upsert-branch EPS_DEMO_SIGNIN_PER_MINUTE DEMO_RATE "$GIT_BRANCH"
+          # A failed or cancelled redeploy fails this step (it would leave the preview without its database).
+          set -o pipefail
           deploy/scripts/vercel-env.sh redeploy "$DEPLOYMENT" | tee -a "$GITHUB_OUTPUT"
       - name: The URL handed to the tests is this project's Vercel deployment
         env:

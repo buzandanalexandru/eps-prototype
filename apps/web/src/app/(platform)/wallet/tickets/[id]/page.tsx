@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
   const t = await getTranslations("ticket");
-  return { title: t("title") };
+  // A personal page: never indexed.
+  return { title: t("title"), robots: { index: false, follow: false } };
 }
 
 export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
