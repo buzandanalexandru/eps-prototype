@@ -101,6 +101,13 @@ export function LiveTicket(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState("");
+  // A name typed before the page finished loading (a slow phone, or the guest link's redirect)
+  // is in the field but not in React's state: take it over once the page is live, so Save works.
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const typed = nameRef.current?.value;
+    if (typed) setNameInput(typed);
+  }, []);
   const [day, setDay] = useState(item.pickDays?.[0] ?? "");
   const act = async (method: "PUT" | "POST", path: string, body: unknown) => {
     setBusy(true);
@@ -178,7 +185,7 @@ export function LiveTicket(props: {
               {item.personaliseBy && <p className="text-sm text-muted-foreground">{t("nameBy", { date: fmtDate(item.personaliseBy, locale, tz) })}</p>}
               <label className="grid gap-1 text-sm">
                 {t("nameLabel")}
-                <input className="w-full rounded-md border bg-background px-2 py-2" value={nameInput} onChange={(e) => setNameInput(e.target.value)} required maxLength={120} autoComplete="name" data-testid="name-input" />
+                <input ref={nameRef} className="w-full rounded-md border bg-background px-2 py-2" value={nameInput} onChange={(e) => setNameInput(e.target.value)} required maxLength={120} autoComplete="name" data-testid="name-input" />
               </label>
               <button type="submit" disabled={busy || !nameInput.trim()} className="rounded-md bg-foreground px-3 py-2 text-sm font-semibold text-background disabled:opacity-50" data-testid="name-save">
                 {t("nameSave")}
