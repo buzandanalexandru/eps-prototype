@@ -3,6 +3,8 @@ package resale
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"net/http"
 	"time"
 
@@ -50,8 +52,9 @@ func (s *Service) Buy(ctx context.Context, b checkout.Buyer, req BuyRequest) (*c
 	if err != nil {
 		return nil, err
 	}
-	if live == nil || live.Rehearsal || rule == nil || !rule.Enabled {
-		return nil, problem(http.StatusConflict, CodeOff, "Resale is not available for this event.")
+	// Review 5: buying follows the same window as listing (closed at the event's resale close).
+	if p := OpenProblem(live, rule, s.now()); p != nil {
+		return nil, p
 	}
 	org := live.OrganiserID
 	identity, capN := req.CapIdentity, 0
@@ -92,13 +95,13 @@ func (s *Service) Buy(ctx context.Context, b checkout.Buyer, req BuyRequest) (*c
 		o.CapIdentity, o.CapPerPerson, o.CapTickets = &identity, &capN, &one
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		var ticketID, product, seller, state string
+		var ticketID, product, seller, state, currency string
 		var instance, order *string
 		var gen int
 		var price, face int64
 		var pending bool
-		err := tx.QueryRow(ctx, `select ticket_id::text, generation, product_id::text, instance_id, seller_id, state, price_minor, face_minor, waitlist_pending, order_id::text
-			from sales.resale_listings where id = $1 and event_id = $2 for update`, req.ListingID, req.EventID).Scan(&ticketID, &gen, &product, &instance, &seller, &state, &price, &face, &pending, &order)
+		err := tx.QueryRow(ctx, `select ticket_id::text, generation, product_id::text, instance_id, seller_id, state, price_minor, face_minor, waitlist_pending, order_id::text, currency
+			from sales.resale_listings where id = $1 and event_id = $2 for update`, req.ListingID, req.EventID).Scan(&ticketID, &gen, &product, &instance, &seller, &state, &price, &face, &pending, &order, &currency)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return problem(http.StatusNotFound, CodeGone, "This resale ticket is no longer available.")
 		}
@@ -110,6 +113,10 @@ func (s *Service) Buy(ctx context.Context, b checkout.Buyer, req BuyRequest) (*c
 		}
 		if seller == b.ID {
 			return problem(http.StatusConflict, CodeOwn, "This is your own ticket.")
+		}
+		// Review 23: the listing's currency is the event's (an event never changes currency).
+		if currency != live.Currency {
+			return problem(http.StatusConflict, CodeGone, "This resale ticket is no longer available.")
 		}
 		if held, err := heldBy(ctx, tx, order); err != nil {
 			return err
@@ -125,6 +132,18 @@ func (s *Service) Buy(ctx context.Context, b checkout.Buyer, req BuyRequest) (*c
 				return problem(http.StatusConflict, CodeLiveOrder, "Finish or cancel your other order for this event first.")
 			}
 			return err
+		}
+		// Review 2: a waitlist order is for the entry the allocator claimed for this listing, and
+		// the entry names the order at once (its payment is the capture, never a card).
+		if req.Waitlist != "" {
+			tag, err := tx.Exec(ctx, `update sales.waitlist_entries set order_id = $3, updated_at = now()
+				where id = $1 and listing_id = $2 and state = 'allocating' and fan_id = $4`, req.Waitlist, req.ListingID, o.ID, b.ID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return problem(http.StatusConflict, CodeGone, "This resale ticket is no longer available.")
+			}
 		}
 		_, err = tx.Exec(ctx, "update sales.resale_listings set order_id = $2, updated_at = now() where id = $1", req.ListingID, o.ID)
 		return err
@@ -157,9 +176,16 @@ func lockListingTx(ctx context.Context, tx pgx.Tx, id string) (*listingRow, erro
 // CheckTx locks the ticket, then the listing, and says whether the sale can still complete: the
 // listing is still listed and not held by another live order, and the ticket is still the
 // seller's, at the listed generation, never admitted at the door.
-func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) (bool, string, error) {
+func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, ref string) (bool, string, error) {
 	if o.TicketID == nil || o.ListingID == nil {
 		return false, CodeGone, nil
+	}
+	// Review 1: the whole price in one payment (never an instalment deposit).
+	if full, err := checkout.PaidInFullTx(ctx, tx, o, ref); err != nil {
+		return false, "", err
+	} else if !full {
+		refusedC.Inc()
+		return false, checkout.CodeNotPaidInFull, nil
 	}
 	t, err := tickets.LoadTx(ctx, tx, *o.TicketID, true)
 	if err != nil {
@@ -169,9 +195,29 @@ func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) (bo
 	if err != nil {
 		return false, "", err
 	}
-	if l.state != "listed" || l.ticket != t.ID || t.Generation != l.gen || t.HolderID != l.seller || t.State == tickets.Cancelled || l.price != o.TotalMinor {
+	if l.state != "listed" || l.ticket != t.ID || t.Generation != l.gen || t.HolderID != l.seller || t.State == tickets.Cancelled || l.price != o.TotalMinor || l.currency != o.Currency {
 		refusedC.Inc()
 		return false, CodeGone, nil
+	}
+	// Review 23: the ticket's own order was paid in this currency.
+	var origCur string
+	if err := tx.QueryRow(ctx, "select currency from sales.orders where id = $1", t.OrderID).Scan(&origCur); err != nil {
+		return false, "", err
+	}
+	if origCur != l.currency {
+		refusedC.Inc()
+		return false, CodeGone, nil
+	}
+	// Review 5: a payment after resale closed is refunded (the ticket stays the seller's).
+	if sp.S != nil && sp.S.Snaps != nil {
+		live, rule, err := sp.S.Policy(ctx, o.EventID)
+		if err != nil {
+			return false, "", err
+		}
+		if p := OpenProblem(live, rule, sp.S.now()); p != nil {
+			refusedC.Inc()
+			return false, p.Code, nil
+		}
 	}
 	if l.order != nil && *l.order != o.ID {
 		if held, err := heldBy(ctx, tx, l.order); err != nil {
@@ -237,21 +283,23 @@ func (sp Special) After(ctx context.Context, o *checkout.Order) {
 }
 
 // providerOf is the provider whose clearing account received the buyer's payment: the succeeded
-// attempt's (ref is its id), or a waitlist capture's (ref wl:<entry>).
+// attempt's (ref is its id), or a waitlist capture's (ref wl:<entry>). Anything else fails closed
+// (review 22): the payout is never posted against a provider that did not take the money.
 func providerOf(ctx context.Context, tx pgx.Tx, o *checkout.Order, ref string) (string, error) {
 	var p string
-	if _, err := uuid.Parse(ref); err == nil {
-		err := tx.QueryRow(ctx, "select provider from sales.payment_attempts where id = $1 and order_id = $2", ref, o.ID).Scan(&p)
-		if err == nil {
-			return p, nil
+	if id, ok := strings.CutPrefix(ref, "wl:"); ok {
+		err := tx.QueryRow(ctx, "select provider from sales.waitlist_entries where id = $1 and order_id = $2", id, o.ID).Scan(&p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("resale: no waitlist capture %q for order %s", ref, o.ID)
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return "", err
-		}
+		return p, err
 	}
-	err := tx.QueryRow(ctx, "select provider from sales.waitlist_entries where order_id = $1 order by updated_at desc limit 1", o.ID).Scan(&p)
+	if _, err := uuid.Parse(ref); err != nil {
+		return "", fmt.Errorf("resale: payment reference %q is not an attempt", ref)
+	}
+	err := tx.QueryRow(ctx, "select provider from sales.payment_attempts where id = $1 and order_id = $2", ref, o.ID).Scan(&p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "a", nil // a test payment without a provider (the clearing account of provider A)
+		return "", fmt.Errorf("resale: no payment attempt %s for order %s", ref, o.ID)
 	}
 	return p, err
 }

@@ -279,9 +279,16 @@ type Special struct{ S *Service }
 
 // CheckTx locks the ticket and says whether it can still be upgraded: still the buyer's, valid,
 // not admitted, not listed or in a transfer, and not yet the target product.
-func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) (bool, string, error) {
+func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, ref string) (bool, string, error) {
 	if o.TicketID == nil || len(o.Lines) != 1 {
 		return false, CodeBlocked, nil
+	}
+	// Review 1: the difference and the fee in one payment (never an instalment deposit).
+	if full, err := checkout.PaidInFullTx(ctx, tx, o, ref); err != nil {
+		return false, "", err
+	} else if !full {
+		refusedC.Inc()
+		return false, checkout.CodeNotPaidInFull, nil
 	}
 	t, err := tickets.LoadTx(ctx, tx, *o.TicketID, true)
 	if err != nil {

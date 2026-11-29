@@ -88,11 +88,11 @@ export const squadSchema = z.object({
 });
 export type SquadInput = z.input<typeof squadSchema>;
 
-/** The resale policy of an event (step 9, design D2): closing 0 to 7 days before the start, a fee per ticket. */
+/** The resale policy of an event (step 9, design D2): closing 1 hour to 7 days before the start (review 5), a fee per ticket. */
 export const resaleSchema = z.object({
   enabled: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()),
   opensAt: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.date({ error: "date_invalid" }).optional()),
-  closeMinutes: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(0, "resale_close_range").max(10080, "resale_close_range").default(120),
+  closeMinutes: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(60, "resale_close_range").max(10080, "resale_close_range").default(120),
   feeMinor: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(0, "number_invalid").max(100_000_000, "number_invalid").default(0),
 });
 export type ResaleInput = z.input<typeof resaleSchema>;

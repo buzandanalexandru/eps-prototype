@@ -413,7 +413,7 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 			return errors.New("checkout: no completion for orders of kind " + o.Kind)
 		}
 		if sp != nil {
-			ok, code, err := sp.CheckTx(ctx, tx, o)
+			ok, code, err := sp.CheckTx(ctx, tx, o, ref)
 			if err != nil {
 				return err
 			}

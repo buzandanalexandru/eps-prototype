@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -169,10 +170,21 @@ func (r *Rig) Paid(t *testing.T, b checkout.Buyer, items ...checkout.Item) *chec
 	return out.Order
 }
 
-// Complete confirms a payment for an order (provider A's clearing account).
+// Complete confirms a payment of the whole order (a succeeded full-plan attempt at provider A).
 func (r *Rig) Complete(t *testing.T, orderID string) checkout.Outcome {
 	t.Helper()
-	out, err := r.Env.Svc.Complete(context.Background(), r.Sale.Org, orderID, "pay-"+orderID[:8], "test payment", nil)
+	return r.CompleteWith(t, orderID, "full", 0)
+}
+
+// CompleteWith confirms a payment recorded as a succeeded attempt with this plan and amount (0:
+// the order's total), through the one success path.
+func (r *Rig) CompleteWith(t *testing.T, orderID, plan string, amount int64) checkout.Outcome {
+	t.Helper()
+	ref := uuid.NewString()
+	r.Exec(t, `insert into sales.payment_attempts (id, organiser_id, purpose, order_id, buyer_id, provider, provider_key, method, plan, amount_minor, currency, state, deadline_at)
+		select $1, organiser_id, 'order', id, buyer_id, 'a', $1::text, 'hosted_card', $3, case when $4::bigint > 0 then $4::bigint else greatest(total_minor, 1) end, currency, 'succeeded', now()
+		from sales.orders where id = $2`, ref, orderID, plan, amount)
+	out, err := r.Env.Svc.Complete(context.Background(), r.Sale.Org, orderID, ref, "test payment", nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
