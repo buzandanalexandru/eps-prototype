@@ -185,7 +185,11 @@ func (s *Server) JoinSquad(ctx context.Context, req api.JoinSquadRequestObject) 
 	if r := s.handoverAllowed(ctx); r.status != 0 {
 		return r, nil
 	}
-	out, err := s.Squads.Join(ctx, b, req.SquadToken, clientKey(ctx), req.Body.DisplayName)
+	name := ""
+	if req.Body.DisplayName != nil {
+		name = *req.Body.DisplayName
+	}
+	out, err := s.Squads.Join(ctx, b, req.SquadToken, clientKey(ctx), name)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}

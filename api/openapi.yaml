@@ -3192,13 +3192,11 @@ components:
     JoinSquadRequest:
       type: object
       additionalProperties: false
-      required: [displayName]
       properties:
         displayName:
           type: string
-          minLength: 1
           maxLength: 40
-          description: The first name or initials the leader sees.
+          description: The first name or initials the leader sees (not needed to come back to one's own seat).
     SquadSeat:
       type: object
       required: [no, status]
@@ -3311,6 +3309,9 @@ components:
           type: boolean
         version:
           type: string
+        account:
+          type: boolean
+          description: Link views; the caller is signed in.
     ClaimSquadRequest:
       type: object
       additionalProperties: false
@@ -3404,6 +3405,15 @@ components:
           type: string
           format: uuid
           description: The squad this order is a seat of (step 8).
+        squadLockUntil:
+          type: string
+          format: date-time
+          description: A friend's joined seat is theirs to pay until then (step 8 review D-e).
+        squadCover:
+          type: boolean
+          description: The leader's payment of a friend's seat.
+        squadSeatNo:
+          type: integer
         otpRequired:
           type: boolean
           description: A one-time code must be entered before payment (risk-based OTP, step 5).

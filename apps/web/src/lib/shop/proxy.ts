@@ -22,7 +22,7 @@ const ROUTES: { method: string; path: RegExp }[] = [
   // Squad buy (step 8).
   { method: "POST", path: /^squads$/ },
   { method: "GET", path: new RegExp(`^squads/${UUID}$`) },
-  { method: "POST", path: new RegExp(`^squads/${UUID}/seats/([2-9]|10)/(link|release|cover)$`) },
+  { method: "POST", path: new RegExp(`^squads/${UUID}/seats/([2-9]|10)/(link|release|cover|give)$`) },
   { method: "GET", path: /^squad-links\/[A-Za-z0-9_-]{22}$/ },
   { method: "POST", path: /^squad-links\/[A-Za-z0-9_-]{22}\/(join|claim)$/ },
 ];
@@ -46,7 +46,7 @@ export function isQueueRoute(method: string, path: string): boolean {
 /** The query parameters the core reads (everything else is dropped). */
 export function forwardQuery(search: URLSearchParams): string {
   const out = new URLSearchParams();
-  for (const k of ["organiserId", "currency"]) {
+  for (const k of ["organiserId", "currency", "v"]) {
     const v = search.get(k);
     if (v && /^[A-Za-z0-9-]{1,64}$/.test(v)) out.set(k, v);
   }

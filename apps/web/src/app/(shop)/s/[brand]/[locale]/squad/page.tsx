@@ -26,7 +26,7 @@ export default async function ShopSquad({ params }: P) {
       labels={SHOP_LABELS[loc]}
       locale={loc}
       base={base}
-      events={Object.fromEntries(Object.values(cat).map((e) => [e.id, { name: e.name, products: Object.fromEntries(e.products.map((p) => [p.id, p.name])) }]))}
+      events={Object.fromEntries(Object.values(cat).map((e) => [e.id, { name: e.name, products: Object.fromEntries(e.products.map((p) => [p.id, p.name])), squadWindow: e.sale?.squad?.windowMinutes }]))}
     />
   ));
 }

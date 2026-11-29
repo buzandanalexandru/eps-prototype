@@ -1122,7 +1122,9 @@
       "b": "B"
     },
     "unavailable": "Could not reach the platform's core ({code}), for example under a rehearsal's load. Trying again every few seconds.",
-    "issuing": "Issuing (orders · oldest wait)"
+    "issuing": "Issuing (orders · oldest wait)",
+    "squads": "Squads open · units they hold",
+    "squadsToday": "Squads today: complete / closed · late refunds"
   },
   "trip": {
     "title": "My tickets",

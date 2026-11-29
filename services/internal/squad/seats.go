@@ -125,10 +125,6 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, token, client, dis
 	if b.ID == "" || b.Sim != nil {
 		return nil, apperr.New(http.StatusUnauthorized, apperr.Forbidden, "A buyer is required.", false)
 	}
-	name, ok := cleanName(displayName)
-	if !ok {
-		return nil, invalid("Give a first name or initials of 1 to 40 characters.").With("field", "displayName")
-	}
 	sq, no, err := s.byToken(ctx, token, client)
 	if err != nil {
 		return nil, err
@@ -139,7 +135,24 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, token, client, dis
 	st := sq.seat(no)
 	now := s.now()
 	if st.OrderBuyer == b.ID && st.live() {
+		// Coming back to one's own seat renews the time to pay while nobody else took it.
+		if st.OrderState == checkout.Held && sq.State == Active && (st.LockUntil == nil || !st.LockUntil.After(now)) {
+			lock := now.Add(JoinLock)
+			if lock.After(sq.Deadline) {
+				lock = sq.Deadline
+			}
+			_ = db.WithTx(ctx, s.Pool, db.RoleCore, sq.OrganiserID, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `update sales.squad_seats set lock_until = $4 where squad_id = $1 and seat_no = $2 and order_id = $3`, sq.ID, no, st.OrderID, lock); err != nil {
+					return err
+				}
+				return touchTx(ctx, tx, sq.ID)
+			})
+		}
 		return &Joined{OrderID: st.OrderID, Squad: s.linkView(ctx, sq, no, b)}, nil
+	}
+	name, ok := cleanName(displayName)
+	if !ok {
+		return nil, invalid("Give a first name or initials of 1 to 40 characters.").With("field", "displayName")
 	}
 	if err := joinable(sq, st, now); err != nil {
 		return nil, err
