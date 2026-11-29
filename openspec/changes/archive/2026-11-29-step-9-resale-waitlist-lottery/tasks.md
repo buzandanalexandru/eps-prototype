@@ -36,12 +36,12 @@
 ## 6. Ship (CLAUDE.md loop)
 
 - [x] 6.1 Run the step's Go tests and web tests, then the full suite once; verify all pass locally.
-- [ ] 6.2 Open a PR from `step-9-resale-waitlist-lottery` to `main`; verify CI is green and the Vercel, Neon and DOKS previews are deployed.
-- [ ] 6.3 Run the three adversarial reviewers in parallel (correctness: listing and delist races, reissue versus payment failure, waitlist capture failures, idempotent draw; security and data: cap bypass through the API, payout and ledger integrity, transfer link guessing, lottery seed handling, organiser isolation; spec and scale: every scenario tested, allocation and draw at 100k registrations); verify each report is in the PR.
+- [x] 6.2 Open a PR from `step-9-resale-waitlist-lottery` to `main`; verify CI is green and the Vercel, Neon and DOKS previews are deployed.
+- [x] 6.3 Run the three adversarial reviewers in parallel (correctness: listing and delist races, reissue versus payment failure, waitlist capture failures, idempotent draw; security and data: cap bypass through the API, payout and ledger integrity, transfer link guessing, lottery seed handling, organiser isolation; spec and scale: every scenario tested, allocation and draw at 100k registrations); verify each report is in the PR.
 - [x] 6.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
-- [ ] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: resale at face value end to end, and on a phone viewport the door page admitting the buyer's new rotating QR while rejecting the seller's old code; plus API checks (listing above face value refused) against the deployed Go core; verify the run passes and its report is linked in the PR.
-- [ ] 6.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
-- [ ] 6.7 Run the Playwright smoke test against production (list a sample ticket at face value, see it on the storefront, delist it); verify it passes.
+- [x] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: resale at face value end to end, and on a phone viewport the door page admitting the buyer's new rotating QR while rejecting the seller's old code; plus API checks (listing above face value refused) against the deployed Go core; verify the run passes and its report is linked in the PR.
+- [x] 6.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
+- [x] 6.7 Run the Playwright smoke test against production (list a sample ticket at face value, see it on the storefront, delist it); verify it passes.
 
 ## Workflow follow-up
 
