@@ -123,10 +123,15 @@ func (s *Server) GetAvailability(ctx context.Context, req api.GetAvailabilityReq
 	for _, p := range a.Products {
 		var id openapi_types.UUID
 		_ = id.UnmarshalText([]byte(p.ProductID))
-		out.Products = append(out.Products, api.ProductAvailability{
+		pa := api.ProductAvailability{
 			ProductId: id, Status: api.ProductAvailabilityStatus(p.Status), OpensAt: p.OpensAt,
 			PriceStepIndex: p.PriceStepIndex, AllInMinor: p.AllInMinor, Remaining: p.Remaining,
-		})
+		}
+		if p.LotteryID != "" {
+			l := p.LotteryID
+			pa.LotteryId = &l
+		}
+		out.Products = append(out.Products, pa)
 	}
 	if a.Degraded {
 		d := true

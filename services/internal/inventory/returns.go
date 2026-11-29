@@ -64,3 +64,14 @@ func (s *Sharded) ReturnUnits(ctx context.Context, org, event, id string, units 
 	}
 	return nil
 }
+
+// MarkReturned records a return as done without moving the counters (review 28): a rebuild from
+// Postgres already counts the upgraded order's unit as free, so a later ReturnUnits for the same
+// id must not give it back twice.
+func (s *Sharded) MarkReturned(ctx context.Context, org, event, id string) error {
+	k, err := s.keysFor(org, event)
+	if err != nil || !validHold(id) {
+		return err
+	}
+	return s.Redis.Set(ctx, k.k(homeOf(id), "ret", id), "1", 60*24*time.Hour).Err()
+}

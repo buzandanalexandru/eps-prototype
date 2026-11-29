@@ -168,8 +168,10 @@ func (s *Service) create(ctx context.Context, b checkout.Buyer, req CreateReques
 	// Step 9: a product a lottery holds is sold only to its winners, one by one with their code:
 	// never through a squad.
 	if s.Checkout.Access != nil {
-		if _, err := s.Checkout.Access.BeforeHold(ctx, org, req.EventID, b, map[string]int{req.ProductID: n}, ""); err != nil {
+		if held, err := s.Checkout.Access.HeldBy(ctx, org, req.EventID, req.ProductID, req.Instance); err != nil {
 			return nil, err
+		} else if held != "" {
+			return nil, apperr.New(http.StatusForbidden, "EPS-LOTTERY-CODE-REQUIRED", "This ticket is sold by lottery: winners buy it with their access code.", false).With("lotteryId", held)
 		}
 	}
 	squadID := uuid.NewString()

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +30,8 @@ import (
 
 // Problem codes.
 const (
+	CodeClosed   = "EPS-UPGRADE-CLOSED"
+	CodeLottery  = "EPS-UPGRADE-LOTTERY"
 	CodeNoPath   = "EPS-UPGRADE-NONE"
 	CodeSoldOut  = "EPS-UPGRADE-SOLD-OUT"
 	CodeBlocked  = "EPS-UPGRADE-BLOCKED"
@@ -52,8 +53,6 @@ type Service struct {
 	Returns  checkout.UnitReturner
 	Log      *slog.Logger
 	Now      func() time.Time
-
-	returns sync.Map // order id -> the original unit's draws, from ApplyTx to After
 }
 
 func (s *Service) now() time.Time {
@@ -74,16 +73,46 @@ func problem(status int, code, msg string) *apperr.Problem {
 	return apperr.New(status, code, msg, false)
 }
 
-// Price is what an upgrade costs (design D9): the target's current all-in price minus the ticket's
-// face value, never below zero, plus the published fee. Difference is the part that raises the
-// face value.
-func Price(target *snapshot.Product, face, fee int64, now time.Time) (price, difference int64) {
-	if target == nil || len(target.PriceSteps) == 0 {
+// Price is what an upgrade costs (design D9): the target's current all-in price (allIn, as a hold
+// would price it now: review 8) minus the ticket's face value, never below zero, plus the
+// published fee. Difference is the part that raises the face value.
+func Price(allIn, face, fee int64) (price, difference int64) {
+	if allIn <= 0 {
 		return 0, 0
 	}
-	allIn := target.PriceSteps[snapshot.ActiveStep(target.PriceSteps, now, 0)].AllInMinor
 	difference = max(0, allIn-face)
 	return difference + fee, difference
+}
+
+// targetProblem says why a target cannot be bought as an upgrade now (nil when it can): upgrades
+// closed (as resale closes), the target outside its own sales window, or a lottery holding it on
+// the ticket's day (its winners buy it with their codes: review 3).
+func (s *Service) targetProblem(ctx context.Context, live *snapshot.Snapshot, target *snapshot.Product, instance string) (*apperr.Problem, error) {
+	now := s.now()
+	if c := live.UpgradesCloseAt(); !c.IsZero() && !now.Before(c) {
+		return problem(http.StatusConflict, CodeClosed, "Upgrades have closed for this event.").With("closesAt", c.UTC().Format(time.RFC3339)), nil
+	}
+	if !target.OnSaleAt(now) {
+		return problem(http.StatusConflict, CodeNoPath, "This upgrade is not on sale now."), nil
+	}
+	if s.Checkout != nil && s.Checkout.Access != nil {
+		held, err := s.Checkout.Access.HeldBy(ctx, live.OrganiserID, live.EventID, target.ProductID, instance)
+		if err != nil {
+			return nil, err
+		}
+		if held != "" {
+			return problem(http.StatusConflict, CodeLottery, "This product is sold by lottery.").With("lotteryId", held), nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) allIn(ctx context.Context, live *snapshot.Snapshot, target *snapshot.Product) int64 {
+	st, err := s.Checkout.CurrentStep(ctx, live, target, s.now())
+	if err != nil {
+		return 0
+	}
+	return st.AllInMinor
 }
 
 // Offers are the upgrades a ticket can take now (tickets.Service.Extras adds them): paths from its
@@ -115,7 +144,10 @@ func (s *Service) Offers(ctx context.Context, tx pgx.Tx, t *tickets.Ticket, it *
 		if target == nil || !target.Visible || target.Type == "add_on" {
 			continue
 		}
-		price, _ := Price(target, face, p.FeeMinor, s.now())
+		if pr, err := s.targetProblem(ctx, live, target, instanceOf(t)); err != nil || pr != nil {
+			continue
+		}
+		price, _ := Price(s.allIn(ctx, live, target), face, p.FeeMinor)
 		if price <= 0 {
 			continue
 		}
@@ -204,12 +236,17 @@ func (s *Service) Start(ctx context.Context, b checkout.Buyer, ticketID, toProdu
 		if path == nil || target == nil || !target.Visible || live.Rehearsal {
 			return problem(http.StatusNotFound, CodeNoPath, "This upgrade is not offered.")
 		}
+		if pr, err := s.targetProblem(ctx, live, target, instanceOf(t)); err != nil {
+			return err
+		} else if pr != nil {
+			return pr
+		}
 		face, err := resale.FaceTx(ctx, tx, t.ID)
 		if err != nil {
 			return err
 		}
 		now := s.now()
-		price, diff := Price(target, face, path.FeeMinor, now)
+		price, diff := Price(s.allIn(ctx, live, target), face, path.FeeMinor)
 		if price <= 0 {
 			return problem(http.StatusConflict, CodeNoCharge, "This upgrade has nothing to pay.")
 		}
@@ -279,9 +316,16 @@ type Special struct{ S *Service }
 
 // CheckTx locks the ticket and says whether it can still be upgraded: still the buyer's, valid,
 // not admitted, not listed or in a transfer, and not yet the target product.
-func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) (bool, string, error) {
+func (sp Special) CheckTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, ref string) (bool, string, error) {
 	if o.TicketID == nil || len(o.Lines) != 1 {
 		return false, CodeBlocked, nil
+	}
+	// Review 1: the difference and the fee in one payment (never an instalment deposit).
+	if full, err := checkout.PaidInFullTx(ctx, tx, o, ref); err != nil {
+		return false, "", err
+	} else if !full {
+		refusedC.Inc()
+		return false, checkout.CodeNotPaidInFull, nil
 	}
 	t, err := tickets.LoadTx(ctx, tx, *o.TicketID, true)
 	if err != nil {
@@ -323,18 +367,33 @@ func (sp Special) ApplyTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, _ s
 	if err != nil {
 		return err
 	}
-	// The original unit's draws, from the ticket's own snapshot.
+	// The original unit's draws, from the ticket's own snapshot, come off the order that holds
+	// that unit: the ticket's latest issued upgrade order when it was upgraded before (A to B to C:
+	// review 28), else its own order.
 	ret, err := sp.originalDraws(ctx, t)
 	if err != nil {
 		return err
 	}
+	holder := t.OrderID
+	var prev string
+	err = tx.QueryRow(ctx, `select id::text from sales.orders where ticket_id = $1 and kind = 'upgrade' and state = 'issued' and id <> $2
+		order by paid_at desc nulls last, created_at desc limit 1`, t.ID, o.ID).Scan(&prev)
+	if err == nil {
+		holder = prev
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
 	for in, q := range ret {
 		if _, err := tx.Exec(ctx, `update sales.orders set draws = case when coalesce((draws->>$2::text)::bigint, 0) - $3::bigint > 0
-			then jsonb_set(draws, array[$2::text], to_jsonb(coalesce((draws->>$2::text)::bigint, 0) - $3::bigint)) else draws - $2::text end where id = $1`, t.OrderID, in, q); err != nil {
+			then jsonb_set(draws, array[$2::text], to_jsonb(coalesce((draws->>$2::text)::bigint, 0) - $3::bigint)) else draws - $2::text end where id = $1`, holder, in, q); err != nil {
 			return err
 		}
 	}
-	sp.S.returns.Store(o.ID, ret)
+	// The return is recorded in the paid transaction (review 28): After gives the unit back, and
+	// the worker retries one a crash left (ReturnDue); a rebuild marks it returned.
+	if _, err := tx.Exec(ctx, "insert into sales.upgrade_returns (organiser_id, order_id, event_id, draws) values ($1, $2, $3, $4)", o.OrganiserID, o.ID, o.EventID, ret); err != nil {
+		return err
+	}
 	if _, _, err := checkout.Transition(ctx, tx, o.ID, checkout.Issued, "ticket upgraded", ""); err != nil {
 		return err
 	}
@@ -367,16 +426,65 @@ func (sp Special) originalDraws(ctx context.Context, t *tickets.Ticket) (map[str
 	return out, nil
 }
 
-// After gives the original product's unit back to sale (once per upgrade order: the inventory
-// keeps a marker per return). A process that stops between the commit and this step leaves the
-// unit unsold until an operator corrects it: the counters only ever under-sell.
+// After gives the original product's unit back to sale once the paid transaction committed.
 func (sp Special) After(ctx context.Context, o *checkout.Order) {
 	upgradedC.Inc()
-	v, ok := sp.S.returns.LoadAndDelete(o.ID)
-	if !ok || sp.S.Returns == nil {
-		return
+	sp.S.log().Info("ticket upgraded", "organiser", o.OrganiserID, "order", o.ID)
+	if err := sp.S.ReturnOne(ctx, o.OrganiserID, o.ID); err != nil {
+		sp.S.log().Warn("upgrade: return of the original unit failed (the worker retries)", "order", o.ID, "error", err.Error())
 	}
-	if err := sp.S.Returns.ReturnUnits(ctx, o.OrganiserID, o.EventID, "up-"+o.ID, v.(map[string]int64)); err != nil {
-		sp.S.log().Warn("upgrade: return of the original unit failed", "order", o.ID, "error", err.Error())
+}
+
+// ReturnOne gives one upgrade's original unit back to sale, once: under the return row's lock, the
+// inventory's marker makes a retry a no-op, and the row is marked returned.
+func (s *Service) ReturnOne(ctx context.Context, org, orderID string) error {
+	if s.Returns == nil {
+		return nil
 	}
+	return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		var event string
+		var draws map[string]int64
+		err := tx.QueryRow(ctx, "select event_id::text, draws from sales.upgrade_returns where order_id = $1 and returned_at is null for update skip locked", orderID).Scan(&event, &draws)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.Returns.ReturnUnits(ctx, org, event, "up-"+orderID, draws); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "update sales.upgrade_returns set returned_at = now() where order_id = $1", orderID)
+		return err
+	})
+}
+
+// ReturnDue retries the returns a stopped process left (the worker, every 30 seconds).
+func (s *Service) ReturnDue(ctx context.Context) (int, error) {
+	type ref struct{ org, id string }
+	var due []ref
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, "", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "select organiser_id::text, order_id::text from sales.upgrade_returns_due(200)")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r ref
+			if err := rows.Scan(&r.org, &r.id); err != nil {
+				return err
+			}
+			due = append(due, r)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return 0, err
+	}
+	for i, r := range due {
+		if err := s.ReturnOne(ctx, r.org, r.id); err != nil {
+			return i, err
+		}
+	}
+	return len(due), nil
 }

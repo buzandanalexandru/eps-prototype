@@ -1535,8 +1535,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The draw's published order (registration ids, flags and ranks) after the draw */
+        /**
+         * One page of the draw's published order (entries, quantities, flags and ranks) after the draw
+         * @description Served by the core's public host with an immutable cache (the order never changes after the draw), PageSize (1,000) entries a page, so no response is large.
+         */
         get: operations["getLotteryOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/resale-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An event's resale, transfer, waitlist and upgrade figures (owner, admin, finance) */
+        get: operations["getResaleStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1719,8 +1739,33 @@ export interface components {
             /** Format: uuid */
             eventId: string;
         };
+        ResaleStats: {
+            /** @description Listings on offer now. */
+            listed: number;
+            sold: number;
+            /**
+             * Format: int64
+             * @description Paid out to sellers' EPS Wallets (price minus fee).
+             */
+            payoutsMinor: number;
+            /** Format: int64 */
+            feesMinor: number;
+            /** @description Transfers accepted. */
+            transfers: number;
+            pendingTransfers: number;
+            /** @description Fans on a waitlist now. */
+            waiting: number;
+            allocated: number;
+            failedCaptures: number;
+            upgrades: number;
+            /** Format: int64 */
+            upgradeRevenueMinor: number;
+            currency: string;
+        };
         LotteryRegistration: {
             id: string;
+            /** @description The fan's public entry in the published order, hex(SHA-256(lottery id | account id)). */
+            entry: string;
             qty: number;
             position?: number;
             won?: boolean;
@@ -1732,6 +1777,14 @@ export interface components {
             orderId?: string;
         };
         Lottery: {
+            /** @description SHA-256 of the sealed registration list, published once registration closed and before the draw. */
+            registrationsHash?: string;
+            /** Format: date-time */
+            sealedAt?: string;
+            /** @description Winners' codes used for a paid order. */
+            redeemed: number;
+            /** @description Winners' codes that ran out unused (Draw next gives their tickets to the next registrants). */
+            expired: number;
             id: string;
             organiserId: string;
             eventId: string;
@@ -1777,10 +1830,17 @@ export interface components {
             lotteryId: string;
             seed: string;
             commitment: string;
-            /** @description How each rank is computed (HMAC-SHA256 keyed by the seed over the registration id; flagged registrations after all others). */
+            /** @description SHA-256 of the sealed registration list (one "entry:qty:flag" line per registration, sorted by entry), published before the seed. */
+            registrationsHash: string;
+            /** @description How each rank is computed (HMAC-SHA256 keyed by the seed over the entry; flagged registrations after all others). */
             ranking: string;
+            page: number;
+            pages: number;
+            total: number;
             entries: {
+                /** @description The entry, hex(SHA-256(lottery id | account id)). */
                 id: string;
+                qty: number;
                 flagged: boolean;
                 rank: string;
             }[];
@@ -1942,6 +2002,11 @@ export interface components {
                 at: string;
                 /** Format: int64 */
                 payoutMinor?: number;
+                /**
+                 * Format: int64
+                 * @description What the buyer paid (sold tickets).
+                 */
+                priceMinor?: number;
                 currency: string;
             }[];
         };
@@ -2358,6 +2423,8 @@ export interface components {
             remaining?: number;
             /** @description Sold out for now, but held rather than sold (step 5) - some may come back. */
             allHeld?: boolean;
+            /** @description The lottery holding this product (step 9) - sold only to its winners; the shop links to it. */
+            lotteryId?: string;
         };
         Availability: {
             /** Format: uuid */
@@ -5109,7 +5176,9 @@ export interface operations {
     };
     getLotteryOrder: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+            };
             header?: never;
             path: {
                 lotteryId: components["parameters"]["LotteryId"];
@@ -5125,6 +5194,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LotteryOrder"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getResaleStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResaleStats"];
                 };
             };
             default: components["responses"]["Problem"];

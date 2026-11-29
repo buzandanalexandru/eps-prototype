@@ -25,7 +25,7 @@ func TestDrawAllocatesAndRecomputes(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		client := fmt.Sprintf("c%d", i)
 		if i >= 25 {
-			client = "farm" // 5 from one address: the last 2 are flagged
+			client = "farm" // 5 from one address: all 5 are flagged (review 10)
 		}
 		register(t, r, fan(), l.ID, 1+i%2, client)
 	}
@@ -37,12 +37,17 @@ func TestDrawAllocatesAndRecomputes(t *testing.T) {
 	if err != nil || d.State != "drawn" || d.Seed == nil {
 		t.Fatalf("draw: %+v %v", d, err)
 	}
-	if won := r.Int(t, "select coalesce(sum(qty), 0) from sales.lottery_registrations where lottery_id = $1 and won", l.ID); won != 10 {
+	if won := r.Int(t, "select coalesce(sum(won_qty), 0) from sales.lottery_registrations where lottery_id = $1 and won", l.ID); won != 10 {
 		t.Fatalf("passes allocated: %d", won)
 	}
-	order, err := r.Lottery.Published(bg, l.ID)
-	if err != nil || len(order) != 30 {
-		t.Fatalf("published order: %d %v", len(order), err)
+	pg, err := r.Lottery.Published(bg, l.ID, 1)
+	if err != nil || len(pg.Entries) != 30 || pg.Pages != 1 || pg.Total != 30 {
+		t.Fatalf("published order: %+v %v", pg, err)
+	}
+	order := pg.Entries
+	// The list sealed before the draw is the one drawn (review 10).
+	if d.RegistrationsHash == nil || lottery.ListHash(order) != *d.RegistrationsHash {
+		t.Fatal("the published list does not match the sealed hash")
 	}
 	seed, _ := hex.DecodeString(*d.Seed)
 	if !commits(seed, d.Commitment) {
@@ -51,7 +56,7 @@ func TestDrawAllocatesAndRecomputes(t *testing.T) {
 	// Anyone recomputes the order from the seed and the ids alone.
 	ids := make([]lottery.Entry, len(order))
 	for i, e := range order {
-		ids[i] = lottery.Entry{ID: e.ID, Flagged: e.Flagged}
+		ids[i] = lottery.Entry{ID: e.ID, Qty: e.Qty, Flagged: e.Flagged}
 	}
 	again := lottery.Order(seed, ids)
 	for i := range order {
@@ -60,17 +65,19 @@ func TestDrawAllocatesAndRecomputes(t *testing.T) {
 		}
 	}
 	// Flagged registrations are last; winners are the first in the order.
-	if !order[len(order)-1].Flagged || !order[len(order)-2].Flagged || order[0].Flagged {
-		t.Fatalf("flagged not last: %+v", order[len(order)-3:])
+	for i, e := range order {
+		if e.Flagged != (i >= 25) {
+			t.Fatalf("flagged not last (all five from the farm): %d %+v", i, e)
+		}
 	}
 	pos := 0
 	for _, e := range order {
 		pos++
-		won := r.Int(t, "select case when won then 1 else 0 end from sales.lottery_registrations where id = $1", e.ID)
-		if p := r.Int(t, "select position from sales.lottery_registrations where id = $1", e.ID); p != int64(pos) {
+		won := r.Int(t, "select case when won then 1 else 0 end from sales.lottery_registrations where entry_ref = $1", e.ID)
+		if p := r.Int(t, "select position from sales.lottery_registrations where entry_ref = $1", e.ID); p != int64(pos) {
 			t.Fatalf("position %d stored as %d", pos, p)
 		}
-		if pos > 10 && won == 1 && r.Int(t, "select coalesce(sum(qty), 0) from sales.lottery_registrations where lottery_id = $1 and won and position < $2", l.ID, pos) >= 10 {
+		if pos > 10 && won == 1 && r.Int(t, "select coalesce(sum(won_qty), 0) from sales.lottery_registrations where lottery_id = $1 and won and position < $2", l.ID, pos) >= 10 {
 			t.Fatalf("a winner after the passes ran out at %d", pos)
 		}
 	}
@@ -92,14 +99,14 @@ func TestDrawPressedTwice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, _ := r.Lottery.Published(bg, l.ID)
+	before, _ := r.Lottery.Published(bg, l.ID, 1)
 	second, err := r.Lottery.Draw(bg, r.Sale.Org, l.ID)
 	if err != nil || *second.Seed != *first.Seed || *second.DrawnAt != *first.DrawnAt || *second.Winners != *first.Winners {
 		t.Fatalf("second press: %+v %v", second, err)
 	}
-	after, _ := r.Lottery.Published(bg, l.ID)
-	for i := range before {
-		if before[i] != after[i] {
+	after, _ := r.Lottery.Published(bg, l.ID, 1)
+	for i := range before.Entries {
+		if before.Entries[i] != after.Entries[i] {
 			t.Fatal("redrawn")
 		}
 	}
@@ -140,20 +147,64 @@ func TestDrawNextAndEnd(t *testing.T) {
 	}
 }
 
-// The draw at the spec's scale: 5,000 registrations (one pass each) for 1,000 passes, in one press.
-func TestDrawAtScale(t *testing.T) {
+// insertRegs adds n registrations as the migrating owner (qty per registration), as Register
+// would store them (entry refs, the counter).
+func insertRegs(t *testing.T, r *resaletest.Rig, id string, n, qty int) {
+	t.Helper()
+	r.Exec(t, `insert into sales.lottery_registrations (id, organiser_id, lottery_id, fan_id, entry_ref, email_hash, qty)
+		select gen_random_uuid(), $1, $2::uuid, 'fan-' || g, encode(sha256(convert_to($2::uuid::text || '|fan-' || g, 'UTF8')), 'hex'), 'mail-' || g, $4
+		from generate_series(1, $3::int) g`, r.Sale.Org, id, n, qty)
+	r.Exec(t, "update sales.lottery_moments set registrations = registrations + $2 where id = $1", id, n)
+}
+
+// Scenario "Lottery for 1,000 passes" (review 32): 1,000 passes, at most 2 per person, 800 people
+// asking for 2: exactly 1,000 passes go to 500 winners in the published order, nobody gets more
+// than 2, and the 300 others are not drawn.
+func TestThousandPassesMaxTwo(t *testing.T) {
 	r := resaletest.New(t, 2000, 100)
 	l := open(t, r, 1000)
-	r.Exec(t, `insert into sales.lottery_registrations (id, organiser_id, lottery_id, fan_id, email_hash, qty)
-		select gen_random_uuid(), $1, $2, 'fan-' || g, 'mail-' || g, 1 from generate_series(1, 5000) g`, r.Sale.Org, l.ID)
+	insertRegs(t, r, l.ID, 800, 2)
+	closeWindow(t, r, l.ID)
+	d, err := r.Lottery.Draw(bg, r.Sale.Org, l.ID)
+	if err != nil || *d.Winners != 500 {
+		t.Fatalf("draw: %+v %v", d, err)
+	}
+	if n := r.Int(t, "select coalesce(sum(won_qty), 0) from sales.lottery_registrations where lottery_id = $1 and won", l.ID); n != 1000 {
+		t.Fatalf("passes given: %d", n)
+	}
+	if n := r.Int(t, "select count(*) from sales.lottery_registrations where lottery_id = $1 and won_qty > 2", l.ID); n != 0 {
+		t.Fatalf("more than 2 for %d people", n)
+	}
+	if n := r.Int(t, "select count(*) from sales.lottery_registrations where lottery_id = $1 and won and position > 500", l.ID); n != 0 {
+		t.Fatalf("winners outside the first 500 places: %d", n)
+	}
+}
+
+// The draw at scale (review 11): 100,000 registrations for 1,000 passes in one press, written in
+// batches; the time is logged (recorded in design: a few seconds on a laptop).
+func TestDrawAtScale(t *testing.T) {
+	if testing.Short() {
+		t.Skip("100k draw")
+	}
+	r := resaletest.New(t, 2000, 100)
+	l := open(t, r, 1000)
+	insertRegs(t, r, l.ID, 100_000, 1)
 	closeWindow(t, r, l.ID)
 	start := time.Now()
 	d, err := r.Lottery.Draw(bg, r.Sale.Org, l.ID)
 	if err != nil || *d.Winners != 1000 {
 		t.Fatalf("draw: %+v %v", d, err)
 	}
-	t.Logf("drew 5,000 registrations in %s", time.Since(start))
-	if n := r.Int(t, "select count(*) from sales.lottery_registrations where lottery_id = $1 and position is not null", l.ID); n != 5000 {
+	took := time.Since(start)
+	t.Logf("drew 100,000 registrations in %s", took)
+	if took > 60*time.Second {
+		t.Fatalf("the draw took %s", took)
+	}
+	if n := r.Int(t, "select count(*) from sales.lottery_registrations where lottery_id = $1 and position is not null", l.ID); n != 100_000 {
 		t.Fatalf("ranked: %d", n)
+	}
+	pg, err := r.Lottery.Published(bg, l.ID, 100)
+	if err != nil || pg.Pages != 100 || len(pg.Entries) != 1000 || pg.Total != 100_000 {
+		t.Fatalf("last page: %d %d %v", pg.Pages, len(pg.Entries), err)
 	}
 }

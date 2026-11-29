@@ -71,6 +71,9 @@ func main() {
 		if onSale != nil {
 			avail.Degraded = wire.DegradedOf(onSale.Sales)
 		}
+		if resaleAPI != nil {
+			avail.Lotteries = resaleAPI.Lottery.HeldProducts
+		}
 	}
 	srv := &coreapi.Server{
 		Snapshots:    snaps,

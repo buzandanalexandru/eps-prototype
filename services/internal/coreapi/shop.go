@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -49,6 +50,10 @@ type Shop struct {
 func clientKey(ctx context.Context) string {
 	c, ok := auth.FromContext(ctx)
 	if !ok {
+		// Step 9 review 20: an anonymous caller is keyed by its connection's address.
+		if a, _ := ctx.Value(connAddrKey{}).(string); a != "" {
+			return "conn-" + strings.ReplaceAll(a, ":", "_")
+		}
 		return ""
 	}
 	if c.ClientIP != "" && len(c.ClientIP) <= 64 && !strings.ContainsAny(c.ClientIP, " {}") {
@@ -59,6 +64,29 @@ func clientKey(ctx context.Context) string {
 		return "ip-" + strings.ReplaceAll(c.ClientIP, ":", "_")
 	}
 	return "sub-" + strings.ReplaceAll(c.Subject, ":", "_")
+}
+
+type connAddrKey struct{}
+
+// withConnAddr keeps the caller's connection address for clientKey: the last X-Forwarded-For hop
+// (the one the cluster's ingress appended: the address that connected to it), else the TCP peer.
+func withConnAddr(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		addr := ""
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			addr = strings.TrimSpace(parts[len(parts)-1])
+		}
+		if addr == "" {
+			if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				addr = h
+			}
+		}
+		if len(addr) > 64 || strings.ContainsAny(addr, " {}") {
+			addr = ""
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), connAddrKey{}, addr)))
+	})
 }
 
 var rateLimited = metrics.NewCounter("eps_holds_rate_limited_total", "Hold requests refused by the per-client limits.")

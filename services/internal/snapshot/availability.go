@@ -54,6 +54,9 @@ type ProductAvailability struct {
 	// AllHeld is set on a sold-out product whose stock is held, not sold (step 5, the honest sold
 	// out): some may come back.
 	AllHeld bool `json:"allHeld,omitempty"`
+	// LotteryID names the lottery holding the product (step 9 review 13): the shop says "Sold by
+	// lottery" and links to it instead of a buy button that would be refused.
+	LotteryID string `json:"lotteryId,omitempty"`
 }
 
 // InstanceAvailability is one pool instance (an event pool, a day or a slot) that is sold out or
@@ -207,6 +210,8 @@ type AvailabilityService struct {
 	Now   func() time.Time
 	// Degraded reports whether a current sale of the event is degraded (nil: never).
 	Degraded func(ctx context.Context, org, eventID string) bool
+	// Lotteries names the lottery holding each product of an event (step 9; nil: none).
+	Lotteries func(ctx context.Context, org, eventID string) (map[string]string, error)
 }
 
 // AvailabilityTTL is how long an answer is reused (and the Cache-Control max-age).
@@ -258,6 +263,15 @@ func (a *AvailabilityService) Get(ctx context.Context, eventID string) (Availabi
 	out := ComputeHeld(snap, used, held, sold, now())
 	if a.Degraded != nil {
 		out.Degraded = a.Degraded(ctx, snap.OrganiserID, eventID)
+	}
+	if a.Lotteries != nil {
+		ls, err := a.Lotteries(ctx, snap.OrganiserID, eventID)
+		if err != nil {
+			return Availability{}, err
+		}
+		for i := range out.Products {
+			out.Products[i].LotteryID = ls[out.Products[i].ProductID]
+		}
 	}
 	if a.Redis != nil && kerr == nil {
 		if b, err := json.Marshal(out); err == nil {

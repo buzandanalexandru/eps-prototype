@@ -159,6 +159,31 @@ type UpgradePath struct {
 	FeeMinor      int64  `json:"feeMinor"`
 }
 
+// OnSaleAt reports whether a product's own sales window (salesFrom, salesUntil) includes t.
+func (p *Product) OnSaleAt(t time.Time) bool {
+	if from, ok := parseTime(p.SalesFrom); ok && t.Before(from) {
+		return false
+	}
+	if until, ok := parseTime(p.SalesUntil); ok && !t.Before(until) {
+		return false
+	}
+	return true
+}
+
+// UpgradesCloseAt is when upgrades close (step 9 review 28): with resale, as resale and transfers
+// close; otherwise two hours before the event starts. Zero when unknown.
+func (s *Snapshot) UpgradesCloseAt() time.Time {
+	if r := s.Rules.Resale; r != nil {
+		if c, ok := parseTime(&r.ClosesAt); ok {
+			return c
+		}
+	}
+	if st, ok := parseTime(&s.Event.StartsAt); ok {
+		return st.Add(-2 * time.Hour)
+	}
+	return time.Time{}
+}
+
 // Open reports whether listing and transfers are possible at t, and the closing time.
 func (r *ResaleRule) Open(t time.Time) (bool, time.Time) {
 	if r == nil || !r.Enabled {
