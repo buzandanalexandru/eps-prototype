@@ -109,7 +109,7 @@ func New(t *testing.T, arena, plus int64) *Rig {
 		r.Upgrade.Returns = ret
 	}
 	co.Specials = map[string]checkout.Special{checkout.KindResale: resale.Special{S: r.Resale}, checkout.KindUpgrade: upgrade.Special{S: r.Upgrade}}
-	r.Lottery = &lottery.Service{Pool: env.Pool, Snaps: env.Store, Caps: env.Gate, CodeKey: []byte("code-key"), Secret: []byte("test-secret"), Log: env.Log}
+	r.Lottery = &lottery.Service{Pool: env.Pool, Snaps: env.Store, Checkout: co, Caps: env.Gate, CodeKey: []byte("code-key"), Secret: []byte("test-secret"), Log: env.Log}
 	co.Access = r.Lottery
 	r.Waitlist = &waitlist.Service{Pool: env.Pool, Snaps: env.Store, Checkout: co, Resale: r.Resale, Providers: auth, Preferred: "a", Log: env.Log}
 	r.Tickets.Extras = func(ctx context.Context, tx pgx.Tx, t *tickets.Ticket, snap *snapshot.Snapshot, it *tickets.Item) {

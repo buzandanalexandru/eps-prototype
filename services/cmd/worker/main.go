@@ -33,7 +33,6 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/payments"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/queue"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/redisx"
-	"github.com/buzandanalexandru/eps-prototype/services/internal/resale"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/service"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
@@ -143,9 +142,9 @@ func main() {
 			squadSvc := wire.Squads(sweep.Checkout.Pool, rdb, sweep.Checkout, nil, log)
 			go (&squad.Sweeper{Svc: squadSvc, Log: log}).Run(lctx, 2*time.Second)
 			// Step 9: the waitlist's allocator (listings the waitlist has first call on, places whose
-			// window ended, interrupted allocations) every 2 s; caps per person as in the core.
-			wlRes := &resale.Service{Pool: sweep.Checkout.Pool, Snaps: snaps, Checkout: sweep.Checkout, Caps: wire.CapGate(sweep.Checkout.Pool, rdb, snaps, sweep.Checkout), Secret: wire.IdentitySecret(), Log: log}
-			go wire.Waitlist(sweep.Checkout, sweep.Payments, wlRes, log).Run(lctx)
+			// window ended, interrupted allocations, voids) every 2 s, with caps per person as in the
+			// core; the resale close sweep, lottery sealing and upgrade-return retries.
+			wire.Step9Loops(lctx, sweep.Checkout, sweep.Payments, rdb, snaps, log)
 			cleaner := &simulation.Cleaner{Pool: pool, Redis: rdb, Sales: salesSvc, Log: log}
 			go every(lctx, 30*time.Second, func() {
 				if _, err := cleaner.RunOnce(lctx); err != nil {

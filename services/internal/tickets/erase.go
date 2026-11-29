@@ -2,6 +2,9 @@ package tickets
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
@@ -187,9 +190,21 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 		}
 	}
 	// Step 9: the person's listings (withdrawn while still listed; a sold one keeps its amounts and
-	// payout entry), transfers (pending ones cancelled), waitlist places (ended; the simulated
-	// pre-authorisation runs out on its own) and lottery registrations (anonymised, so the published
-	// draw order stays verifiable), each without the person's id. Locked after the tickets.
+	// payout entry), transfers (pending ones cancelled; transfers sent to their email lose the
+	// recipient's hash and masked hint), waitlist places (ended, allocating ones too; the worker
+	// voids each pre-authorisation: voided_at stays empty until it did) and lottery registrations
+	// (anonymised, so the published draw order stays verifiable; the keyed email hash stays, so the
+	// same email cannot register for that lottery again), each without the person's id. Locked
+	// after the tickets.
+	recipient := ""
+	if email != "" && len(s.IdentitySecret) > 0 {
+		recipient = TransferRecipientHash(s.IdentitySecret, org, email)
+	}
+	if _, err := tx.Exec(ctx, `update sales.ticket_transfers set recipient_hash = null, recipient_hint = null,
+		state = case when state = 'pending' then 'cancelled' else state end, ended_at = case when state = 'pending' then now() else ended_at end
+		where $1 <> '' and recipient_hash = $1`, recipient); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`update sales.resale_listings set state = case when state = 'listed' then 'withdrawn' else state end,
 			end_reason = case when state = 'listed' then 'erased' else end_reason end, ended_at = coalesce(ended_at, now()), updated_at = now(),
@@ -199,8 +214,9 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 			sender_id = 'erased:' || id::text where sender_id = $1`,
 		`update sales.ticket_transfers set accepted_by = 'erased:' || id::text where accepted_by = $1`,
 		`update sales.waitlist_entries set state = case when state in ('waiting', 'allocating') then 'ended' else state end, reason = coalesce(reason, 'erased'),
+			voided_at = case when state in ('waiting', 'allocating') then null else voided_at end,
 			fan_id = 'erased:' || id::text, cap_identity = null, ended_at = coalesce(ended_at, now()), updated_at = now() where fan_id = $1`,
-		`update sales.lottery_registrations set fan_id = 'erased:' || id::text, email_hash = 'erased:' || id::text, client_hash = null, code_hash = null where fan_id = $1`,
+		`update sales.lottery_registrations set fan_id = 'erased:' || id::text, client_hash = null, code_hash = null where fan_id = $1`,
 	} {
 		if _, err := tx.Exec(ctx, q, sub); err != nil {
 			return err
@@ -287,4 +303,12 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 func scrubFeedNamesTx(ctx context.Context, tx pgx.Tx, org string, ticketIDs []string) error {
 	_, err := tx.Exec(ctx, "select sales.scrub_feed_names($1::uuid, $2::uuid[])", org, ticketIDs)
 	return err
+}
+
+// TransferRecipientHash is the keyed hash a transfer keeps of its recipient's email (normalised:
+// lower case, trimmed), per organiser: resale makes it, the erasure recomputes it.
+func TransferRecipientHash(secret []byte, org, email string) string {
+	m := hmac.New(sha256.New, secret)
+	m.Write([]byte("transfer-recipient|" + org + "|" + strings.ToLower(strings.TrimSpace(email))))
+	return hex.EncodeToString(m.Sum(nil))
 }

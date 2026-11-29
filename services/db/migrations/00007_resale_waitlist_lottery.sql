@@ -223,6 +223,9 @@ CREATE TABLE sales.lottery_registrations (
     rank_hex         text        CHECK (rank_hex IS NULL OR rank_hex ~ '^[0-9a-f]{64}$'),
     position         int         CHECK (position IS NULL OR position >= 1),
     won              boolean,
+    -- What a winner got (the tickets left may be fewer than they asked for); qty stays what they
+    -- registered for, as the sealed list has it.
+    won_qty          int         CHECK (won_qty IS NULL OR won_qty BETWEEN 1 AND 10),
     -- The winner's single-use access code (only its SHA-256), its purchase window and the order
     -- currently using it (the code is spent once that order is paid).
     code_hash        bytea       CHECK (code_hash IS NULL OR length(code_hash) = 32),

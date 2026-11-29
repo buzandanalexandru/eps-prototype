@@ -40,6 +40,7 @@ test("Resale at face value: payout preview, storefront section, reissue, old cod
   test.setTimeout(240_000);
   const seller = await holder(browser, "Ana Pop");
   const old = await currentCode(seller.page);
+  const oldAt = Date.now();
   // Seller: the payout before listing (280 RON with the 15 RON resale fee: 265 RON).
   await seller.page.getByTestId("sell").click();
   await expect(seller.page.getByTestId("sell-price")).toHaveValue("552.48"); // the face value, the most it may be listed for
@@ -93,6 +94,10 @@ test("Resale at face value: payout preview, storefront section, reissue, old cod
   // buyer's admitted.
   if (info.project.name !== "desktop") {
     await prepareDoor(page, seller.eventId);
+    // Review 4: past two code windows (15 s each), so the old code is out of its time window too;
+    // the door still says "replaced", never "expired".
+    const wait = 3 * 15_000 + 1_000 - (Date.now() - oldAt);
+    if (wait > 0) await page.waitForTimeout(wait);
     const r = await scan(page, old.code);
     await expect(r).toHaveAttribute("data-ok", "false");
     await expect(r).toHaveAttribute("data-reason", "replaced");

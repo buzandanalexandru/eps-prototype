@@ -64,6 +64,12 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 		if err != nil {
 			return err
 		}
+		// The device's previous sync (review 27): a scan it says came before a listing counts only
+		// if it has not synced since the listing (a synced device knew the ticket was paused).
+		var lastSync *time.Time
+		if err := tx.QueryRow(ctx, "select last_sync_at from sales.door_devices where id = $1", deviceID).Scan(&lastSync); err != nil {
+			return err
+		}
 		var valid []Scan
 		var ticketIDs []string
 		for _, sc := range scans {
@@ -199,7 +205,7 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 			gg := g
 			reason := ""
 			if la, listed := listedAt[sc.TicketID]; listed && t.state == tickets.Suspended && g >= t.gen {
-				if at.Before(la) {
+				if at.Before(la) && (lastSync == nil || !lastSync.After(la)) {
 					// Admitted before it was listed: the listing closes and the ticket is valid again.
 					closeListings = append(closeListings, listingOf[sc.TicketID])
 					lift = append(lift, sc.TicketID)
@@ -212,14 +218,15 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 					reason = "listed"
 				}
 			}
+			// Review 4: an older generation is "stale" (replaced) whatever else is true of the ticket.
 			switch {
+			case g < t.gen:
+				reason = "stale"
 			case reason != "":
 			case t.state == tickets.Cancelled:
 				reason = "cancelled"
 			case t.state == tickets.Suspended:
 				reason = "suspended"
-			case g < t.gen:
-				reason = "stale"
 			}
 			add := func(result, reason string) {
 				ins.ids, ins.tickets, ins.results, ins.reasons = append(ins.ids, sc.ID), append(ins.tickets, sc.TicketID), append(ins.results, result), append(ins.reasons, reason)

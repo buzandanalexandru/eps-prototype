@@ -393,16 +393,25 @@ func (s *Server) GetLotteryOrder(ctx context.Context, req api.GetLotteryOrderReq
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
-	entries, err := s.Resale.Lottery.Published(ctx, req.LotteryId.String())
+	page := 1
+	if req.Params.Page != nil {
+		page = *req.Params.Page
+	}
+	pg, err := s.Resale.Lottery.Published(ctx, req.LotteryId.String(), page)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
-	seed := ""
+	seed, hash := "", ""
 	if l.Seed != nil {
 		seed = *l.Seed
 	}
-	return okRaw(map[string]any{"lotteryId": l.ID, "seed": seed, "commitment": l.Commitment, "entries": entries,
-		"ranking": "rank = hex(HMAC-SHA256(key = seed bytes, message = registration id)); registrations not flagged first, then by rank ascending; check sha256(seed) = commitment"}), nil
+	if l.RegistrationsHash != nil {
+		hash = *l.RegistrationsHash
+	}
+	// Review 11: one page per request, cached for good (a drawn order never changes).
+	return raw{status: http.StatusOK, cache: "public, max-age=31536000, immutable", body: map[string]any{"lotteryId": l.ID, "seed": seed, "commitment": l.Commitment,
+		"registrationsHash": hash, "entries": pg.Entries, "page": pg.Page, "pages": pg.Pages, "total": pg.Total,
+		"ranking": "entry = hex(SHA-256(lottery id | account id)); rank = hex(HMAC-SHA256(key = seed bytes, message = entry)); registrations not flagged first, then by rank ascending; check sha256(seed) = commitment and the sealed list hash"}}, nil
 }
 
 func (s *Server) ListLotteries(ctx context.Context, req api.ListLotteriesRequestObject) (api.ListLotteriesResponseObject, error) {

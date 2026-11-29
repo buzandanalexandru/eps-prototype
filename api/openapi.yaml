@@ -1879,11 +1879,21 @@ paths:
   /v1/shop/lotteries/{lotteryId}/order:
     get:
       operationId: getLotteryOrder
-      summary: The draw's published order (registration ids, flags and ranks) after the draw
+      summary: One page of the draw's published order (entries, quantities, flags and ranks) after the draw
+      description: >-
+        Served by the core's public host with an immutable cache (the order never changes after the
+        draw), PageSize (1,000) entries a page, so no response is large.
       tags: [resale]
       security: []
       parameters:
         - $ref: "#/components/parameters/LotteryId"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
       responses:
         "200":
           description: The published order.
@@ -2371,10 +2381,13 @@ components:
           format: uuid
     LotteryRegistration:
       type: object
-      required: [id, qty, codeUsed]
+      required: [id, entry, qty, codeUsed]
       properties:
         id:
           type: string
+        entry:
+          type: string
+          description: The fan's public entry in the published order, hex(SHA-256(lottery id | account id)).
         qty:
           type: integer
         position:
@@ -2393,8 +2406,20 @@ components:
           type: string
     Lottery:
       type: object
-      required: [id, organiserId, eventId, productId, productName, eventName, brandId, name, opensAt, closesAt, tickets, maxPerPerson, purchaseHours, commitment, state, registrations, serverTime, currency, priceMinor, eventVersion]
+      required: [id, organiserId, eventId, productId, productName, eventName, brandId, name, opensAt, closesAt, tickets, maxPerPerson, purchaseHours, commitment, state, registrations, redeemed, expired, serverTime, currency, priceMinor, eventVersion]
       properties:
+        registrationsHash:
+          type: string
+          description: SHA-256 of the sealed registration list, published once registration closed and before the draw.
+        sealedAt:
+          type: string
+          format: date-time
+        redeemed:
+          type: integer
+          description: Winners' codes used for a paid order.
+        expired:
+          type: integer
+          description: Winners' codes that ran out unused (Draw next gives their tickets to the next registrants).
         id:
           type: string
         organiserId:
@@ -2471,7 +2496,7 @@ components:
           type: integer
     LotteryOrder:
       type: object
-      required: [lotteryId, seed, commitment, ranking, entries]
+      required: [lotteryId, seed, commitment, registrationsHash, ranking, entries, page, pages, total]
       properties:
         lotteryId:
           type: string
@@ -2479,17 +2504,29 @@ components:
           type: string
         commitment:
           type: string
+        registrationsHash:
+          type: string
+          description: SHA-256 of the sealed registration list (one "entry:qty:flag" line per registration, sorted by entry), published before the seed.
         ranking:
           type: string
-          description: How each rank is computed (HMAC-SHA256 keyed by the seed over the registration id; flagged registrations after all others).
+          description: How each rank is computed (HMAC-SHA256 keyed by the seed over the entry; flagged registrations after all others).
+        page:
+          type: integer
+        pages:
+          type: integer
+        total:
+          type: integer
         entries:
           type: array
           items:
             type: object
-            required: [id, flagged, rank]
+            required: [id, qty, flagged, rank]
             properties:
               id:
                 type: string
+                description: The entry, hex(SHA-256(lottery id | account id)).
+              qty:
+                type: integer
               flagged:
                 type: boolean
               rank:

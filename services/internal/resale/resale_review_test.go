@@ -66,3 +66,35 @@ func TestReviewResaleNotByInstalments(t *testing.T) {
 	}
 	_ = checkout.CodeNotPaidInFull
 }
+
+// Review 31: one ticket is transferred at most MaxTransfers times.
+func TestReviewTransferLimit(t *testing.T) {
+	r := resaletest.New(t, 100, 100)
+	holder, tk := r.Ticket(t)
+	for i := 0; i < resale.MaxTransfers; i++ {
+		x, err := r.Resale.CreateTransfer(bg, resaletest.Holder(holder), tk.ID, "")
+		if err != nil {
+			t.Fatalf("transfer %d: %v", i, err)
+		}
+		next := salestest.Buyer()
+		if _, err := r.Resale.AcceptTransfer(bg, next, x.Token, "c1"); err != nil {
+			t.Fatalf("accept %d: %v", i, err)
+		}
+		holder = next
+	}
+	if _, err := r.Resale.CreateTransfer(bg, resaletest.Holder(holder), tk.ID, ""); resaletest.Code(err) != resale.CodeXferLimit {
+		t.Fatalf("a fourth transfer: %v", err)
+	}
+}
+
+// Review 20: unknown links are limited for anonymous callers too (keyed by their address).
+func TestReviewTransferMissesAnonymous(t *testing.T) {
+	r := resaletest.New(t, 100, 100)
+	var last error
+	for i := 0; i < 22; i++ {
+		_, last = r.Resale.ViewTransfer(bg, "AAAAAAAAAAAAAAAAAAAAAA", "", "")
+	}
+	if resaletest.Code(last) != resale.CodeRateLimited {
+		t.Fatalf("misses without a client key: %v", last)
+	}
+}

@@ -38,6 +38,10 @@ func open(t *testing.T, r *resaletest.Rig, tickets int) *lottery.Lottery {
 func closeWindow(t *testing.T, r *resaletest.Rig, id string) {
 	t.Helper()
 	r.Exec(t, "update sales.lottery_moments set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 second' where id = $1", id)
+	// The worker seals the list once the window closed (SealDue); the draw needs it.
+	if ok, err := r.Lottery.Seal(bg, r.Sale.Org, id); err != nil || !ok {
+		t.Fatalf("seal: %v %v", ok, err)
+	}
 }
 
 func register(t *testing.T, r *resaletest.Rig, b checkout.Buyer, id string, qty int, client string) *lottery.Lottery {

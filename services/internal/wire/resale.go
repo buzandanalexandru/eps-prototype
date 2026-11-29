@@ -2,10 +2,12 @@ package wire
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/hmac"
 	"crypto/sha256"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,11 +45,16 @@ func CapGate(pool *pgxpool.Pool, rdb *redis.Client, snaps *snapshot.Store, co *c
 }
 
 // lotteryCodeKey derives the key of lottery access codes from ORDER_LINK_KEY (no new secret; every
-// core of an environment agrees).
+// core of an environment agrees). Without it (EPS_ENV=dev only: Build stops a core elsewhere) the
+// key is random per process (review 24): codes shown before a restart stop working after it.
 func lotteryCodeKey() []byte {
 	base := os.Getenv("ORDER_LINK_KEY")
 	if base == "" {
-		base = "dev-lottery-code-key"
+		k := make([]byte, 32)
+		if _, err := rand.Read(k); err != nil {
+			panic(err)
+		}
+		return k
 	}
 	m := hmac.New(sha256.New, []byte(base))
 	m.Write([]byte("eps-lottery-codes-v1"))
@@ -63,6 +70,37 @@ func authorisers(ps *payments.Service) map[string]payments.Authoriser {
 		}
 	}
 	return out
+}
+
+// Step9Loops runs the worker's step 9 loops on the lease holder: the waitlist allocator (every 2
+// s), the resale close sweep (30 s), lottery sealing (5 s) and the retry of upgrade returns (30 s).
+func Step9Loops(ctx context.Context, co *checkout.Service, ps *payments.Service, rdb *redis.Client, snaps *snapshot.Store, log *slog.Logger) {
+	rs := &resale.Service{Pool: co.Pool, Snaps: snaps, Checkout: co, Caps: CapGate(co.Pool, rdb, snaps, co), Redis: rdb, Secret: IdentitySecret(), Log: log}
+	go Waitlist(co, ps, rs, log).Run(ctx)
+	lo := &lottery.Service{Pool: co.Pool, Snaps: snaps, Checkout: co, Secret: IdentitySecret(), Log: log}
+	us := &upgrade.Service{Pool: co.Pool, Snaps: snaps, Checkout: co, Log: log}
+	if r, ok := co.Inv.(checkout.UnitReturner); ok {
+		us.Returns = r
+	}
+	loop := func(d time.Duration, name string, f func(context.Context) (int, error)) {
+		go func() {
+			t := time.NewTicker(d)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if _, err := f(ctx); err != nil && ctx.Err() == nil {
+						log.Warn(name, "error", err.Error())
+					}
+				}
+			}
+		}()
+	}
+	loop(30*time.Second, "resale close sweep", rs.CloseSweep)
+	loop(5*time.Second, "lottery seal", lo.SealDue)
+	loop(30*time.Second, "upgrade returns", us.ReturnDue)
 }
 
 // Waitlist is the waitlist service (the core's join and leave, the worker's allocator).
@@ -81,7 +119,7 @@ func Resale(rdb *redis.Client, co *checkout.Service, ps *payments.Service, ts *t
 		rs.Caps = gate
 	}
 	wl := Waitlist(co, ps, rs, log)
-	lo := &lottery.Service{Pool: co.Pool, Snaps: co.Snaps, CodeKey: lotteryCodeKey(), Secret: IdentitySecret(), Log: log}
+	lo := &lottery.Service{Pool: co.Pool, Snaps: co.Snaps, Checkout: co, CodeKey: lotteryCodeKey(), Secret: IdentitySecret(), Log: log}
 	if gate != nil {
 		lo.Caps = gate
 	}

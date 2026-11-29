@@ -62,14 +62,19 @@ type Special interface {
 	After(ctx context.Context, o *Order)
 }
 
-// UnitReturner gives sold units back to sale once per id (inventory.Sharded.ReturnUnits).
+// UnitReturner gives sold units back to sale once per id (inventory.Sharded.ReturnUnits);
+// MarkReturned records an id as returned without moving the counters (after a rebuild).
 type UnitReturner interface {
 	ReturnUnits(ctx context.Context, org, event, id string, units map[string]int64) error
+	MarkReturned(ctx context.Context, org, event, id string) error
 }
 
 // AccessGate guards products a lottery holds (step 9, design D8): a hold of such a product needs a
-// winner's access code for the buyer, covering the quantity. It returns a bind step that runs in
-// the order's insert transaction and refuses a code another live order is using.
+// winner's access code for the buyer, covering every lottery-held line and its quantity. CheckTx
+// runs inside the order's insert transaction (review 12: no transaction of its own on the hold
+// path) and binds the code to the order, refusing one another live order is using. HeldBy names the
+// lottery holding a product on a day, for the paths that never take a code (squads, upgrades).
 type AccessGate interface {
-	BeforeHold(ctx context.Context, org, eventID string, b Buyer, qty map[string]int, code string) (func(ctx context.Context, tx pgx.Tx, orderID string) error, error)
+	CheckTx(ctx context.Context, tx pgx.Tx, eventID string, b Buyer, lines []Line, code, orderID string) error
+	HeldBy(ctx context.Context, org, eventID, productID, instance string) (string, error)
 }

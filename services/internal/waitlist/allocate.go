@@ -315,7 +315,7 @@ func (s *Service) complete(ctx context.Context, org string, o *checkout.Order, h
 		return false, false, nil
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "update sales.waitlist_entries set state = 'allocated', captured_minor = $2, voided_at = now(), ended_at = now(), updated_at = now() where id = $1", h.id, o.TotalMinor)
+		_, err := tx.Exec(ctx, "update sales.waitlist_entries set state = 'allocated', captured_minor = $2, voided_at = now(), ended_at = now(), updated_at = now() where id = $1 and state = 'allocating'", h.id, o.TotalMinor)
 		return err
 	})
 	if err != nil {

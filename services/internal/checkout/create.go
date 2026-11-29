@@ -408,19 +408,6 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		return nil, false, apperr.New(http.StatusUnprocessableEntity, apperr.PricesChanged, "Prices changed, please review.", true).
 			With("version", live.Version).With("totalMinor", total).With("currency", live.Currency)
 	}
-	// Step 9: a product a lottery holds is sold only with a winner's access code (bound inside the
-	// order's insert transaction, so a code holds one live order at a time).
-	var bind func(ctx context.Context, tx pgx.Tx, orderID string) error
-	if s.Access != nil {
-		qty := map[string]int{}
-		for _, l := range lines {
-			qty[l.ProductID] += l.Qty
-		}
-		var err error
-		if bind, err = s.Access.BeforeHold(ctx, org, req.EventID, b, qty, req.AccessCode); err != nil {
-			return nil, false, err
-		}
-	}
 	deadline := now.Add(time.Duration(holdMinutes) * time.Minute).Truncate(time.Millisecond)
 	if gate != nil && gate.Taken != nil {
 		if err := gate.Taken(ctx, deadline.Add(AttemptLimit+HoldGrace)); err != nil {
@@ -472,8 +459,10 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		if err := InsertOrderTx(ctx, tx, o, "hold"); err != nil {
 			return err
 		}
-		if bind != nil {
-			return bind(ctx, tx, o.ID)
+		// Step 9: a product a lottery holds is sold only with a winner's access code, checked and
+		// bound in this transaction (a code holds one live order at a time).
+		if s.Access != nil {
+			return s.Access.CheckTx(ctx, tx, req.EventID, b, lines, req.AccessCode, o.ID)
 		}
 		return nil
 	})
@@ -635,6 +624,7 @@ func (s *Service) rebuild(ctx context.Context, org, eventID string) error {
 	used := map[string]int64{}
 	sold := map[string]int64{}
 	var holds []Hold
+	var returns []string
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select hold_ref, state, draws, hold_expires_at from sales.orders
 			where event_id = $1 and state in ('held', 'paying', 'payment_failed', 'paid', 'issued')`, eventID)
@@ -661,12 +651,45 @@ func (s *Service) rebuild(ctx context.Context, org, eventID string) error {
 				holds = append(holds, Hold{OrganiserID: org, EventID: eventID, ID: ref, Draws: d, Deadline: dl})
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Step 9 review 28: upgrades whose original unit is not marked returned yet. These counts
+		// already free it (the paid transaction took it off its order), so they are marked
+		// returned after the rebuild.
+		rows.Close()
+		r2, err := tx.Query(ctx, "select order_id::text from sales.upgrade_returns where event_id = $1 and returned_at is null", eventID)
+		if err != nil {
+			return err
+		}
+		defer r2.Close()
+		for r2.Next() {
+			var id string
+			if err := r2.Scan(&id); err != nil {
+				return err
+			}
+			returns = append(returns, id)
+		}
+		return r2.Err()
 	})
 	if err != nil {
 		return err
 	}
-	return s.Inv.Rebuild(ctx, org, eventID, used, sold, holds)
+	if err := s.Inv.Rebuild(ctx, org, eventID, used, sold, holds); err != nil {
+		return err
+	}
+	if ur, ok := s.Inv.(UnitReturner); ok && len(returns) > 0 {
+		for _, id := range returns {
+			if err := ur.MarkReturned(ctx, org, eventID, "up-"+id); err != nil {
+				return err
+			}
+		}
+		return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "update sales.upgrade_returns set returned_at = now() where order_id = any($1::uuid[]) and returned_at is null", returns)
+			return err
+		})
+	}
+	return nil
 }
 
 func parseTS(v *string) (time.Time, bool) {
