@@ -59,6 +59,7 @@ test("Squad of four: two friends pay, the leader covers one who then claims, eac
     await expect(page).toHaveURL(/\/squad\?start=1/);
     await expect(page.getByTestId("squad-page")).toHaveAttribute("data-ready", "1");
     await expect(page.getByTestId("squad-start-title")).toHaveText("Start a squad of 4");
+    await expect(page.getByTestId("squad-start-rules")).toContainText("never charged to you");
     await page.getByTestId("squad-leader-name").fill("Ana");
     await page.getByTestId("squad-start-button").click();
     // The leader's own share first, on the normal checkout.
@@ -86,6 +87,9 @@ test("Squad of four: two friends pay, the leader covers one who then claims, eac
     await expect(f1.page.getByTestId("squad-share-price")).toContainText("RON");
     await expect(f1.page.getByTestId("squad-timer")).toContainText(/Time left: \d+:\d{2}/);
     await expect(f1.page.getByTestId("squad-progress")).toHaveText("1 of 4 paid");
+    await expect(f1.page.getByTestId("squad-deadline-rule")).toContainText("unpaid spots go back on sale");
+    // The token leaves the address once read (review sec L2).
+    await expect(f1.page).toHaveURL(/\/squad\?invite=1$/);
     await expectNoHorizontalScroll(f1.page);
     const o1 = await friendPays(f1.page, links[0], "Bo");
     // The leader's page follows within 5 seconds, without a reload.
@@ -115,16 +119,24 @@ test("Squad of four: two friends pay, the leader covers one who then claims, eac
     await expect(page.getByTestId("squad-summary")).toHaveAttribute("data-state", "complete", { timeout: 15_000 });
     await expect(page.locator('[data-testid=squad-seat][data-seat="4"]')).toHaveAttribute("data-status", "covered");
 
-    // Friend 3 signs in, opens the same link and claims the ticket.
+    // The cover gave spot 4 a fresh link only the leader sees; the leader sends it to friend 3.
+    const claimLink = await linkOf(page, 4);
+    expect(claimLink).not.toBe(links[2]);
+    // Friend 3 signs in, opens it and asks for the ticket; the leader gives it.
     const f3 = await phone(browser, errors);
     contexts.push(f3.ctx);
     await signInFreshUser(f3.page);
-    await f3.page.goto(links[2]);
+    await f3.page.goto(claimLink);
     await expect(f3.page.getByTestId("squad-claim")).toBeVisible();
+    await f3.page.getByTestId("squad-claim-name").fill("Dan");
+    await f3.page.getByTestId("squad-claim-button").click();
+    await expect(f3.page.getByTestId("squad-claim-pending")).toContainText("You asked Ana for the ticket");
+    await expect(page.getByTestId("squad-claim-request-4")).toContainText("Dan wants this ticket.", { timeout: 15_000 });
     await expect(async () => {
-      await f3.page.getByTestId("squad-claim-button").click();
-      await expect(f3.page.getByTestId("squad-claimed")).toBeVisible({ timeout: 3_000 });
+      await page.getByTestId("squad-give-4").click();
+      await expect(page.locator('[data-testid=squad-seat][data-seat="4"]')).toHaveAttribute("data-status", "claimed", { timeout: 3_000 });
     }).toPass({ timeout: 45_000 }); // the ticket may still be issuing
+    await expect(f3.page.getByTestId("squad-claimed")).toBeVisible({ timeout: 15_000 });
     await f3.page.getByTestId("squad-open-wallet").click();
     await expect(f3.page).toHaveURL(/\/wallet/);
     await expect(f3.page.getByTestId("trip-item")).toHaveCount(1, { timeout: 30_000 });

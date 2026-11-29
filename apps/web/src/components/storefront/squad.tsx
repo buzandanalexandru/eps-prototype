@@ -259,8 +259,10 @@ function Start({ mode, labels, locale, base, events }: { mode: Extract<Mode, { k
  * poll sends the version it holds and an unchanged squad answers 304 with nothing to send. */
 export function pollDelay(view: SquadView | null, hidden: boolean): number | null {
   if (hidden) return null;
-  if (view && view.state !== "forming" && view.state !== "active") return null;
   if (!view) return 3000;
+  // A covered ticket can still be asked for, given and claimed after the squad ended.
+  const claims = view.role === "leader" ? view.seats.some((x) => x.status === "covered") : !!view.seat && (view.seat.claimPending || view.seat.status === "covered");
+  if (view.state !== "forming" && view.state !== "active") return claims ? 3000 : null;
   const mine = view.seat ? view.seat.mine && (view.seat.status === "paid" || view.seat.status === "claimed") : view.role === "member" && view.seats.some((x) => x.you && x.status === "paid");
   return mine ? 12_000 : 3000;
 }
