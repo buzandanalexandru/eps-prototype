@@ -47,10 +47,16 @@ function knobsFrom(fd: FormData): Knobs {
     pollSeconds: Math.round(num(fd, "pollSeconds")),
     providerA: { mode, atSeconds: Math.round(num(fd, "atSeconds")), forSeconds: Math.round(num(fd, "forSeconds")), ...(mode === "failure_rate" ? { failureRate: num(fd, "failureRate") } : {}) },
     durationSeconds: Math.round(num(fd, "durationSeconds")),
+    // Step 10: tracked links the fans arrive through (the leaderboard moves with the run).
+    ...(fd.getAll("refs").length ? { refs: fd.getAll("refs").map(String).slice(0, 5), refShare: num(fd, "refShare") } : {}),
   };
 }
 
-export function SimulatorPanel({ rehearsalId, limits, initial, admin }: { sourceSaleId: string; rehearsalId: string; limits: Limits; initial: Run | null; admin: boolean }) {
+/** A tracked link of the event's promoters, for the run's settings. */
+export type RefOption = { slug: string; label: string };
+
+export function SimulatorPanel({ rehearsalId, limits, initial, admin, refs = [] }: { sourceSaleId: string; rehearsalId: string; limits: Limits; initial: Run | null; admin: boolean; refs?: RefOption[] }) {
+  const tg = useTranslations("growth");
   const t = useTranslations("simulator");
   const locale = useLocale();
   const router = useRouter();
@@ -144,6 +150,20 @@ export function SimulatorPanel({ rehearsalId, limits, initial, admin }: { source
                 {t("duration", { max: limits.maxDurationSeconds })}
                 <Input type="number" name="durationSeconds" min={60} max={limits.maxDurationSeconds} defaultValue={300} data-testid="knob-duration" />
               </Label>
+              {refs.length > 0 && (
+                <fieldset className="space-y-1 sm:col-span-2" data-testid="knob-refs">
+                  <legend className="text-sm font-medium">{tg("simRefs")}</legend>
+                  {refs.map((r, i) => (
+                    <label key={r.slug} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="refs" value={r.slug} defaultChecked={i < 3} data-testid="knob-ref" /> {r.label}
+                    </label>
+                  ))}
+                  <Label className={field}>
+                    {tg("simRefShare")}
+                    <Input type="number" name="refShare" min={0} max={1} step={0.05} defaultValue={0.5} data-testid="knob-ref-share" />
+                  </Label>
+                </fieldset>
+              )}
               <fieldset className="grid gap-1 text-sm sm:col-span-2">
                 <legend>{t("qtyMix")}</legend>
                 <div className="grid grid-cols-4 gap-2">

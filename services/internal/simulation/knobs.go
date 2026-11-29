@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
@@ -34,6 +35,9 @@ type Knobs struct {
 	PollSeconds     int                `json:"pollSeconds"`
 	ProviderA       *ProviderPlan      `json:"providerA,omitempty"`
 	DurationSeconds int                `json:"durationSeconds"`
+	// Step 10: tracked links' refs (at most 5) and the share of fans who arrive through them.
+	Refs     []string `json:"refs,omitempty"`
+	RefShare *float64 `json:"refShare,omitempty"`
 }
 
 // Limits bound a run in this environment (SIM_MAX_FANS; previews 2,000, production 10,000).
@@ -49,6 +53,8 @@ var DefaultLimits = Limits{MaxFans: 2000, MaxDurationSeconds: 600}
 var PaymentMethods = []string{"hosted_card", "apple_pay", "google_pay"}
 
 func f(v float64) *float64 { return &v }
+
+var refPattern = regexp.MustCompile(`^[a-z0-9]{8,24}$`)
 
 // Defaults fills every unset knob with its default (design D-2).
 func (k Knobs) Defaults() Knobs {
@@ -97,6 +103,9 @@ func (k Knobs) Defaults() Knobs {
 	if k.DurationSeconds == 0 {
 		k.DurationSeconds = 300
 	}
+	if len(k.Refs) > 0 && k.RefShare == nil {
+		k.RefShare = f(0.5)
+	}
 	return k
 }
 
@@ -141,6 +150,19 @@ func (k Knobs) Validate(l Limits) *apperr.Problem {
 	}
 	if k.DurationSeconds < 60 || k.DurationSeconds > maxDur {
 		return bad("durationSeconds", 60, maxDur)
+	}
+	if len(k.Refs) > 5 {
+		return bad("refs", 0, 5)
+	}
+	for _, r := range k.Refs {
+		if !refPattern.MatchString(r) {
+			return apperr.New(http.StatusUnprocessableEntity, apperr.SimInvalid, "refs are tracked links' refs.", false).With("field", "refs")
+		}
+	}
+	if len(k.Refs) > 0 {
+		if p := rate("refShare", k.RefShare, 1); p != nil {
+			return p
+		}
 	}
 	if err := mix("qtyMix", k.QtyMix, []string{"1", "2", "3", "4"}); err != nil {
 		return err

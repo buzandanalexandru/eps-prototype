@@ -139,6 +139,27 @@ type Rules struct {
 	Resale *ResaleRule `json:"resale,omitempty"`
 	// Upgrades are the published upgrade paths between the event's products (step 9).
 	Upgrades []UpgradePath `json:"upgrades,omitempty"`
+	// Shops are the event's extra shops (step 10, B11): each sells a subset of the event's visible
+	// products from the same pools, optionally only to holders of an access code for it.
+	Shops []Shop `json:"shops,omitempty"`
+}
+
+// Shop is one extra shop of an event (step 10): /s/<brand>/<locale>/e/<event>/<slug>.
+type Shop struct {
+	Slug       string   `json:"slug"`
+	Name       L10n     `json:"name"`
+	ProductIDs []string `json:"productIds"`
+	AccessCode bool     `json:"accessCode"`
+}
+
+// ShopBySlug returns the published shop with the slug, or nil.
+func (s *Snapshot) ShopBySlug(slug string) *Shop {
+	for i := range s.Rules.Shops {
+		if s.Rules.Shops[i].Slug == slug {
+			return &s.Rules.Shops[i]
+		}
+	}
+	return nil
 }
 
 // ResaleRule is face-value resale and transfers on one event (step 9, design D2): listing and
@@ -233,7 +254,10 @@ type Snapshot struct {
 	EventID       string `json:"eventId"`
 	Version       int    `json:"version"`
 	// Rehearsal is set only on the core's copy for a rehearsal event (step 6, RehearsalSource).
-	Rehearsal   bool      `json:"rehearsal,omitempty"`
+	Rehearsal bool `json:"rehearsal,omitempty"`
+	// RehearsalOf is the source event of a rehearsal's copy (step 10: its codes, links and figures
+	// belong to the real event).
+	RehearsalOf string    `json:"rehearsalOf,omitempty"`
 	PublishedAt string    `json:"publishedAt"`
 	Currency    string    `json:"currency"`
 	Timezone    string    `json:"timezone"`

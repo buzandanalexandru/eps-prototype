@@ -27,3 +27,12 @@ export async function deleteMyDataAction(form: FormData) {
   await ctx.internalAdapter.deleteUser(s.user.id);
   redirect("/?deleted=1");
 }
+
+/** Step 10: withdraw my marketing consent at every organiser (later audience exports leave me out). */
+export async function withdrawMarketingAction() {
+  const s = await currentSession();
+  if (!s) redirect("/sign-in?next=/account");
+  const r = await fanCore<{ organisers: number }>("POST", "/v1/me/marketing-consent/withdraw", {});
+  if (!r.ok) redirect(`/account?error=${encodeURIComponent(r.code)}`);
+  redirect(`/account?withdrawn=${r.data.organisers}`);
+}

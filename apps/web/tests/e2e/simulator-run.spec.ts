@@ -11,8 +11,19 @@ import { openRehearsal, saleToRehearse, startRun } from "./simulator-helpers";
 test("a small run with an A outage: live numbers, a failover, then the summary", async ({ page, browser }, info) => {
   test.skip(desktopOnly(info.project.name), "one run at a time per environment: desktop only");
   test.setTimeout(12 * 60_000);
-  const { saleId } = await saleToRehearse(page);
+  const { saleId, eventUrl } = await saleToRehearse(page);
+  // Step 10 (review #4): a promoter with a tracked link, so the run's fans can arrive through it.
+  await page.goto(`${eventUrl}/promoters`);
+  await page.getByTestId("promoter-name").fill("Sim Ana");
+  await page.getByTestId("promoter-commission").fill("10");
+  await page.getByTestId("promoter-add").click();
+  const ana = page.locator("[data-testid=promoter][data-name='Sim Ana']");
+  await ana.getByTestId("add-link").click();
+  await expect(ana.getByTestId("link-url")).toHaveCount(1);
   await openRehearsal(page, saleId);
+  await expect(page.getByTestId("knob-ref")).toHaveCount(1);
+  await expect(page.getByTestId("knob-ref").first()).toBeChecked();
+  await page.getByTestId("knob-ref-share").fill("1");
   await page.getByTestId("knob-fans").fill("150");
   await page.getByTestId("knob-bot-share").fill("0.1");
   await page.getByTestId("knob-opens-in").fill("30");
@@ -64,6 +75,15 @@ test("a small run with an A outage: live numbers, a failover, then the summary",
   // After the run, the dashboard shows the bots against the simulator's truth.
   await expect(dash.getByTestId("live-truth")).toBeVisible({ timeout: 30_000 });
   await dash.close();
+  // The fans came through Sim Ana's link: with the Simulated filter on, her leaderboard tickets rise
+  // (rehearsal sales are labelled simulated and never owe commission).
+  await page.goto(`${eventUrl}/promoters`);
+  const board = page.getByTestId("leaderboard");
+  await board.getByTestId("leaderboard-simulated").check();
+  await expect(board).toHaveAttribute("data-simulated", "on");
+  const leader = board.locator("[data-testid=leader]", { hasText: "Sim Ana" });
+  await expect.poll(async () => Number((await leader.getByTestId("leader-tickets").textContent())?.replace(/\D/g, "") || 0), { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect(page.locator("[data-testid=promoter][data-name='Sim Ana']").getByTestId("owed")).toHaveText(/^(RON|EUR)\s0\.00$/);
   void browser;
 });
 

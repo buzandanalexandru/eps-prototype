@@ -113,6 +113,17 @@ eps.dev/env: {{ .ctx.Values.global.env | quote }}
       optional: false
 {{- end }}
 {{- end }}
+{{- with .ctx.Values.growthKeys }}
+# Step 10, the webhook secrets' key from eps-runtime (core and worker; never Vercel or the browser).
+{{- range $k := . }}
+- name: {{ $k }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $.ctx.Values.global.runtimeSecret }}
+      key: {{ $k }}
+      optional: false
+{{- end }}
+{{- end }}
 {{- with .ctx.Values.extraEnv }}
 {{- range $k, $v := . }}
 - name: {{ $k }}

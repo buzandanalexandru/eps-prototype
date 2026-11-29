@@ -134,8 +134,9 @@ function Lineup({ s, ctx }: S<{ heading: Localized; layout: "grid" | "list" }>) 
 function TicketGrid({ s, ctx }: S<{ heading: Localized; showPerks: boolean }>) {
   const ev = eventOf(s, ctx);
   const buyLabel = ctx.mode === "published" ? ctx.labels.checkoutSoon : ctx.labels.availableAfterPublish;
-  if (ctx.mode === "published" && ev?.sale && ev.products.length > 0) {
-    // The published shop: live availability and the ticket picker (step 3).
+  if (ctx.mode === "published" && ev?.sale && (ev.products.length > 0 || ev.channel?.accessCode)) {
+    // The published shop: live availability and the ticket picker (step 3). An access-only shop
+    // (step 10) lists no public products: the picker asks for its code, which unlocks hidden ones.
     return (
       <Wrap id="tickets">
         <Heading v={s.settings.heading} ctx={ctx} />

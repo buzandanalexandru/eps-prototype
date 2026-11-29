@@ -53,6 +53,8 @@ type client struct {
 	sub     string
 	arrive  time.Time
 	qid     string
+	// ref is the tracked link this fan arrived through (step 10), or "".
+	ref string
 }
 
 func randHex(n int) string {
@@ -103,6 +105,10 @@ func population(a *Assignment, now time.Time, rng *mrand.Rand) []*client {
 	for i := 0; i < fans; i++ {
 		c := &client{i: i, ip: FanAddress(i), ua: browserUA, print: randHex(16)}
 		c.arrive = arrival(rng.Float64() < *k.PrequeueShare)
+		// Step 10: a share of the fans arrives through the given tracked links, spread across them.
+		if len(k.Refs) > 0 && k.RefShare != nil && rng.Float64() < *k.RefShare {
+			c.ref = k.Refs[rng.IntN(len(k.Refs))]
+		}
 		out = append(out, c)
 	}
 	farmPrint := randHex(16)
@@ -321,6 +327,9 @@ func (s *session) hold(ctx context.Context, pass string, offer Offer, qty int) (
 		item["instance"] = offer.Instance
 	}
 	body := map[string]any{"eventId": s.r.a.EventID, "version": s.r.a.Version, "items": []any{item}, "locale": "en"}
+	if s.c.ref != "" {
+		body["ref"] = s.c.ref
+	}
 	h := s.shopHeaders(pass)
 	h["Idempotency-Key"] = "sim-" + randHex(12)
 	for ctx.Err() == nil {

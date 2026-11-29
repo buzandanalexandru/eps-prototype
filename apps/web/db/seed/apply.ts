@@ -95,7 +95,8 @@ async function ensureOrganiserRow(c: pg.ClientBase, o: SampleOrganiser, id: stri
   const bad = slugProblem(org.slug, { sample: true });
   if (bad) throw new DomainError(bad, `${o.key}.slug`);
   const up = await c.query(
-    `insert into control.organisers (id, slug, name, is_sample, onboarding_state) values ($1, $2, $3, true, 'done')
+    // Step 10: sample organisers are listed on the marketplace when first created (opt-in for everyone else).
+    `insert into control.organisers (id, slug, name, is_sample, onboarding_state, marketplace_listed) values ($1, $2, $3, true, 'done', true)
      on conflict (id) do update set name = excluded.name, onboarding_state = 'done'
      where control.organisers.is_sample returning id`,
     [id, org.slug, org.name],

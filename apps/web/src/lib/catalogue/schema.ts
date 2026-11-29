@@ -111,6 +111,36 @@ export const upgradesSchema = z
   .refine((ps) => new Set(ps.map((p) => `${p.fromProductId}>${p.toProductId}`)).size === ps.length, { message: "upgrade_duplicate" });
 export type UpgradesInput = z.input<typeof upgradesSchema>;
 
+/** Reserved shop slugs (step 10): words the shop's own routes use. */
+export const RESERVED_SHOP_SLUGS = ["checkout", "e", "p", "assets", "api", "s", "lottery", "squad", "wallet", "queue", "main"];
+
+/**
+ * An event's extra shops (step 10, B11): a slug for /s/<brand>/<locale>/e/<event>/<slug>, a name,
+ * the visible products it sells (all drawing on the event's pools) or, for an access-only shop,
+ * none (it sells the hidden products its access codes unlock).
+ */
+export const shopsSchema = z
+  .array(
+    z.object({
+      slug: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "shop_slug_invalid")
+        .refine((v) => !RESERVED_SHOP_SLUGS.includes(v), { message: "shop_slug_reserved" }),
+      name: z.object({ ro: z.string().trim().min(1, "shop_name_required").max(80), en: z.string().trim().min(1, "shop_name_required").max(80) }),
+      productIds: z.array(z.uuid("shop_product_invalid")).max(50),
+      accessCode: z.boolean(),
+    }),
+  )
+  .max(10, "shop_too_many")
+  // Step 10 review: an access-only shop lists no public product (it sells the hidden products its
+  // access codes unlock, so no other shop sells them without a code); any other shop lists at least
+  // one visible product.
+  .refine((xs) => xs.every((x) => (x.accessCode ? x.productIds.length === 0 : x.productIds.length > 0)), { message: "shop_products_rule" })
+  .refine((xs) => new Set(xs.map((x) => x.slug)).size === xs.length, { message: "shop_slug_duplicate" });
+export type ShopsInput = z.input<typeof shopsSchema>;
+export type ShopRow = z.output<typeof shopsSchema>[number];
+
 // ---------------------------------------------------------------- products
 
 const passConfig = z.object({ zone: z.string().trim().min(1, "required").max(60, "too_long"), days: z.array(date).min(1, "days_required") });

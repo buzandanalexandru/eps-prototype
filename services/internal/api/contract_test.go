@@ -32,8 +32,13 @@ func (k keys) LoadKeys(context.Context) (map[string]ed25519.PublicKey, error) { 
 
 func newCore(t *testing.T) (http.Handler, string) {
 	t.Helper()
+	return newCoreWith(t, &coreapi.Server{Service: "core"})
+}
+
+func newCoreWith(t *testing.T, srv *coreapi.Server) (http.Handler, string) {
+	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	h, err := coreapi.NewHandler(&coreapi.Server{Service: "core"}, coreapi.Options{
+	h, err := coreapi.NewHandler(srv, coreapi.Options{
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Verifier: auth.NewVerifier(keys{"k1": pub}, auth.IssuerForEnv("test")),
 		CORS:     httpx.NewCORS(""),

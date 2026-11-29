@@ -22,7 +22,21 @@ export type AvailabilityState = {
   degraded?: boolean;
 };
 
-export type PickerCtx = { event: ShopEvent; availability: AvailabilityState | null; now: Date };
+export type PickerCtx = {
+  event: ShopEvent;
+  availability: AvailabilityState | null;
+  now: Date;
+  /** Step 10: a checked code's discounted all-in price per unit, per product and price step (the core's answer). */
+  prices?: Record<string, number[]>;
+};
+
+/** The code's discount on one unit of a product at a price step (0 without one). */
+export function unitDiscount(p: ShopProduct, stepIndex: number, ctx: Pick<PickerCtx, "prices" | "now" | "availability">): number {
+  const discounted = ctx.prices?.[p.id]?.[stepIndex];
+  if (typeof discounted !== "number") return 0;
+  const full = priceAt(p, ctx.now, ctx.availability?.products[p.id]).allInMinor;
+  return Math.max(0, full - discounted);
+}
 
 /** The instance qualifier of a choice: `YYYY-MM-DD` for a day, the local start date and time for a slot. */
 export function instanceFor(p: ShopProduct, day: string | null, time: string | null): string | null {
@@ -117,7 +131,8 @@ export function removeOne(lines: Line[], productId: string, instance: string | n
 
 /** The unit all-in price now: the core's current step when known (sales ladders), else by date. */
 export function unitPrice(p: ShopProduct, ctx: PickerCtx): number {
-  return priceAt(p, ctx.now, ctx.availability?.products[p.id]).allInMinor;
+  const at = priceAt(p, ctx.now, ctx.availability?.products[p.id]);
+  return Math.max(0, at.allInMinor - unitDiscount(p, at.stepIndex, ctx));
 }
 
 export function total(lines: Line[], ctx: PickerCtx): number {
@@ -139,12 +154,14 @@ export function canContinue(lines: Line[], ctx: PickerCtx): boolean {
 }
 
 /** The checkout route (owned by step 4) with the event, snapshot version and items. */
-export function checkoutHref(base: string, ev: ShopEvent, lines: Line[]): string {
+export function checkoutHref(base: string, ev: ShopEvent, lines: Line[], extra?: { shop?: string }): string {
   const items = lines
     .filter((l) => l.qty > 0)
     .map((l) => [l.productId, String(l.qty), ...(l.instance ? [l.instance] : [])].join(":"))
     .join(",");
   const q = new URLSearchParams({ event: ev.id, v: String(ev.sale?.version ?? 0), items });
+  // Step 10: the shop the fan buys in (the applied code goes through sessionStorage, never the address).
+  if (extra?.shop) q.set("shop", extra.shop);
   return `${base}/checkout?${q.toString()}`;
 }
 

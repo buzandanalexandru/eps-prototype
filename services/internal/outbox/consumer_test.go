@@ -2,6 +2,8 @@ package outbox_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -55,5 +57,57 @@ func TestEventsStayWithinTheirOrganiser(t *testing.T) {
 	}
 	if seen != 0 {
 		t.Fatalf("B's consumer handled %d of A's events", seen)
+	}
+}
+
+// Step 10 review (HIGH 2): an entry whose handler keeps failing goes to the dead-letter stream after
+// its tries and is acknowledged, so the entries after it are handled; a permanent error goes at once.
+// A batch handler applies a read at once.
+func TestFailingEntryIsDeadLetteredAndBatchApplies(t *testing.T) {
+	pool, rdb := setup(t)
+	ctx := context.Background()
+	writeN(t, ctx, pool, orgA, 3)
+	if _, err := (&outbox.Relay{Pool: pool, Redis: rdb}).RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var good int
+	first := ""
+	c := &outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "dl", Name: "w", MaxDeliveries: 3, Handle: func(_ context.Context, e outbox.Envelope) error {
+		if first == "" {
+			first = e.ID
+		}
+		if e.ID == first {
+			return errors.New("always fails")
+		}
+		good++
+		return nil
+	}}
+	if err := c.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := c.ReadOnce(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if good != 2 {
+		t.Fatalf("handled %d of the 2 good entries", good)
+	}
+	if n, _ := rdb.XLen(ctx, outbox.DeadStreamKey(outbox.TopicOrders, "dl")).Result(); n != 1 {
+		t.Fatalf("dead-letter stream holds %d", n)
+	}
+	if p, _ := rdb.XPending(ctx, outbox.StreamKey(outbox.TopicOrders), "dl").Result(); p.Count != 0 {
+		t.Fatalf("%d entries still pending", p.Count)
+	}
+	// A permanent error is dead-lettered at once; a batch handler sees the read at once.
+	batches := 0
+	b := &outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "batch", Name: "w",
+		Handle: func(context.Context, outbox.Envelope) error { return fmt.Errorf("x: %w", outbox.ErrPermanent) },
+		Batch:  func(_ context.Context, es []outbox.Envelope) error { batches++; return nil }}
+	if err := b.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := b.ReadOnce(ctx, 100); err != nil || n != 3 || batches != 1 {
+		t.Fatalf("batch: handled %d in %d batches (%v)", n, batches, err)
 	}
 }

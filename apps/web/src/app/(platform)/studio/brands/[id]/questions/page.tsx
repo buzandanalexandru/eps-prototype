@@ -19,6 +19,7 @@ export default async function QuestionsPage({ params, searchParams }: { params: 
   const sp = await searchParams;
   const s = await requireStudio();
   const t = await getTranslations("payments");
+  const tg = await getTranslations("growth");
   const { brand, questions } = await studioTx(s, async (c) => {
     const brand = await getBrand(c, id);
     return { brand, questions: brand ? await listQuestions(c, id) : [] };
@@ -50,6 +51,7 @@ export default async function QuestionsPage({ params, searchParams }: { params: 
                 <span>
                   {q.label.ro} / {q.label.en} · {t(`kind_${q.kind}`)}
                   {q.required ? ` · ${t("required")}` : ""}
+                  {q.purpose === "marketing" ? ` · ${tg("questionMarketingShort")}` : ""}
                 </span>
                 <form action={removeQuestionAction.bind(null, brand.id, q.id)}>
                   <Button type="submit" size="sm" variant="outline">
@@ -86,6 +88,9 @@ export default async function QuestionsPage({ params, searchParams }: { params: 
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="required" /> {t("required")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="marketing" data-testid="question-marketing" /> {tg("questionMarketing")}
             </label>
             <Button type="submit">{t("add")}</Button>
           </form>

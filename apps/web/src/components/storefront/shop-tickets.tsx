@@ -3,7 +3,7 @@
 // facts; this island works out the present (price step, sales status, instalments), asks the core
 // for live availability through our own origin and runs the ticket picker. Without an answer the
 // page still shows every price, with buying paused. The page HTML never holds live stock.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ShopEvent, ShopProduct } from "@/lib/storefront/catalogue";
 import { fill, type ShopLabels } from "@/lib/storefront/labels";
 import {
@@ -20,6 +20,7 @@ import {
   squadHref,
   statusOf,
   total,
+  unitDiscount,
   type Line,
   type PickerCtx,
 } from "@/lib/storefront/picker";
@@ -29,6 +30,10 @@ import type { Locale } from "@/lib/storefront/schema";
 import { AllInPrice, Money, PriceNotes, money, shopDate } from "./all-in-price";
 import { useAvailability, useNow } from "./availability";
 import { ResaleOffers, Waitlist } from "./resale-offers";
+import { handCode, rememberRef, unlockedProduct, type CodeCheck } from "@/lib/storefront/promo";
+import { shopApi } from "./shop-api";
+import { sessionSecret } from "./queue-client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Props = { event: ShopEvent; labels: ShopLabels; locale: Locale; base: string; showPerks: boolean };
 
@@ -54,20 +59,92 @@ export function FromPrice({ event, labels, locale }: { event: ShopEvent; labels:
   );
 }
 
-export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
-  const now = useNow(event.sale?.renderedAt ?? event.startsAt);
-  const load = useAvailability(event.id, event.sale?.version ?? 0);
+/** Step 10: the code field (promo, influencer or access code), checked by the core; the cart then shows the discounted all-in prices. */
+function CodeBox({ eventId, labels, applied, onApplied }: { eventId: string; labels: ShopLabels; applied: CodeCheck | null; onApplied: (c: CodeCheck | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = useHydrated();
+  const apply = async () => {
+    const code = input.current?.value.trim() ?? "";
+    if (!code) return;
+    setBusy(true);
+    setMsg(labels.codeChecking);
+    const r = await shopApi<CodeCheck>("codes/check", { method: "POST", body: { eventId, code }, headers: { "X-EPS-Session": sessionSecret() } });
+    setBusy(false);
+    if (r.ok) {
+      setMsg(null);
+      onApplied(r.data);
+    } else {
+      const key = r.problem.messageKey as keyof ShopLabels;
+      setMsg(typeof labels[key] === "string" ? (labels[key] as string) : labels.err_code_invalid);
+    }
+  };
+  if (applied)
+    return (
+      <div className={`${card} flex flex-wrap items-center justify-between gap-2 p-3 text-sm`} data-testid="code-applied" data-code={applied.code}>
+        <span>
+          <span className="font-semibold">{fill(applied.kind === "access" ? labels.codeAccessApplied : labels.codeApplied, { code: applied.code })}</span>{" "}
+          {applied.kind === "discount" && labels.codeDiscountNote}
+        </span>
+        <button type="button" className="underline" onClick={() => onApplied(null)} data-testid="code-remove">
+          {labels.codeRemove}
+        </button>
+      </div>
+    );
+  return (
+    <form
+      className={`${card} flex flex-wrap items-end gap-2 p-3`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void apply();
+      }}
+      data-testid="code-form"
+      data-ready={ready ? "1" : undefined}
+    >
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+        <span>{labels.codeLabel}</span>
+        <input ref={input} name="code" autoComplete="off" autoCapitalize="characters" maxLength={40} className={`${select} min-w-0`} data-testid="code-input" />
+      </label>
+      <button type="submit" disabled={busy || !ready} className={`${btn} border-2 border-[var(--eps-primary)] text-[var(--eps-primary)] disabled:opacity-50`} data-testid="code-apply">
+        {labels.codeApply}
+      </button>
+      {msg && (
+        <p role="status" className="w-full text-sm font-semibold" data-testid="code-message">
+          {msg}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function ShopTickets({ event: shown, labels, locale, base, showPerks }: Props) {
+  const now = useNow(shown.sale?.renderedAt ?? shown.startsAt);
+  const load = useAvailability(shown.id, shown.sale?.version ?? 0);
   const [lines, setLines] = useState<Line[]>([]);
   const [choice, setChoice] = useState<Record<string, { day: string; time: string }>>({});
   const [limitHit, setLimitHit] = useState<string | null>(null);
-  const ctx: PickerCtx = useMemo(() => ({ event, availability: availabilityFor(load, event, now), now }), [event, load, now]);
+  // Step 10: a tracked link's ref is kept for the event (7 days, last click wins); a checked code
+  // adds its discounts and the hidden products it unlocks.
+  const [applied, setApplied] = useState<CodeCheck | null>(null);
+  useEffect(() => {
+    rememberRef(shown.id, window.location.search);
+  }, [shown.id]);
+  const event = useMemo<ShopEvent>(() => {
+    if (!applied?.unlocked?.length) return shown;
+    const extra = applied.unlocked.map((p) => unlockedProduct(shown, p)).filter((p): p is ShopProduct => !!p && !shown.products.some((x) => x.id === p.id));
+    return { ...shown, products: [...shown.products, ...extra] };
+  }, [shown, applied]);
+  const channel = shown.channel ?? null;
+  const locked = !!channel?.accessCode && !(applied?.kind === "access" && applied.shop === channel.slug);
+  const ctx: PickerCtx = useMemo(() => ({ event, availability: availabilityFor(load, event, now), now, prices: applied?.prices }), [event, load, now, applied]);
   const sum = total(lines, ctx);
   const missing = missingRequirements(lines, event);
   const paused = !ctx.availability;
   // Degraded mode (step 6): the page stays static with its prices; buying waits, honestly.
   const busy = ctx.availability?.degraded === true;
-  // Step 8: one ticket product, 2 to 10 of it, on an event with squad buy on.
-  const squad = squadHref(base, event, lines);
+  // Step 8: one ticket product, 2 to 10 of it, on an event with squad buy on (the main shop, without a code: squads get no code).
+  const squad = channel || applied ? null : squadHref(base, event, lines);
   const squadSize = lines.reduce((n, l) => n + l.qty, 0);
 
   const instanceOf = (p: ShopProduct) => {
@@ -75,8 +152,22 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
     return instanceFor(p, c?.day ?? (p.sale?.days.length === 1 ? p.sale.days[0] : null), c?.time ?? null);
   };
 
+  if (locked)
+    return (
+      <div className="space-y-4" data-testid="shop-tickets" data-availability={load.state} data-locked="yes">
+        <p role="status" className={`${card} p-3 text-sm font-semibold`} data-testid="shop-needs-code">
+          {labels.shopNeedsCode}
+        </p>
+        <CodeBox eventId={shown.id} labels={labels} applied={applied} onApplied={setApplied} />
+      </div>
+    );
+
   return (
     <div className="space-y-4" data-testid="shop-tickets" data-availability={load.state}>
+      <CodeBox eventId={shown.id} labels={labels} applied={applied} onApplied={(c) => {
+        setApplied(c);
+        setLines([]);
+      }} />
       {busy && (
         <div role="status" className={`${card} space-y-1 p-3`} data-testid="shop-busy">
           <p className="font-semibold">{labels.busyTitle}</p>
@@ -94,6 +185,7 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
           const status = statusOf(p, ctx);
           const a = ctx.availability?.products[p.id];
           const price = priceAt(p, now, a);
+          const off = Math.min(price.allInMinor, unitDiscount(p, price.stepIndex, ctx));
           const inst = instanceOf(p);
           const qty = lines.filter((l) => l.productId === p.id && l.instance === inst).reduce((n, l) => n + l.qty, 0);
           const allQty = lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0);
@@ -112,11 +204,16 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                 </ul>
               )}
               <div className="mt-auto space-y-2">
-                <AllInPrice allInMinor={price.allInMinor} fanFeeMinor={price.fanFeeMinor} currency={event.currency} locale={locale} labels={labels} showFee />
+                <AllInPrice allInMinor={price.allInMinor - off} fanFeeMinor={price.fanFeeMinor} currency={event.currency} locale={locale} labels={labels} showFee />
+                {off > 0 && (
+                  <p className="text-sm text-[var(--eps-muted)]" data-testid="price-was">
+                    <s>{fill(labels.codeWas, { price: money(price.allInMinor, event.currency, locale) })}</s>
+                  </p>
+                )}
                 <PriceNotes
                   sale={sale}
                   stepIndex={price.stepIndex}
-                  instalments={instalmentsAt(sale, price.allInMinor, now, event.startsAt, event.timezone)}
+                  instalments={instalmentsAt(sale, price.allInMinor - off, now, event.startsAt, event.timezone)}
                   currency={event.currency}
                   locale={locale}
                   labels={labels}
@@ -248,7 +345,7 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                 {labels.squadBuy}
               </a>
             )}
-            <a href={checkoutHref(base, event, lines)} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
+            <a href={checkoutHref(base, event, lines, { shop: channel?.slug })} onClick={() => handCode(event.id, applied?.code ?? null)} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
               {labels.continue}
             </a>
           </div>

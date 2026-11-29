@@ -128,6 +128,16 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
     .filter((u) => sold.has(u.fromProductId) && sold.has(u.toProductId) && u.fromProductId !== u.toProductId)
     .map((u) => ({ fromProductId: u.fromProductId, toProductId: u.toProductId, feeMinor: Number(u.feeMinor) }))
     .sort((a, b) => a.fromProductId.localeCompare(b.fromProductId) || a.toProductId.localeCompare(b.toProductId));
+  const visibleSold = new Set(products.filter((p) => p.visible).map((p) => p.productId));
+  const shops = (Array.isArray(ev.shops) ? ev.shops : [])
+    .map((sh) => ({
+      slug: sh.slug,
+      name: { ro: sh.name?.ro ?? "", en: sh.name?.en ?? "" },
+      productIds: sh.productIds.filter((id) => visibleSold.has(id)).sort(),
+      accessCode: !!sh.accessCode,
+    }))
+    .filter((sh) => sh.productIds.length > 0 || sh.accessCode)
+    .sort((a, b) => a.slug.localeCompare(b.slug));
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     organiserId: x.organiserId,
@@ -171,6 +181,9 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
           }
         : {}),
       ...(upgrades.length ? { upgrades } : {}),
+      // Step 10: only when the event has extra shops, so other events keep their terms. A shop keeps
+      // the visible products this snapshot sells (a hidden product's id is never published).
+      ...(shops.length ? { shops } : {}),
     },
     pools,
     products,

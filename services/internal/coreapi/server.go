@@ -47,6 +47,8 @@ type Server struct {
 	Squads *squad.Service
 	// Resale, transfers, waitlists, lotteries and upgrades (step 9): nil without a database.
 	Resale *Resale
+	// Codes, promoters, figures, the audience and webhooks (step 10): nil without a database.
+	Growth *Growth
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)

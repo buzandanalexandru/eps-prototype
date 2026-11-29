@@ -47,6 +47,9 @@ func main() {
 	var tix *coreapi.Tickets
 	var squads *squad.Service
 	var resaleAPI *coreapi.Resale
+	var growthAPI *coreapi.Growth
+	// Step 10: the key of webhook endpoints' secrets; outside EPS_ENV=dev the core stops without it.
+	webhookKey := wire.WebhookKey(log)
 	// Step 7: the ticket signing key; outside EPS_ENV=dev the core stops without it.
 	ticketKeys := wire.TicketKeys(log)
 	if pool != nil {
@@ -63,6 +66,8 @@ func main() {
 			squads = wire.Squads(pool, rdb, shop.Checkout, onSale.Gate, log)
 			// Step 9: resale, transfers, waitlists, lotteries and upgrades.
 			resaleAPI = wire.Resale(rdb, shop.Checkout, shop.Payments, ts, onSale.Gate, log)
+			// Step 10: codes and attribution at hold time, promoters, figures, audience, webhooks.
+			growthAPI = wire.Growth(pool, rdb, shop.Checkout, webhookKey, log)
 		}
 		avail = &snapshot.AvailabilityService{Store: snaps, Usage: usage, Redis: rdb}
 		if u, ok := usage.(checkout.Usage); ok {
@@ -85,6 +90,7 @@ func main() {
 		Tickets:      tix,
 		Squads:       squads,
 		Resale:       resaleAPI,
+		Growth:       growthAPI,
 		Service:      "core",
 		Pool:         pool,
 		Checks: []health.Checker{
@@ -124,6 +130,10 @@ func main() {
 			// Provider results (signed; outside the public contract: only the providers call it).
 			if hooks != nil {
 				mux.HandleFunc("POST /v1/webhooks/psp/{provider}", hooks.Handle)
+			}
+			// Step 10: the sample organisers' demo webhook receiver (verifies the raw body's signature).
+			if growthAPI != nil {
+				mux.HandleFunc("POST /v1/public/webhook-sink/{organiserId}", coreapi.SinkHandler(growthAPI.Webhooks))
 			}
 		},
 	})

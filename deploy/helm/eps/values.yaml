@@ -44,12 +44,16 @@ core:
   # Step 7: the ticket signing key (an Ed25519 seed), the core only: it signs the rotating entry
   # codes and publishes the public key; the core stops without it outside EPS_ENV=dev.
   ticketKeys: [TICKET_SIGNING_KEY]
+  # Step 10: the key of webhook endpoints' signing secrets (AES-256-GCM); core and worker only.
+  growthKeys: [WEBHOOK_SECRET_KEY]
   internalPort: 8089
   scrapeInterval: 2s
   extraEnv:
     INTERNAL_PORT: "8089"
     # The largest run in this environment (design D-2); previews 2,000, production 10,000.
     SIM_MAX_FANS: "2000"
+    # Step 10 review: the platform's own ingress address (webhooks may reach only the demo receiver on it).
+    EPS_INGRESS_IPS: '{{ trimSuffix ".sslip.io" .Values.global.baseDomain }}'
   autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPU: 70 }
   pdb: { enabled: true }
   database: { enabled: true, maxConns: 5 }
@@ -94,12 +98,16 @@ worker:
   # The reconciler and instalment runner call the providers; the worker builds the same checkout
   # service as the core, which requires the order-link key outside dev (no webhook keys needed).
   paymentSecrets: [ORDER_LINK_KEY, PSP_API_KEY]
+  # Step 10: the webhook sender decrypts endpoint secrets to sign deliveries.
+  growthKeys: [WEBHOOK_SECRET_KEY]
   pdb: { enabled: true }
   database: { enabled: true, maxConns: 3 }
   scrapeInterval: 2s
   extraEnv:
     # Step 6: the aggregator's system strip (gateway requests/s, core p95, pods).
     PROMETHEUS_URL: "http://{{ .Release.Name }}-prometheus:9090"
+    # Step 10 review: the platform's own ingress address (webhooks may reach only the demo receiver on it).
+    EPS_INGRESS_IPS: '{{ trimSuffix ".sslip.io" .Values.global.baseDomain }}'
   resources:
     requests: { cpu: 50m, memory: 48Mi }
     limits: { cpu: 500m, memory: 128Mi }

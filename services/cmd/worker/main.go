@@ -24,6 +24,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/botdefence"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/growth"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/health"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/inventory"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/live"
@@ -55,6 +56,9 @@ func poolFor(ctx context.Context, name string, def int32) *pgxpool.Pool {
 func main() {
 	log := service.Logger("worker")
 	wire.RequireMACKey(log)
+	// Step 10: the key of webhook endpoints' secrets (the sender signs with them); outside
+	// EPS_ENV=dev the worker stops without it.
+	webhookKey := wire.WebhookKey(log)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	pool := service.Postgres(ctx, log)
@@ -77,6 +81,11 @@ func main() {
 		inst, _ := with("INSTALMENTS", 1)
 		_, relayPool := with("RELAY", 1)
 		host, _ := os.Hostname()
+		// Step 10: the sales roll-up and webhooks, each on its own small pool.
+		_, growthPool := with("GROWTH", 2)
+		growthApplier := &growth.Applier{Svc: &growth.Service{Pool: growthPool}, Snaps: snaps, Log: log}
+		_, hooksPool := with("WEBHOOKS", 2)
+		hooksSvc := wire.Webhooks(hooksPool, rdb, webhookKey, log)
 		// Every loop below is a singleton: with two worker replicas (review spec M6) only the holder
 		// of the worker lease runs them, the other is a hot standby that takes over within seconds.
 		// The order-event consumers run on both (consumer groups share the work).
@@ -145,6 +154,11 @@ func main() {
 			// window ended, interrupted allocations, voids) every 2 s, with caps per person as in the
 			// core; the resale close sweep, lottery sealing and upgrade-return retries.
 			wire.Step9Loops(lctx, sweep.Checkout, sweep.Payments, rdb, snaps, log)
+			// Step 10: the roll-up's backstop (a full backfill at the start of the lease, then orders
+			// paid in the last 48 hours whose contribution is missing or stale, every minute) and the
+			// webhook sender (due deliveries every second, 2 per endpoint at once).
+			go growthApplier.Run(lctx, time.Minute)
+			go hooksSvc.Run(lctx, time.Second)
 			cleaner := &simulation.Cleaner{Pool: pool, Redis: rdb, Sales: salesSvc, Log: log}
 			go every(lctx, 30*time.Second, func() {
 				if _, err := cleaner.RunOnce(lctx); err != nil {
@@ -162,6 +176,10 @@ func main() {
 		go issuer.Run(ctx)
 		life := &onsale.Lifecycle{Checkout: svc.Checkout, Engine: &queue.Engine{Redis: rdb}, Caps: &botdefence.Caps{Redis: rdb}}
 		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "onsale", Name: host, Log: log, Handle: life.Handle}).Run(ctx)
+		// Step 10: the growth roll-up (idempotent: each order's contribution is recomputed from the
+		// order under a row lock) and the webhook fan-out (one delivery per event and endpoint).
+		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "growth-rollups", Name: host, Log: log, Handle: growthApplier.Handle, Batch: growthApplier.HandleBatch}).Run(ctx)
+		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "webhooks", Name: host, Log: log, Handle: hooksSvc.Handle}).Run(ctx)
 		log.Info("worker loops started", "sweeper", "1s", "reconciler", "5s", "instalments", "5s", "relay", "200ms")
 	}
 	service.Serve(log, service.SimpleHandler("worker", log, checks, nil, nil))
@@ -188,6 +206,10 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 	metrics.NewGauge("eps_outbox_oldest_seconds", load(&oldest))
 	metrics.NewGauge("eps_payment_attempts_unresolved", load(&unresolved))
 	// Step 7 review M6: the issuer's backlog and its oldest wait, and stale door devices.
+	// Step 10 review: the webhook backlog due now and its oldest wait.
+	var hookDue, hookOldest atomic.Uint64
+	metrics.NewGauge("eps_webhook_due_backlog", load(&hookDue))
+	metrics.NewGauge("eps_webhook_oldest_due_seconds", load(&hookOldest))
 	var unissued, unissuedAge, staleDoors atomic.Uint64
 	metrics.NewGauge("eps_tickets_paid_unissued", load(&unissued))
 	metrics.NewGauge("eps_tickets_paid_unissued_oldest_seconds", load(&unissuedAge))
@@ -208,6 +230,12 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 				unissued.Store(math.Float64bits(float64(pu)))
 				unissuedAge.Store(math.Float64bits(pa))
 				staleDoors.Store(math.Float64bits(float64(sd)))
+			}
+			var hd int64
+			var ho float64
+			if err := tx.QueryRow(ctx, "select due, oldest_seconds from sales.webhook_backlog()").Scan(&hd, &ho); err == nil {
+				hookDue.Store(math.Float64bits(float64(hd)))
+				hookOldest.Store(math.Float64bits(ho))
 			}
 			pending.Store(math.Float64bits(float64(p)))
 			oldest.Store(math.Float64bits(o))

@@ -525,3 +525,20 @@ func (a *Admitter) Run(ctx context.Context) {
 		}
 	}
 }
+
+// TickedSince reports whether a sale's admitter ticked at or after t (step 10 review: a line nobody
+// admits from is stale and blocks nothing).
+func TickedSince(ctx context.Context, rdb *redis.Client, org, event, saleID string, t time.Time) bool {
+	k, err := KeysOf(org, event, saleID)
+	if err != nil {
+		return false
+	}
+	v, err := rdb.HGet(ctx, k.State(), "last").Int64()
+	if err != nil {
+		return false
+	}
+	if v < 1e11 { // seconds
+		v *= 1000
+	}
+	return v >= t.UnixMilli()
+}

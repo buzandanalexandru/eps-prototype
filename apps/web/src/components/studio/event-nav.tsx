@@ -3,9 +3,10 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { EventGraph } from "@/lib/catalogue/domain";
 import { lt } from "@/lib/studio/text";
 
-export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" | "door" | "lottery" }) {
+export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" | "door" | "lottery" | "shops" | "promoters" | "figures" }) {
   const t = await getTranslations("events");
   const td = await getTranslations("door");
+  const tg = await getTranslations("growth");
   const locale = await getLocale();
   const base = `/studio/events/${g.event.id}`;
   const tabs = [
@@ -14,6 +15,10 @@ export async function EventNav({ g, current }: { g: EventGraph; current: "detail
     ["pools", `${base}/pools`, t("tabs.pools")],
     ["sales", `${base}/sales`, t("tabs.sales")],
     ["lottery", `${base}/lottery`, t("tabs.lottery")],
+    // Step 10: the event's extra shops, promoters and codes, and its sales figures.
+    ["shops", `${base}/shops`, tg("tabs.shops")],
+    ["promoters", `${base}/promoters`, tg("tabs.promoters")],
+    ["figures", `${base}/figures`, tg("tabs.figures")],
   ] as const;
   return (
     <div className="space-y-2">

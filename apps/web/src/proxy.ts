@@ -87,7 +87,7 @@ export function proxy(req: NextRequest) {
   if (csp) res.headers.set("Content-Security-Policy", csp);
   // Squad seat links carry their token in the address (step 8 review sec L2): never in a Referer.
   if (/^(\/s\/[^/]+)?\/(ro|en)\/squad\/?$/.test(pathname)) res.headers.set("Referrer-Policy", "no-referrer");
-  if (pathname.startsWith("/p/") || pathname.startsWith("/t/") || pathname.startsWith("/transfer/")) {
+  if (pathname.startsWith("/p/") || pathname.startsWith("/t/") || pathname.startsWith("/transfer/") || pathname.startsWith("/promoter/")) {
     res.headers.set("Cache-Control", "private, no-store");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     res.headers.set("Referrer-Policy", "no-referrer");

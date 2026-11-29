@@ -267,7 +267,7 @@ func (sp Special) ApplyTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, ref
 		return err
 	}
 	if _, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: "order.issued", OrganiserID: o.OrganiserID, EventID: o.EventID,
-		Payload: map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "ticketIds": []string{l.ticket}}}); err != nil {
+		Payload: map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "ticketIds": []string{l.ticket}, "kind": o.Kind, "simulated": o.Rehearsal}}); err != nil {
 		return err
 	}
 	_, err = outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: "resale.sold", OrganiserID: o.OrganiserID, EventID: o.EventID,

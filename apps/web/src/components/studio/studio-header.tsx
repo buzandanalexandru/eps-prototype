@@ -33,6 +33,10 @@ export async function StudioHeader({ studio }: { studio: Studio }) {
     ["/studio/team", t("nav.team")],
     ["/studio/fees", t("nav.fees")],
     ["/studio/payments", t("nav.payments")],
+    // Step 10: the audience, webhooks and payouts (simulated).
+    ["/studio/audience", t("nav.audience")],
+    ["/studio/webhooks", t("nav.webhooks")],
+    ["/studio/payouts", t("nav.payouts")],
   ] as const;
   return (
     <div className="mb-6 space-y-3 border-b pb-3">

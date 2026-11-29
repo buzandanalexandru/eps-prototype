@@ -38,6 +38,11 @@ type CreateRequest struct {
 	Locale  string `json:"locale"`
 	// AccessCode is a lottery winner's code (step 9), never stored with the request.
 	AccessCode string `json:"-"`
+	// Step 10: the shop the fan buys in (empty: the event's main shop), a typed promo, influencer
+	// or access code, and the tracked link's ref the fan arrived through.
+	Shop      string `json:"shop,omitempty"`
+	PromoCode string `json:"promoCode,omitempty"`
+	Ref       string `json:"ref,omitempty"`
 }
 
 var holdsCreated = metrics.NewCounter("eps_holds_created_total", "Holds taken for new orders.")
@@ -312,6 +317,35 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 			return nil, false, err
 		}
 	}
+	// Step 10: the shop, then the code and link (read only here; a code's usage limit is claimed
+	// under its row lock in the insert transaction below).
+	var shop *snapshot.Shop
+	if req.Shop != "" {
+		if shop = live.ShopBySlug(req.Shop); shop == nil {
+			return nil, false, apperr.New(http.StatusNotFound, apperr.ShopUnknown, "This shop does not sell this event.", false)
+		}
+	}
+	var promo *Promotion
+	if s.Promo != nil {
+		code := req.PromoCode
+		if b.Sim != nil {
+			code = "" // simulated fans arrive through links only
+		}
+		if code != "" || req.Ref != "" {
+			if promo, err = s.Promo.Resolve(ctx, org, CodeEvent(live), code, req.Ref, now); err != nil {
+				return nil, false, err
+			}
+		}
+	}
+	if shop != nil && shop.AccessCode && !promo.OpensShop(shop.Slug) {
+		return nil, false, apperr.New(http.StatusForbidden, apperr.ShopCodeRequired, "This shop sells only with its access code.", false).With("shop", shop.Slug)
+	}
+	inShop := map[string]bool{}
+	if shop != nil {
+		for _, id := range shop.ProductIDs {
+			inShop[id] = true
+		}
+	}
 	perProduct := map[string]int{}
 	tickets := 0
 	inOrder := map[string]bool{}
@@ -320,14 +354,20 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 	}
 	draws := map[string]int64{}
 	var lines []Line
-	var total, face, fanFee, net int64
+	var total, face, fanFee, net, discount int64
 	for i, k := range order {
 		qty := merged[k]
 		pp := priced.Product(k.product)
 		lp := live.Product(k.product)
-		// Hidden, unknown or from another snapshot: refused, nothing taken.
-		if pp == nil || lp == nil || !pp.Visible || !lp.Visible || len(pp.PriceSteps) == 0 {
+		// Hidden (unless an access code unlocks it), unknown or from another snapshot: refused,
+		// nothing taken.
+		unlocked := promo.Unlocks(k.product)
+		if pp == nil || lp == nil || ((!pp.Visible || !lp.Visible) && !unlocked) || len(pp.PriceSteps) == 0 {
 			return nil, false, invalid("a product is not on sale").With("productId", k.product)
+		}
+		// A shop sells only its own products (and what the fan's access code unlocks).
+		if shop != nil && !inShop[k.product] && !unlocked {
+			return nil, false, apperr.New(http.StatusUnprocessableEntity, apperr.ShopProduct, "This shop does not sell this product.", false).With("productId", k.product)
 		}
 		if from, ok := parseTS(lp.SalesFrom); ok && now.Before(from) {
 			return nil, false, invalid("sales have not opened for a product").With("productId", k.product)
@@ -367,12 +407,16 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 			v := k.instance
 			inst = &v
 		}
+		// Step 10: a discount comes off the face value and the organiser's share (the fan's fee and
+		// the platform fee stay as published), so the all-in price shown in the cart is what is paid.
+		d := promo.UnitDiscount(pp, st)
 		lines = append(lines, Line{LineNo: i + 1, ProductID: k.product, Name: pp.Name, Qty: qty, Instance: inst, PriceStepIndex: idx,
-			UnitAllInMinor: st.AllInMinor, UnitFaceMinor: st.FaceMinor, UnitFanFeeMinor: st.FanFeeMinor, UnitOrganiserNetMinor: st.OrganiserNetMinor})
-		total += st.AllInMinor * int64(qty)
-		face += st.FaceMinor * int64(qty)
+			UnitAllInMinor: st.AllInMinor - d, UnitFaceMinor: st.FaceMinor - d, UnitFanFeeMinor: st.FanFeeMinor, UnitOrganiserNetMinor: st.OrganiserNetMinor - d, UnitDiscountMinor: d, IsTicket: isTicket(lp)})
+		total += (st.AllInMinor - d) * int64(qty)
+		face += (st.FaceMinor - d) * int64(qty)
 		fanFee += st.FanFeeMinor * int64(qty)
-		net += st.OrganiserNetMinor * int64(qty)
+		net += (st.OrganiserNetMinor - d) * int64(qty)
+		discount += d * int64(qty)
 	}
 	id := uuid.NewString()
 	holdMinutes := HoldMinutes(live.Rules)
@@ -432,7 +476,25 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 	}
 	o := &Order{ID: id, OrganiserID: org, EventID: req.EventID, SnapshotVersion: req.Version, BuyerKind: b.Kind, BuyerID: b.ID, Locale: locale, Currency: live.Currency,
 		State: Held, TotalMinor: total, FaceMinor: face, FanFeeMinor: fanFee, OrganiserNetMinor: net, Draws: draws, HoldExpiresAt: deadline, HoldRef: id, PayPlan: "full",
-		Answers: map[string]any{}, CreatedAt: now, Lines: lines, Rehearsal: live.Rehearsal}
+		Answers: map[string]any{}, CreatedAt: now, Lines: lines, Rehearsal: live.Rehearsal, DiscountMinor: discount}
+	if shop != nil {
+		ch := shop.Slug
+		o.Channel = &ch
+	}
+	if promo != nil {
+		if promo.CodeID != "" {
+			c := promo.CodeID
+			o.CodeID = &c
+		}
+		if promo.PromoterID != "" && promo.Source != "" {
+			p, src := promo.PromoterID, promo.Source
+			o.PromoterID, o.AttrSource = &p, &src
+			if promo.LinkID != "" && src == "link" {
+				l := promo.LinkID
+				o.LinkID = &l
+			}
+		}
+	}
 	if b.Sim != nil {
 		run := b.Sim.Run
 		o.SimRunID = &run
@@ -456,6 +518,14 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		o.BuyerEmail = &e
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		// Step 10: the code's usage limit, under its row lock taken before the order row (of 50 fans
+		// racing a 10-use code, exactly 10 hold with it; the others are refused and their stock
+		// goes back).
+		if promo != nil && promo.CodeID != "" {
+			if err := s.Promo.ClaimTx(ctx, tx, promo, o.ID); err != nil {
+				return err
+			}
+		}
 		if err := InsertOrderTx(ctx, tx, o, "hold"); err != nil {
 			return err
 		}
@@ -525,17 +595,20 @@ func InsertOrderTx(ctx context.Context, tx pgx.Tx, o *Order, reason string) erro
 	}
 	if _, err := tx.Exec(ctx, `insert into sales.orders (id, organiser_id, event_id, snapshot_version, buyer_kind, buyer_id, buyer_email, locale, currency, state,
 		total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, created_at,
-		sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id, squad_id, buyer_name, details_given, kind, ticket_id, listing_id)
-		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)`,
+		sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id, squad_id, buyer_name, details_given, kind, ticket_id, listing_id,
+		channel, promoter_id, attr_source, code_id, link_id, discount_minor)
+		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32,
+		$33, $34, $35, $36, $37, $38)`,
 		o.ID, o.OrganiserID, o.EventID, o.SnapshotVersion, o.BuyerKind, o.BuyerID, o.BuyerEmail, o.Locale, o.Currency, o.TotalMinor, o.FaceMinor, o.FanFeeMinor, o.OrganiserNetMinor,
 		dj, o.HoldExpiresAt, base, o.HoldRef, o.CreatedAt,
-		o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID, o.SquadID, o.BuyerName, o.DetailsGiven, kind, o.TicketID, o.ListingID); err != nil {
+		o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID, o.SquadID, o.BuyerName, o.DetailsGiven, kind, o.TicketID, o.ListingID,
+		o.Channel, o.PromoterID, o.AttrSource, o.CodeID, o.LinkID, o.DiscountMinor); err != nil {
 		return err
 	}
 	for _, l := range o.Lines {
 		if _, err := tx.Exec(ctx, `insert into sales.order_lines (organiser_id, order_id, line_no, product_id, qty, instance_id, price_step_index,
-			unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			o.OrganiserID, o.ID, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor); err != nil {
+			unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor, unit_is_ticket) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			o.OrganiserID, o.ID, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor, l.UnitDiscountMinor, l.IsTicket); err != nil {
 			return err
 		}
 	}
@@ -728,4 +801,10 @@ func ladderBySold(s *snapshot.Snapshot) bool {
 // waitlist's sold-out check and upgrades).
 func DrawsOf(s *snapshot.Snapshot, p *snapshot.Product, instance string) ([]string, error) {
 	return drawsOf(s, p, instance)
+}
+
+// isTicket records whether a product is a ticket (not an add-on) on its order line (step 10).
+func isTicket(p *snapshot.Product) *bool {
+	v := p != nil && p.Type != "add_on"
+	return &v
 }

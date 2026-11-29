@@ -14,7 +14,7 @@ After step 9 the platform sells well but gives the organiser almost nothing back
 - **Influencer & Promoter Hub (C6, Thin):** promoters and influencers with their own discount codes and tracked links; ordinary promo codes and access codes for presales and partners; sales attributed per code and link through checkout and the event stream; a live leaderboard and a payouts list (commission owed, simulated).
 - **Audience (G3, Thin):** a buyers table per organiser with consent flags and a CSV export that only includes consenting, non-deleted buyers.
 - **Webhooks (G5, Thin):** organiser webhook endpoints subscribed to `order.paid`, `ticket.issued` and other stream events, signed deliveries with retries, a delivery log and a test button.
-- **Sales channels (B11, Thin):** several shops on one event (presale, VIP, partner such as a marketplace channel), each with its own products and optional access code, all drawing on the same capacity pools.
+- **Sales channels (B11, Thin):** several shops on one event (presale, VIP, partner such as a marketplace channel) at `/s/<brand>/<locale>/e/<event>/<shop>`, each with its own products and optional access code, all drawing on the same capacity pools.
 - **Marketplace (A4, Thin):** one public page listing every organiser's published events that opted in, linking to their own shops.
 - **Payouts (A5, Thin):** a payment account screen per organiser (connect your own merchant account or let the platform act as merchant, both simulated) and a simulated payouts list.
 
@@ -34,9 +34,10 @@ None. Cross-step behaviour (attribution carried on orders, channel recorded on o
 
 ## Impact
 
-- **apps/web:** EPS Studio screens (Sales, Promoters, Audience, Webhooks, Shops, Payments), the public `/marketplace` page, storefront handling of `/s/<brand>/<shop>`, `?ref=` links and code entry.
-- **services/core:** attribution and channel fields on holds and orders, code validation at hold time, sales summary endpoint.
+- **apps/web:** EPS Studio screens (Sales, Promoters, Shops, Audience, Webhooks, Payouts), the public `/marketplace` and `/promoter/<token>` pages, the storefront's `/s/<brand>/<locale>/e/<event>/<shop>` pages, `?ref=` links and code entry, the marketing purpose of checkout consents.
+- **services/core:** channel, attribution and discount on holds and orders, code validation at hold time, the sales summary, promoters, audience and webhook endpoints, the demo webhook receiver.
 - **services/worker:** stream consumers for the sales and promoter roll-ups and for webhook delivery.
-- **api/openapi.yaml:** sales summary, code validation, channel and attribution fields.
-- **Postgres:** control tables (promoters, codes, links, webhook endpoints, channels, payment accounts) and sales tables (order attribution, roll-ups, webhook deliveries), all with organiser ID and row-level security.
+- **api/openapi.yaml:** sales summary, code check, promoters, audience, webhooks and payouts operations; shop, code and ref on holds; channel and discount on orders.
+- **Postgres:** control (event shops, marketplace listing, consent purpose, payment accounts, the marketplace function) and sales (promoters, codes, links, order attribution, consents, roll-ups, audience exports, webhook endpoints and deliveries), all with organiser ID and row-level security.
+- **Secrets:** `WEBHOOK_SECRET_KEY` (eps-runtime; core and worker).
 - No new dependencies.

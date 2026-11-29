@@ -14,6 +14,7 @@ import { parseItems } from "@/lib/storefront/picker";
 import { money, shopDate } from "./all-in-price";
 import { newKey, shopApi, type OrderView, type Problem } from "./shop-api";
 import { clearPass, passHeaders } from "./queue-client";
+import { handedCode, refFor } from "@/lib/storefront/promo";
 
 type Props = { labels: ShopLabels; locale: Locale; base: string };
 
@@ -140,7 +141,7 @@ export function Checkout({ labels, locale, base }: Props) {
       return;
     }
     // One key per hand-off: a reload or a double click on Continue holds once.
-    const handoff = `eps-hold:${event}:${v}:${sp.get("items")}`;
+    const handoff = `eps-hold:${event}:${v}:${sp.get("items")}:${sp.get("shop") ?? ""}:${handedCode(event)}`;
     let key: string | null = null;
     try {
       key = sessionStorage.getItem(handoff);
@@ -157,7 +158,19 @@ export function Checkout({ labels, locale, base }: Props) {
       } catch {}
     };
     (async () => {
-      const body = { eventId: event, version: v, locale, items: items.map((l) => ({ productId: l.productId, qty: l.qty, ...(l.instance ? { instance: l.instance } : {}) })) };
+      // Step 10: the shop, the applied code and the kept tracked link go with the hold (the core checks them).
+      const shopSlug = sp.get("shop") ?? "";
+      const code = handedCode(event);
+      const ref = refFor(event);
+      const body = {
+        eventId: event,
+        version: v,
+        locale,
+        items: items.map((l) => ({ productId: l.productId, qty: l.qty, ...(l.instance ? { instance: l.instance } : {}) })),
+        ...(/^[a-z0-9][a-z0-9-]{0,39}$/.test(shopSlug) ? { shop: shopSlug } : {}),
+        ...(code && code.length <= 40 ? { promoCode: code } : {}),
+        ...(ref ? { ref } : {}),
+      };
       const r = await shopApi<OrderView>("orders", { method: "POST", key: key!, body, headers: passHeaders(event) });
       if (!r.ok) {
         // Any error drops the hand-off's key (review M3): trying again is a new request.
@@ -294,10 +307,17 @@ function Lines({ order, labels, locale }: { order: OrderView; labels: ShopLabels
               {l.qty} × {tx(l.name, locale)}
               {l.instance ? ` · ${l.instance.includes("T") ? `${shopDate(`${l.instance.slice(0, 10)}T12:00:00Z`, locale, "UTC")}, ${l.instance.slice(11)}` : shopDate(`${l.instance}T12:00:00Z`, locale, "UTC")}` : ""}
             </span>
-            <span>{money(l.qty * l.unitAllInMinor, cur, locale)}</span>
+            {/* Before the code's discount (shown on its own line below), so the lines add up to the total. */}
+            <span>{money(l.qty * (l.unitAllInMinor + (l.unitDiscountMinor ?? 0)), cur, locale)}</span>
           </li>
         ))}
       </ul>
+      {(order.discountMinor ?? 0) > 0 && (
+        <p className="mt-1 flex justify-between text-sm" data-testid="checkout-discount">
+          <span>{labels.orderDiscount}</span>
+          <span>−{money(order.discountMinor ?? 0, cur, locale)}</span>
+        </p>
+      )}
       <p className="mt-2 flex justify-between border-t border-[color-mix(in_srgb,var(--eps-on-surface)_15%,transparent)] pt-2 text-lg font-bold">
         <span>{labels.total}</span>
         <span data-testid="checkout-total">{money(order.totalMinor, cur, locale)}</span>

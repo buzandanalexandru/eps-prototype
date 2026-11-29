@@ -9,7 +9,7 @@ import { brandLooks, fanCore } from "@/lib/fan/core";
 import { formatMoney, type Currency } from "@/lib/pricing";
 import { fmtDate } from "@/lib/trip/format";
 import type { Trip } from "@/lib/trip/timeline";
-import { deleteMyDataAction } from "./actions";
+import { deleteMyDataAction, withdrawMarketingAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +109,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <AccountPlans orders={orders} locale={locale} />
       </div>
 
+      <form action={withdrawMarketingAction} className="space-y-2 rounded-xl border p-3" data-testid="withdraw-marketing">
+        <p className="text-sm">{t("marketingLead")}</p>
+        {sp.withdrawn !== undefined && (
+          <p role="status" className="text-sm font-semibold" data-testid="marketing-withdrawn">
+            {t("marketingWithdrawn", { n: Number(sp.withdrawn) || 0 })}
+          </p>
+        )}
+        <button type="submit" className="rounded-md border px-3 py-1 text-sm font-medium">
+          {t("marketingWithdraw")}
+        </button>
+      </form>
       <form action={deleteMyDataAction} className="space-y-2 rounded-xl border border-destructive/50 p-3" data-testid="delete-my-data">
         <h2 className="text-xl font-semibold">{t("deleteTitle")}</h2>
         <p className="text-sm">{t("deleteLead")}</p>

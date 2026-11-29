@@ -19,12 +19,17 @@ export const questionInput = z
     label: l10n,
     options: z.array(l10n).max(10).default([]),
     required: z.boolean().default(false),
+    /** Step 10: a consent's purpose; marketing consents decide the default audience export. */
+    purpose: z.enum(["marketing", "other"]).default("other"),
   })
-  .refine((q) => (q.kind === "choice" ? q.options.length >= 2 : q.options.length === 0), { message: "options", path: ["options"] });
+  .refine((q) => (q.kind === "choice" ? q.options.length >= 2 : q.options.length === 0), { message: "options", path: ["options"] })
+  .refine((q) => q.kind === "consent" || q.purpose === "other", { message: "invalid", path: ["purpose"] })
+  // Step 10 review: marketing consent is never a condition of buying.
+  .refine((q) => !(q.purpose === "marketing" && q.required), { message: "marketing_required", path: ["required"] });
 
 export type QuestionInput = z.infer<typeof questionInput>;
 
-export type QuestionRow = { id: string; kind: "text" | "choice" | "consent"; label: { ro: string; en: string }; options: { ro: string; en: string }[]; required: boolean; slot: "afterContact" | "consents"; inDraft: boolean };
+export type QuestionRow = { id: string; kind: "text" | "choice" | "consent"; label: { ro: string; en: string }; options: { ro: string; en: string }[]; required: boolean; purpose?: "marketing" | "other"; slot: "afterContact" | "consents"; inDraft: boolean };
 
 /** The brand's questions, in the draft's slot order (questions no longer in the draft are left out). */
 export async function listQuestions(c: ClientBase, brandId: string): Promise<QuestionRow[]> {
@@ -33,7 +38,7 @@ export async function listQuestions(c: ClientBase, brandId: string): Promise<Que
   const ids = [...slots.afterContact, ...slots.consents];
   if (!ids.length) return [];
   const rows = (
-    await c.query<Omit<QuestionRow, "slot" | "inDraft">>("select id, kind, label, options, required from control.checkout_questions where brand_id = $1 and id = any($2)", [brandId, ids])
+    await c.query<Omit<QuestionRow, "slot" | "inDraft">>("select id, kind, label, options, required, purpose from control.checkout_questions where brand_id = $1 and id = any($2)", [brandId, ids])
   ).rows;
   const byId = new Map(rows.map((r) => [r.id, r]));
   return ids.flatMap((id) => {
@@ -49,7 +54,7 @@ export async function addQuestion(c: ClientBase, organiserId: string, brandId: s
   const slots = sf.document.checkout.slots;
   if (slots.afterContact.length + slots.consents.length >= MAX_QUESTIONS) throw new DomainError("too_many_questions");
   const id = `q-${randomUUID().slice(0, 8)}`;
-  await c.query("insert into control.checkout_questions (organiser_id, brand_id, id, kind, label, options, required) values ($1, $2, $3, $4, $5, $6, $7)", [
+  await c.query("insert into control.checkout_questions (organiser_id, brand_id, id, kind, label, options, required, purpose) values ($1, $2, $3, $4, $5, $6, $7, $8)", [
     organiserId,
     brandId,
     id,
@@ -57,6 +62,7 @@ export async function addQuestion(c: ClientBase, organiserId: string, brandId: s
     JSON.stringify(q.label),
     JSON.stringify(q.options),
     q.required,
+    q.purpose,
   ]);
   const doc = structuredClone(sf.document);
   if (q.kind === "consent") doc.checkout.slots.consents.push(id);

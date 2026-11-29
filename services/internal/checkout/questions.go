@@ -25,6 +25,8 @@ type Question struct {
 	Label    snapshot.L10n   `json:"label"`
 	Options  []snapshot.L10n `json:"options"`
 	Required bool            `json:"required"`
+	// Purpose of a consent (step 10): marketing consents decide the organiser's audience export.
+	Purpose string `json:"purpose,omitempty"`
 }
 
 // MaxQuestions is how many questions and consents a checkout asks (D9).
@@ -73,7 +75,7 @@ func QuestionsTx(ctx context.Context, tx pgx.Tx, snap *snapshot.Snapshot) ([]Que
 		for i, x := range ids {
 			list[i] = x.id
 		}
-		rows, err := tx.Query(ctx, `select id, kind, label, options, required from control.checkout_questions where brand_id = $1 and id = any($2)`, snap.BrandID, list)
+		rows, err := tx.Query(ctx, `select id, kind, label, options, required, purpose from control.checkout_questions where brand_id = $1 and id = any($2)`, snap.BrandID, list)
 		if err != nil {
 			return err
 		}
@@ -81,7 +83,7 @@ func QuestionsTx(ctx context.Context, tx pgx.Tx, snap *snapshot.Snapshot) ([]Que
 		for rows.Next() {
 			var q Question
 			var label, opts []byte
-			if err := rows.Scan(&q.ID, &q.Kind, &label, &opts, &q.Required); err != nil {
+			if err := rows.Scan(&q.ID, &q.Kind, &label, &opts, &q.Required, &q.Purpose); err != nil {
 				return err
 			}
 			_ = json.Unmarshal(label, &q.Label)
@@ -199,7 +201,7 @@ func (s *Service) SetDetails(ctx context.Context, o *Order, d Details) (*Order, 
 		if tag.RowsAffected() == 0 {
 			return stateProblem(o.State)
 		}
-		return nil
+		return RecordConsentsTx(ctx, tx, o.OrganiserID, o.ID, qs, answers)
 	})
 	if err != nil {
 		return nil, err
@@ -218,6 +220,31 @@ func (s *Service) ReadyToPay(ctx context.Context, o *Order) error {
 	}
 	if _, missing, _ := checkAnswers(qs, o.Answers); len(missing) > 0 {
 		return apperr.New(http.StatusUnprocessableEntity, apperr.DetailsMissing, "Answer the required questions.", false).With("missing", missing)
+	}
+	return nil
+}
+
+// RecordConsentsTx records the consents a checkout asked, with the wording shown and the time
+// (step 10, audience): one row per consent question, granted or not, replaced when the fan gives
+// their details again before paying.
+func RecordConsentsTx(ctx context.Context, tx pgx.Tx, org, orderID string, qs []Question, answers map[string]any) error {
+	if _, err := tx.Exec(ctx, "delete from sales.order_consents where order_id = $1", orderID); err != nil {
+		return err
+	}
+	for _, q := range qs {
+		if q.Kind != "consent" {
+			continue
+		}
+		granted, _ := answers[q.ID].(bool)
+		purpose := q.Purpose
+		if purpose != "marketing" {
+			purpose = "other"
+		}
+		wording, _ := json.Marshal(q.Label)
+		if _, err := tx.Exec(ctx, `insert into sales.order_consents (organiser_id, order_id, question_id, purpose, wording, granted) values ($1, $2, $3, $4, $5, $6)`,
+			org, orderID, q.ID, purpose, wording, granted); err != nil {
+			return err
+		}
 	}
 	return nil
 }

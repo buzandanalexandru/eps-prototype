@@ -26,6 +26,7 @@ export async function addQuestionAction(brandId: string, fd: FormData) {
         label: { ro: String(fd.get("label_ro") ?? ""), en: String(fd.get("label_en") ?? "") },
         options: kind === "choice" ? options : [],
         required: fd.get("required") === "on",
+        purpose: kind === "consent" && fd.get("marketing") === "on" ? "marketing" : "other",
       });
     });
   } catch (e) {

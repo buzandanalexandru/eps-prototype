@@ -143,6 +143,11 @@ jobs:
           ! grep -q 'TICKET_SIGNING_KEY' <<<"$gw"
           ! grep -q 'TICKET_SIGNING_KEY' <<<"$sim"
           ! helm template eps-ci deploy/helm/eps --show-only charts/worker/templates/worker.yaml | grep -q 'TICKET_SIGNING_KEY'
+          # Step 10: the webhook secrets' key: the core and the worker only.
+          grep -q 'key: WEBHOOK_SECRET_KEY' <<<"$core"
+          helm template eps-ci deploy/helm/eps --show-only charts/worker/templates/worker.yaml | grep -q 'key: WEBHOOK_SECRET_KEY'
+          ! grep -q 'WEBHOOK_SECRET_KEY' <<<"$gw"
+          ! grep -q 'WEBHOOK_SECRET_KEY' <<<"$sim"
 
   migrations:
     name: migration dry run (ephemeral postgres:18)

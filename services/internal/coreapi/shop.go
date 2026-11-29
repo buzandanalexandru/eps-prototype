@@ -21,6 +21,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/fakepsp"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/growth"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/httpx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/payments"
@@ -423,7 +424,20 @@ func (s *Server) CreateOrder(ctx context.Context, req api.CreateOrderRequestObje
 		return problemRaw(ctx, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "Too many holds from this connection. Wait a minute.", true)), nil
 	}
 	b = withPass(b, req.Params.XEPSPass, req.Params.XEPSSession)
+	// Step 10: a hold with a code counts toward the code-guessing guard like a code check.
+	session := ""
+	if req.Params.XEPSSession != nil {
+		session = *req.Params.XEPSSession
+	}
+	var attempt *growth.Attempt
+	if req.Body.PromoCode != "" && s.Growth != nil {
+		var ok bool
+		if attempt, ok = s.Growth.Guard.Begin(ctx, clientKey(ctx), session, req.Body.EventID); !ok {
+			return codeRateLimited(ctx), nil
+		}
+	}
 	o, existing, err := s.Shop.Checkout.CreateOrder(ctx, b, checkout.CreateRequest(*req.Body), key)
+	attempt.Settle(ctx, err != nil && growth.Guess(err))
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}

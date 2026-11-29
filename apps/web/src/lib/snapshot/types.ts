@@ -110,6 +110,8 @@ export type SaleSnapshot = {
     resale?: { enabled: boolean; opensAt?: string; closesAt: string; feeMinor: number };
     /** Upgrade paths between products of the event (step 9): present only when there are any. */
     upgrades?: { fromProductId: string; toProductId: string; feeMinor: number }[];
+    /** Extra shops (step 10): present only when the event has some; visible products only. */
+    shops?: { slug: string; name: L10n; productIds: string[]; accessCode: boolean }[];
   };
   pools: SnapshotPool[];
   products: SnapshotProduct[];

@@ -431,11 +431,20 @@ func (s *Service) preflight(ctx context.Context, org string) error {
 	}
 	now := s.now()
 	for _, r := range near {
-		busy := now.Before(*r.OpensAt) // its pre-queue is open
-		if !busy && s.Redis != nil {
+		// Step 10 review (M7): only fans actually waiting now block a rehearsal: a draw in progress,
+		// fans in an open pre-queue, unexpired shopping passes, or a line whose admitter ticked in
+		// the last 2 minutes. A stale line (a paused or abandoned sale) and an empty pre-queue
+		// window no longer block every rehearsal on the platform.
+		busy := false
+		if s.Redis != nil {
 			if c, err := queue.CountsOf(ctx, s.Redis, r.OrganiserID, r.EventID, r.SaleID, now); err == nil {
-				busy = c.State == "shuffling" || c.Prequeue+c.Line+c.Slow+c.Active > 0
+				busy = c.State == "shuffling" || c.Active > 0 || (now.Before(*r.OpensAt) && c.Prequeue > 0)
+				if !busy && c.Line+c.Slow > 0 {
+					busy = queue.TickedSince(ctx, s.Redis, r.OrganiserID, r.EventID, r.SaleID, now.Add(-2*time.Minute))
+				}
 			}
+		} else {
+			busy = now.Before(*r.OpensAt)
 		}
 		if busy {
 			return apperr.New(http.StatusConflict, apperr.SimBusy, "A real sale on this platform has fans in its waiting room. Rehearse when it is over.", true).With("reason", "real_sale_live")

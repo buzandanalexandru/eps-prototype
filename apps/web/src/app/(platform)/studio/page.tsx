@@ -6,6 +6,8 @@ import { eventReadiness } from "@/lib/catalogue/readiness";
 import { requireStudio, studioTx } from "@/lib/studio/context";
 import { lt } from "@/lib/studio/text";
 import { Card } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { setMarketplaceListedAction } from "./actions";
 
 export const metadata = { title: "Studio" };
 
@@ -13,14 +15,17 @@ export default async function StudioPage() {
   const s = await requireStudio();
   const t = await getTranslations("studio");
   const locale = await getLocale();
-  const { brands, events } = await studioTx(s, async (c) => {
+  const tg = await getTranslations("growth");
+  const { brands, events, listed } = await studioTx(s, async (c) => {
     const brands = await listBrands(c);
     const evs = await listEvents(c, { limit: PAGE_SIZE });
     // One batch of queries for every event's readiness (no query per event).
     const graphs = new Map((await loadEventGraphs(c, evs.map((e) => e.id))).map((g) => [g.event.id, g]));
     const events = evs.map((e) => ({ ...e, problems: eventReadiness(graphs.get(e.id)!).length }));
-    return { brands, events };
+    const listed = (await c.query<{ marketplace_listed: boolean }>("select marketplace_listed from control.organisers where id = $1", [s.active.id])).rows[0]?.marketplace_listed ?? true;
+    return { brands, events, listed };
   });
+  const admin = s.active.role === "owner" || s.active.role === "admin";
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-bold">{t("title")}</h1>
@@ -59,6 +64,22 @@ export default async function StudioPage() {
               </li>
             ))}
           </ul>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-semibold">{tg("marketplaceTitle")}</h2>
+        <p className="text-sm" data-testid="marketplace-listed" data-listed={listed ? "yes" : "no"}>
+          {listed ? tg("marketplaceOn") : tg("marketplaceOff")}{" "}
+          <Link href="/marketplace" className="text-primary hover:underline">
+            /marketplace
+          </Link>
+        </p>
+        {admin && (
+          <form action={setMarketplaceListedAction.bind(null, !listed)}>
+            <Button type="submit" size="sm" variant="outline" data-testid="marketplace-toggle">
+              {listed ? tg("marketplaceUnlist") : tg("marketplaceList")}
+            </Button>
+          </form>
         )}
       </Card>
     </section>

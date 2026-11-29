@@ -51,6 +51,10 @@ export type ShopEvent = {
   days: { date: string; opens: string; closes: string }[];
   lineup: { date: string; artist: string; stage: string; starts: string; sample?: boolean }[];
   products: ShopProduct[];
+  /** Step 10: the event's extra shop this page sells in (null or absent: the main shop). */
+  channel?: { slug: string; name: Localized; accessCode: boolean } | null;
+  /** Step 10: the event's extra shops (published shops only), for links. */
+  shops?: { slug: string; name: Localized; accessCode: boolean }[];
   /** Published shops only: the live snapshot this view was built from, and its pools' capacities. */
   sale?: {
     snapshotId: string;

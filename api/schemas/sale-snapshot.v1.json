@@ -362,6 +362,57 @@
               }
             }
           }
+        },
+        "shops": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "Extra shops of the event (step 10): each sells a subset of the event's visible products from the same pools at /s/<brand>/<locale>/e/<event>/<slug>; an access-only shop (accessCode) lists none and sells the hidden products its access codes unlock.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slug",
+              "name",
+              "productIds",
+              "accessCode"
+            ],
+            "properties": {
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+              },
+              "name": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ro",
+                  "en"
+                ],
+                "properties": {
+                  "ro": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "en": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              },
+              "productIds": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "accessCode": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     },

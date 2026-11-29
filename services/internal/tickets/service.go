@@ -242,7 +242,7 @@ func (s *Service) IssueTx(ctx context.Context, tx pgx.Tx, orderID string) (int, 
 	}
 	if len(ids) > 0 {
 		if _, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: "order.issued", OrganiserID: o.OrganiserID, EventID: o.EventID,
-			Payload: map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "ticketIds": ids}}); err != nil {
+			Payload: map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "ticketIds": ids, "kind": o.Kind, "simulated": o.Rehearsal}}); err != nil {
 			return 0, err
 		}
 		issuedC.Add(int64(len(ids)))
