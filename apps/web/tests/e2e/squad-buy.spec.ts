@@ -5,6 +5,7 @@
 import { devices, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { expect, expectNoHorizontalScroll, onboard, signInFreshUser, test, uniqueSlug } from "./fixtures";
 import { createSellableEvent } from "./shop-helpers";
+import { openBuilder } from "./builder-helpers";
 import { GALAXIA, expectOrderState, giveDetails, pressPay } from "./checkout-helpers";
 import { nameTicket } from "./ticket-helpers";
 
@@ -154,11 +155,13 @@ test("A seat link that is not valid shows nothing of the squad", async ({ page }
   await expectNoHorizontalScroll(page);
 });
 
-test("The organiser switches squad buy and sets its window per event in Studio", async ({ page }, info) => {
+test("The organiser switches squad buy and sets its window per event in Studio; the shop follows the publish", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "desktop", "a Studio form: one project is enough");
+  test.setTimeout(180_000);
   await signInFreshUser(page);
-  await onboard(page);
-  const { eventUrl } = await createSellableEvent(page, uniqueSlug("squad"));
+  const { brandSlug } = await onboard(page);
+  const eventSlug = uniqueSlug("squad");
+  const { eventUrl } = await createSellableEvent(page, eventSlug);
   await page.goto(eventUrl);
   // New events start with squad buy on, for 30 minutes.
   await expect(page.getByTestId("squad-summary")).toHaveText("On · squads hold their seats for 30 minutes");
@@ -173,4 +176,33 @@ test("The organiser switches squad buy and sets its window per event in Studio",
   await page.reload();
   await expect(page.getByTestId("squad-enabled")).not.toBeChecked();
   await expect(page.getByTestId("squad-window")).toHaveValue("45");
+  // Published off: the shop offers no squad (rules.squad is not in the snapshot).
+  const pick = async (fan: Page) => {
+    await fan.goto(`/s/${brandSlug}/en/e/${eventSlug}`);
+    await expect(fan.getByTestId("shop-tickets")).toHaveAttribute("data-availability", "ok");
+    const ga = fan.locator("[data-testid=ticket-card]").filter({ has: fan.getByRole("heading", { name: "General Access", exact: true }) });
+    for (let i = 0; i < 2; i++) await ga.getByTestId("plus").click();
+    await expect(fan.getByTestId("continue")).toBeVisible();
+  };
+  await openBuilder(page);
+  await page.getByTestId("tab-publish").click();
+  await page.getByTestId("publish").click();
+  await expect(page.getByTestId("publish-message")).toHaveText("Version 1 is live.");
+  const fan = await (await browser.newContext()).newPage();
+  await pick(fan);
+  await expect(fan.getByTestId("squad-buy")).toHaveCount(0);
+  // Switched on and published again: the next version carries squad buy and its window.
+  await page.goto(eventUrl);
+  await page.getByTestId("squad-form").getByTestId("squad-enabled").check();
+  await page.getByTestId("squad-form").getByRole("button", { name: "Save squad buy" }).click();
+  await expect(page.getByTestId("squad-summary")).toHaveText("On · squads hold their seats for 45 minutes");
+  await openBuilder(page);
+  await page.getByTestId("tab-publish").click();
+  await page.getByTestId("publish").click();
+  await expect(page.getByTestId("publish-message")).toContainText("is live");
+  await pick(fan);
+  await expect(fan.getByTestId("squad-buy")).toBeVisible();
+  await fan.getByTestId("squad-buy").click();
+  await expect(fan.getByTestId("squad-start-rules")).toContainText("45 minutes");
+  await fan.context().close();
 });

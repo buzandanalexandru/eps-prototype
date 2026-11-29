@@ -12,6 +12,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/salestest"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 )
 
 func (r *rig) attemptCount(t *testing.T, orderID string) int {
@@ -53,6 +54,18 @@ func TestFriendPaysInFull(t *testing.T) {
 	})
 	if holder != friend.ID {
 		t.Fatalf("ticket held by %q, want the friend", holder)
+	}
+	// The leader's wallet does not hold the friend's ticket.
+	trip, err := r.tickets.TripOf(context.Background(), tickets.Holder{ID: leader.ID, Kind: "account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range trip.Events {
+		for _, it := range ev.Items {
+			if it.OrderID == j.OrderID {
+				t.Fatal("the friend's ticket is in the leader's wallet")
+			}
+		}
 	}
 	// The friend's own squad view (a member): states only, no names.
 	mv := r.view(t, friend, c.Squad.ID)
@@ -248,23 +261,37 @@ func TestDoubleClickOneCharge(t *testing.T) {
 	}
 }
 
-// Scenario "Price steps up during the squad": friends still pay the price the squad was held at.
+// Scenario "Price steps up during the squad": one snapshot whose ladder steps up after 3 sold; the
+// squad was held at the first step, friends pay it after the step, a new solo order pays the next.
 func TestPriceLockedAtHoldTime(t *testing.T) {
 	r := newRig(t, 100)
-	r.price = 30000
-	r.publish(t)
+	r.sale.Publish(t, func(doc map[string]any) {
+		doc["rules"].(map[string]any)["squad"] = map[string]any{"enabled": true, "windowMinutes": 30}
+		for _, p := range doc["products"].([]any) {
+			pm := p.(map[string]any)
+			if pm["productId"] == salestest.ProductGA {
+				three := 3
+				pm["priceSteps"] = []any{
+					map[string]any{"index": 0, "mode": "by_sales", "fromAt": nil, "afterSold": nil, "faceMinor": 30000, "allInMinor": 30750, "fanFeeMinor": 750, "organiserNetMinor": 30000},
+					map[string]any{"index": 1, "mode": "by_sales", "fromAt": nil, "afterSold": three, "faceMinor": 35000, "allInMinor": 35875, "fanFeeMinor": 875, "organiserNetMinor": 35000},
+				}
+			}
+		}
+	})
 	leader, c := r.active(t, 2)
-	held := c.Squad.UnitAllInMinor
-	r.price = 35000
-	r.publish(t)
+	if c.Squad.UnitAllInMinor != 30750 {
+		t.Fatalf("held at %d", c.Squad.UnitAllInMinor)
+	}
+	// Three more sold: the ladder is at 350 RON now.
+	solo := r.sale.Hold(t, salestest.Buyer(), checkout.Item{ProductID: salestest.ProductGA, Qty: 3})
+	r.complete(t, solo.ID)
 	j := r.join(t, salestest.Buyer(), r.links(t, leader, c.Squad.ID)[2], "Bo")
 	o := r.order(t, j.OrderID)
-	if o.TotalMinor != held || o.Lines[0].UnitFaceMinor != 30000 {
-		t.Fatalf("friend pays %d (face %d), squad held at %d", o.TotalMinor, o.Lines[0].UnitFaceMinor, held)
+	if o.TotalMinor != 30750 || o.Lines[0].UnitFaceMinor != 30000 {
+		t.Fatalf("friend pays %d (face %d), squad held at 30750", o.TotalMinor, o.Lines[0].UnitFaceMinor)
 	}
-	// A new solo order pays the new price.
-	solo := r.sale.Hold(t, salestest.Buyer(), checkout.Item{ProductID: salestest.ProductGA, Qty: 1})
-	if solo.Lines[0].UnitFaceMinor != 35000 {
-		t.Fatalf("solo face %d", solo.Lines[0].UnitFaceMinor)
+	next := r.sale.Hold(t, salestest.Buyer(), checkout.Item{ProductID: salestest.ProductGA, Qty: 1})
+	if next.Lines[0].UnitFaceMinor != 35000 {
+		t.Fatalf("solo face %d after the step", next.Lines[0].UnitFaceMinor)
 	}
 }

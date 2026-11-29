@@ -12,6 +12,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/onsaletest"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/salestest"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
 )
 
@@ -197,5 +198,17 @@ func TestSimulatedFanRefused(t *testing.T) {
 	b.Sim = &checkout.SimBuyer{Rehearsal: r.sale.Event, Run: "run"}
 	if _, err := r.svc.Create(context.Background(), b, r.request(2, "Bot"), ""); code(err) != apperr.SimRefused {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A rehearsal snapshot never offers squad buy, whatever its source event says (step 6 rules).
+func TestRehearsalSnapshotOffersNoSquads(t *testing.T) {
+	on := &snapshot.Snapshot{Rules: snapshot.Rules{Squad: &snapshot.SquadRule{Enabled: true, WindowMinutes: 45}}}
+	if squad.Window(on) != 45 {
+		t.Fatalf("window %d", squad.Window(on))
+	}
+	on.Rehearsal = true
+	if squad.Window(on) != 0 {
+		t.Fatal("a rehearsal offers squads")
 	}
 }
