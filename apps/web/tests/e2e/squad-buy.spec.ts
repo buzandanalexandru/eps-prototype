@@ -190,8 +190,11 @@ test("The organiser switches squad buy and sets its window per event in Studio; 
   await expect(page.getByTestId("squad-window")).toHaveValue("45");
   // Published off: the shop offers no squad (rules.squad is not in the snapshot).
   const pick = async (fan: Page) => {
-    await fan.goto(`/s/${brandSlug}/en/e/${eventSlug}`);
-    await expect(fan.getByTestId("shop-tickets")).toHaveAttribute("data-availability", "ok");
+    // Right after a publish the cached page may still be the previous version for one request.
+    await expect(async () => {
+      await fan.goto(`/s/${brandSlug}/en/e/${eventSlug}`);
+      await expect(fan.getByTestId("shop-tickets")).toHaveAttribute("data-availability", "ok", { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     const ga = fan.locator("[data-testid=ticket-card]").filter({ has: fan.getByRole("heading", { name: "General Access", exact: true }) });
     for (let i = 0; i < 2; i++) await ga.getByTestId("plus").click();
     await expect(fan.getByTestId("continue")).toBeVisible();
