@@ -15,16 +15,18 @@ type Entry = { id: string; state: string; position: number; authorisedMinor: num
 
 const btn = "inline-flex min-h-11 items-center justify-center rounded-[var(--eps-radius)] px-4 py-2 text-sm font-semibold disabled:opacity-50";
 
-// One fetch per event and page view (the CDN keeps the answer 2 seconds).
-const cache = new Map<string, Promise<ResaleListing[]>>();
+// One fetch per event at a time (several product cards share it); the CDN keeps the answer 2
+// seconds, so the cards refresh every 5 seconds while the page is visible.
+const inflight = new Map<string, Promise<ResaleListing[]>>();
 export function resaleListings(eventId: string): Promise<ResaleListing[]> {
-  let p = cache.get(eventId);
+  let p = inflight.get(eventId);
   if (!p) {
     p = fetch(`/api/public/events/${eventId}/resale`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { listings: [] }))
       .then((j: { listings?: ResaleListing[] }) => j.listings ?? [])
-      .catch(() => []);
-    cache.set(eventId, p);
+      .catch(() => [] as ResaleListing[])
+      .finally(() => setTimeout(() => inflight.delete(eventId), 1000));
+    inflight.set(eventId, p);
   }
   return p;
 }
@@ -39,9 +41,15 @@ export function ResaleOffers({ event, product, instance, soldOut, labels, locale
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void resaleListings(event.id).then((l) => live && setListings(l));
+    const load = () => {
+      if (document.visibilityState === "visible") void resaleListings(event.id).then((l) => live && setListings(l));
+    };
+    const first = setTimeout(load, 0);
+    const every = setInterval(load, 5000);
     return () => {
       live = false;
+      clearTimeout(first);
+      clearInterval(every);
     };
   }, [event.id]);
   const mine = (listings ?? []).filter((l) => l.productId === product.id && (!instance || !l.instance || l.instance === instance));

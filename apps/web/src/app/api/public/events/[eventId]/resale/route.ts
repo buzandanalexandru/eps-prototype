@@ -46,6 +46,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
   const parsed = answer.safeParse(await res.json().catch(() => null));
   if (!parsed.success || parsed.data.eventId !== eventId) return problem(503, "unavailable");
   return Response.json(parsed.data, {
-    headers: { "Cache-Control": "public, max-age=2, s-maxage=2, stale-while-revalidate=10", "X-Content-Type-Options": "nosniff" },
+    headers: { "Cache-Control": "public, max-age=2, s-maxage=2, stale-while-revalidate=3", "X-Content-Type-Options": "nosniff" },
   });
 }
