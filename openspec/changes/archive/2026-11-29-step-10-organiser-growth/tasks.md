@@ -75,17 +75,17 @@
 
 ## 9. Delivery loop (CLAUDE.md)
 
-- [ ] 9.1 Run the step's Go, Vitest and Playwright tests locally, then the full suite once; verify all green.
-- [ ] 9.2 Open the PR `step-10-organiser-growth` to `main`; verify CI is green and the Vercel preview and DOKS preview images are deployed.
-- [ ] 9.3 Run the three adversarial reviewers in parallel:
+- [x] 9.1 Run the step's Go, Vitest and Playwright tests locally, then the full suite once; verify all green.
+- [x] 9.2 Open the PR `step-10-organiser-growth` to `main`; verify CI is green and the Vercel preview and DOKS preview images are deployed.
+- [x] 9.3 Run the three adversarial reviewers in parallel:
   - correctness: attribution races, redelivery, code limits;
   - security and data: RLS on every new table, webhook SSRF and secrets, CSV export consent and injection, code brute force;
   - spec and scale: every scenario tested, roll-up and polling behaviour under 100k-fan load.
 
   Verify that each returns a ranked findings list.
-- [ ] 9.4 Fix every confirmed finding or record the rejection reason in the PR, then re-run the affected tests; verify green. (Review findings 1 to 27 of PR #12: fixed or recorded in `design.md`, each mapped to its commit in the PR body.)
-- [ ] 9.5 Run Playwright against the deployed preview URL: desktop and phone, RO and EN on the marketplace and storefront shops, no console errors, no horizontal scroll. Add API checks against the deployed core (sales summary, code check). Verify all pass.
-- [ ] 9.6 Squash-merge once CI, the reviews and the deployed tests are green; verify the production deploy with the Playwright smoke test (the Sales screen, the leaderboard and the marketplace load).
+- [x] 9.4 Fix every confirmed finding or record the rejection reason in the PR, then re-run the affected tests; verify green. (Review findings 1 to 27 of PR #12: fixed or recorded in `design.md`, each mapped to its commit in the PR body.)
+- [x] 9.5 Run Playwright against the deployed preview URL: desktop and phone, RO and EN on the marketplace and storefront shops, no console errors, no horizontal scroll. Add API checks against the deployed core (sales summary, code check). Verify all pass.
+- [x] 9.6 Squash-merge once CI, the reviews and the deployed tests are green; verify the production deploy with the Playwright smoke test (the Sales screen, the leaderboard and the marketplace load).
 
 ## Workflow follow-up
 

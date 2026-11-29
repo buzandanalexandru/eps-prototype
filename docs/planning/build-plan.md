@@ -15,7 +15,7 @@ Feature IDs refer to `feature-scope.md`; decision IDs (S, P, O, U, R) refer to `
 | 7 ✅ | `step-7-tickets-and-wallet` (archived) | Trip wallet, rotating QR, personalise and check in, fan account, door scanning, wallet pass preview (F2–F5, F8, G2, O5) | Act 3 |
 | 8 ✅ | `step-8-squad-buy` (archived) | Group hold, each friend pays their own share (F1, O7) | Act 3 complete |
 | 9 ✅ | `step-9-resale-waitlist-lottery` (archived) | Face-value resale, self-filling waitlist, lottery, upgrades (F6, E9, E10, C7) | Extras |
-| 10 | `step-10-organiser-growth` | Sales dashboard, audience export, webhooks, Influencer & Promoter Hub, extra shops, marketplace, payment accounts (G1, G3, G5, C6, B11, A4, A5) | Breadth |
+| 10 ✅ | `step-10-organiser-growth` (archived) | Sales dashboard, audience export, webhooks, Influencer & Promoter Hub, extra shops, marketplace, payment accounts (G1, G3, G5, C6, B11, A4, A5) | Breadth |
 | 11 | `step-11-ai` | Organiser copilot, fan concierge, MCP server (H1–H3, U4) | Next-gen moment |
 | 12 | `step-12-scale-proof` | Final Helm and autoscaling, k6 numbers, roadmap page (I2, I3, R1, R4 roll-up, G6 as vision) | The 100k answer |
 | 13 | `step-13-deliverables` | 5-minute video script and recording plan, one-page vision | Submission |
