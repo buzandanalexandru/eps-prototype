@@ -188,7 +188,11 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, req JoinRequest) (
 			return nil, err
 		}
 	}
-	price := p.PriceSteps[snapshot.ActiveStep(p.PriceSteps, now, 0)].AllInMinor
+	step, err := s.Checkout.CurrentStep(ctx, live, p, now)
+	if err != nil {
+		return nil, err
+	}
+	price := step.AllInMinor
 	_, closes := rule.Open(now)
 	ends := now.Add(Window)
 	if !closes.IsZero() && closes.Before(ends) {
@@ -346,11 +350,7 @@ func (s *Service) Leave(ctx context.Context, b checkout.Buyer, eventID, entryID 
 	if err != nil {
 		return nil, err
 	}
-	if pr := s.Providers[provider]; pr != nil {
-		if _, err := pr.Void(context.WithoutCancel(ctx), auth); err != nil {
-			s.log().Warn("waitlist void failed", "entry", entryID, "error", err.Error())
-		}
-	}
+	s.void(ctx, org, entryID, provider, auth)
 	leftC.Inc()
 	return s.mine(ctx, org, b.ID, eventID, product, inst)
 }

@@ -148,7 +148,7 @@ func (s *Service) ProductSold(ctx context.Context, org, eventID string) (map[str
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select l.product_id::text, sum(l.qty)::bigint from sales.order_lines l
 			join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
-			where o.event_id = $1 and o.state in ('paid', 'issued') group by l.product_id`, eventID)
+			where o.event_id = $1 and o.state in ('paid', 'issued') and o.kind <> 'resale' group by l.product_id`, eventID)
 		if err != nil {
 			return err
 		}
@@ -164,6 +164,23 @@ func (s *Service) ProductSold(ctx context.Context, org, eventID string) (map[str
 		return rows.Err()
 	})
 	return out, err
+}
+
+// CurrentStep is a product's price step now, with the real units sold for a ladder by sales (as a
+// hold prices it; step 9 review 8: upgrades, waitlist pre-authorisations and lottery prices).
+func (s *Service) CurrentStep(ctx context.Context, live *snapshot.Snapshot, p *snapshot.Product, now time.Time) (snapshot.PriceStep, error) {
+	if p == nil || len(p.PriceSteps) == 0 {
+		return snapshot.PriceStep{}, errors.New("checkout: product has no price")
+	}
+	var sold int64
+	if ladderBySold(live) {
+		m, err := s.ProductSold(ctx, live.OrganiserID, live.EventID)
+		if err != nil {
+			return snapshot.PriceStep{}, err
+		}
+		sold = m[p.ProductID]
+	}
+	return p.PriceSteps[snapshot.ActiveStep(p.PriceSteps, now, sold)], nil
 }
 
 // stored is what an idempotency record keeps for order creation.

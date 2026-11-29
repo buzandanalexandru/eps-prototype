@@ -182,7 +182,7 @@ func (r *Rig) CompleteWith(t *testing.T, orderID, plan string, amount int64) che
 	t.Helper()
 	ref := uuid.NewString()
 	r.Exec(t, `insert into sales.payment_attempts (id, organiser_id, purpose, order_id, buyer_id, provider, provider_key, method, plan, amount_minor, currency, state, deadline_at)
-		select $1, organiser_id, 'order', id, buyer_id, 'a', $1::text, 'hosted_card', $3, case when $4::bigint > 0 then $4::bigint else greatest(total_minor, 1) end, currency, 'succeeded', now()
+		select $1::uuid, organiser_id, 'order', id, buyer_id, 'a', $1::text, 'hosted_card', $3::text, case when $4::bigint > 0 then $4::bigint else greatest(total_minor, 1) end, currency, 'succeeded', now()
 		from sales.orders where id = $2`, ref, orderID, plan, amount)
 	out, err := r.Env.Svc.Complete(context.Background(), r.Sale.Org, orderID, ref, "test payment", nil)
 	if err != nil {

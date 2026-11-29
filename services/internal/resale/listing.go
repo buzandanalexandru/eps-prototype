@@ -13,6 +13,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/outbox"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
@@ -70,6 +71,14 @@ func (s *Service) List(ctx context.Context, h tickets.Holder, ticketID string, p
 		face, err := FaceTx(ctx, tx, t.ID)
 		if err != nil {
 			return err
+		}
+		// Review 23: a ticket is resold in the currency it was bought in.
+		var cur string
+		if err := tx.QueryRow(ctx, "select currency from sales.orders where id = $1", t.OrderID).Scan(&cur); err != nil {
+			return err
+		}
+		if cur != live.Currency {
+			return BlockedProblem("currency")
 		}
 		fee := rule.FeeMinor
 		if price < 1 || price > face || price <= fee {
@@ -202,19 +211,27 @@ type PublicListing struct {
 	FaceMinor  int64   `json:"faceMinor"`
 }
 
+// PublicPerProduct is how many listings the shop shows per product and day (review 18): the
+// cheapest; a buyer who loses one race takes the next.
+const PublicPerProduct = 10
+
 // Public is an event's listings on offer now (none held by a buyer, none the waitlist has first
-// call on), cheapest first, at most 200.
+// call on), cheapest first, the cheapest PublicPerProduct of each product and day. None while
+// resale is closed (review 5).
 func (s *Service) Public(ctx context.Context, eventID string) (*snapshot.Snapshot, []PublicListing, error) {
 	live, rule, err := s.Policy(ctx, eventID)
-	if err != nil || live == nil || rule == nil || !rule.Enabled || live.Rehearsal {
+	if err != nil || OpenProblem(live, rule, s.now()) != nil {
 		return live, []PublicListing{}, err
 	}
 	out := []PublicListing{}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, live.OrganiserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select l.id::text, l.product_id::text, l.instance_id, l.price_minor, l.face_minor from sales.resale_listings l
+		rows, err := tx.Query(ctx, `select id, product_id, instance_id, price_minor, face_minor from (
+			select l.id::text as id, l.product_id::text as product_id, l.instance_id, l.price_minor, l.face_minor, l.created_at,
+				row_number() over (partition by l.product_id, l.instance_id order by l.price_minor, l.created_at) as n
+			from sales.resale_listings l
 			where l.event_id = $1 and l.state = 'listed' and not l.waitlist_pending
-			and not exists (select 1 from sales.orders o where o.id = l.order_id and o.state in ('held', 'paying', 'payment_failed'))
-			order by l.price_minor, l.created_at limit 200`, eventID)
+			and not exists (select 1 from sales.orders o where o.id = l.order_id and o.state in ('held', 'paying', 'payment_failed'))) x
+			where n <= $2 order by price_minor, created_at`, eventID, PublicPerProduct)
 		if err != nil {
 			return err
 		}
@@ -339,3 +356,127 @@ func (s *Service) Moved(ctx context.Context, tx pgx.Tx, holder string) ([]ticket
 }
 
 var _ = apperr.New
+
+var closedC = metrics.NewCounter("eps_resale_closed_total", "Resale listings withdrawn because resale closed or was switched off.")
+
+// CloseSweep withdraws the listings of events whose resale has closed or was switched off (review
+// 5): state closed, reason resale_closed (or resale_off), the ticket valid again for its seller
+// with a "lifted" row the door syncs, and any waitlist allocation on it put back in line. A
+// listing a buyer's live order holds is left until that order ends (a payment after the close is
+// refunded by the sale's check). The worker runs it every 30 seconds; it returns how many it closed.
+func (s *Service) CloseSweep(ctx context.Context) (int, error) {
+	type ev struct{ org, id string }
+	var evs []ev
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, "", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "select organiser_id::text, event_id::text from sales.resale_listed_events(500)")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e ev
+			if err := rows.Scan(&e.org, &e.id); err != nil {
+				return err
+			}
+			evs = append(evs, e)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var first error
+	for _, e := range evs {
+		live, rule, err := s.Policy(ctx, e.id)
+		if err != nil {
+			first = errors.Join(first, err)
+			continue
+		}
+		p := OpenProblem(live, rule, s.now())
+		if p == nil || p.Code == CodeNotOpen {
+			continue
+		}
+		reason := "resale_closed"
+		if p.Code == CodeOff {
+			reason = "resale_off"
+		}
+		k, err := s.closeEvent(ctx, e.org, e.id, reason)
+		n += k
+		if err != nil {
+			first = errors.Join(first, err)
+		}
+	}
+	if n > 0 {
+		closedC.Add(int64(n))
+		s.log().Info("resale listings closed", "listings", n)
+	}
+	return n, first
+}
+
+func (s *Service) closeEvent(ctx context.Context, org, event, reason string) (int, error) {
+	var ids []string
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "select ticket_id::text from sales.resale_listings where event_id = $1 and state = 'listed' order by created_at limit 500", event)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, ticketID := range ids {
+		closed := false
+		err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+			// Lock order: the ticket, then its listing.
+			t, err := tickets.LoadTx(ctx, tx, ticketID, true)
+			if err != nil {
+				return err
+			}
+			var id string
+			var order *string
+			err = tx.QueryRow(ctx, "select id::text, order_id::text from sales.resale_listings where ticket_id = $1 and state = 'listed' for update", t.ID).Scan(&id, &order)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if held, err := heldBy(ctx, tx, order); err != nil || held != "" {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `update sales.resale_listings set state = 'closed', end_reason = $2, waitlist_pending = false, ended_at = now(), updated_at = now()
+				where id = $1`, id, reason); err != nil {
+				return err
+			}
+			// A waitlist allocation that had claimed it (no order yet) goes back in line.
+			if _, err := tx.Exec(ctx, `update sales.waitlist_entries set state = 'waiting', listing_id = null, order_id = null, allocating_at = null, updated_at = now()
+				where listing_id = $1 and state = 'allocating'`, id); err != nil {
+				return err
+			}
+			if _, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: "resale.closed", OrganiserID: org, EventID: event,
+				Payload: map[string]any{"listingId": id, "ticketId": t.ID, "reason": reason}}); err != nil {
+				return err
+			}
+			closed = true
+			return liftTx(ctx, tx, t, reason)
+		})
+		if err != nil {
+			return n, err
+		}
+		if closed {
+			n++
+		}
+	}
+	return n, nil
+}
