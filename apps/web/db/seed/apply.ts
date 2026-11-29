@@ -296,6 +296,9 @@ export async function applySeed(
     }
     out.push(
       await withTx(pool, { organiserId: id }, async (c) => {
+        // Two seed runs of one organiser at once (CI runs test files in parallel) take turns, so
+        // their event and storefront updates never wait on each other in a cycle.
+        await c.query("select pg_advisory_xact_lock(hashtext('eps-seed:' || $1::text))", [id]);
         const r = await applyCatalogue(c, o, { now, userId });
         const notReady = r.events.filter((e) => e.problems.length);
         if (notReady.length) {
