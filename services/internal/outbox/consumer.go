@@ -12,6 +12,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/redisx"
 )
 
@@ -36,6 +37,25 @@ type Consumer struct {
 	// handlers that are safe in any order (step 7's issuer recomputes from the order's truth under
 	// its row lock).
 	Parallel int
+	// Batch, when set, handles all new entries of one read at once (step 10's roll-up); on an error
+	// each entry is handled on its own with Handle.
+	Batch func(ctx context.Context, es []Envelope) error
+	// MaxDeliveries is how often an entry is tried before it goes to the dead-letter stream and is
+	// acknowledged (default 5), so one entry that always fails never blocks the pending list.
+	MaxDeliveries int64
+}
+
+// ErrPermanent marks a handler error that retrying cannot fix: the entry is dead-lettered at once.
+var ErrPermanent = errors.New("outbox: permanent")
+
+var (
+	deadLettered = metrics.NewCounter("eps_outbox_dead_lettered_total", "Stream entries given up after their tries (or a permanent error) and moved to the dead-letter stream.")
+)
+
+// DeadStreamKey is the dead-letter stream of a topic and group.
+func DeadStreamKey(topic, group string) string {
+	k, _ := redisx.PlatformKey("stream", "dead", topic, group)
+	return k
 }
 
 func (c *Consumer) dedupKey(id string) string {
@@ -110,8 +130,13 @@ func (c *Consumer) ReadOnce(ctx context.Context, count int64) (int, error) {
 	return handled, nil
 }
 
-// handleAll handles entries in order, or Parallel at a time.
+// handleAll handles entries in order, or Parallel at a time, or as one batch.
 func (c *Consumer) handleAll(ctx context.Context, stream string, msgs []redis.XMessage) int {
+	if c.Batch != nil && len(msgs) > 1 {
+		if n, ok := c.handleBatch(ctx, stream, msgs); ok {
+			return n
+		}
+	}
 	if c.Parallel <= 1 || len(msgs) <= 1 {
 		n := 0
 		for _, m := range msgs {
@@ -153,7 +178,10 @@ func (c *Consumer) handle(ctx context.Context, stream string, m redis.XMessage) 
 		if c.Log != nil {
 			c.Log.Warn("consumer: handler failed", "group", c.Group, "type", e.Type, "error", err.Error())
 		}
-		return false // stays pending: retried later
+		if errors.Is(err, ErrPermanent) || c.tries(ctx, stream, m.ID) >= c.maxDeliveries() {
+			c.deadLetter(ctx, stream, m, e, err)
+		}
+		return false // stays pending: retried later (unless dead-lettered)
 	}
 	_ = c.Redis.XAck(ctx, stream, c.Group, m.ID).Err()
 	return ran
@@ -176,4 +204,71 @@ func (c *Consumer) Run(ctx context.Context) {
 			time.Sleep(time.Second)
 		}
 	}
+}
+
+func (c *Consumer) maxDeliveries() int64 {
+	if c.MaxDeliveries > 0 {
+		return c.MaxDeliveries
+	}
+	return 5
+}
+
+// tries is how often the group delivered an entry (XPENDING's delivery count).
+func (c *Consumer) tries(ctx context.Context, stream, id string) int64 {
+	p, err := c.Redis.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: stream, Group: c.Group, Start: id, End: id, Count: 1}).Result()
+	if err != nil || len(p) == 0 {
+		return 0
+	}
+	return p[0].RetryCount
+}
+
+// deadLetter moves an entry that keeps failing to the group's dead-letter stream (kept to 10,000)
+// and acknowledges it, with a warning naming it.
+func (c *Consumer) deadLetter(ctx context.Context, stream string, m redis.XMessage, e Envelope, cause error) {
+	raw, _ := m.Values["env"].(string)
+	_ = c.Redis.XAdd(ctx, &redis.XAddArgs{Stream: DeadStreamKey(c.Topic, c.Group), MaxLen: 10000, Approx: true,
+		Values: map[string]any{"env": raw, "error": cause.Error(), "id": m.ID}}).Err()
+	_ = c.Redis.XAck(ctx, stream, c.Group, m.ID).Err()
+	deadLettered.Inc()
+	if c.Log != nil {
+		c.Log.Warn("consumer: entry dead-lettered", "group", c.Group, "type", e.Type, "event", e.ID, "organiser", e.OrganiserID, "error", cause.Error())
+	}
+}
+
+// handleBatch handles the new entries of a read with Batch; false sends them through one by one.
+func (c *Consumer) handleBatch(ctx context.Context, stream string, msgs []redis.XMessage) (int, bool) {
+	var es []Envelope
+	var ids []string
+	for _, m := range msgs {
+		raw, _ := m.Values["env"].(string)
+		var e Envelope
+		if json.Unmarshal([]byte(raw), &e) != nil || (c.Organiser != "" && e.OrganiserID != c.Organiser) {
+			_ = c.Redis.XAck(ctx, stream, c.Group, m.ID).Err()
+			continue
+		}
+		if seen, err := c.Seen(ctx, e.ID); err != nil {
+			return 0, false
+		} else if seen {
+			_ = c.Redis.XAck(ctx, stream, c.Group, m.ID).Err()
+			continue
+		}
+		es = append(es, e)
+		ids = append(ids, m.ID)
+	}
+	if len(es) == 0 {
+		return 0, true
+	}
+	if err := c.Batch(ctx, es); err != nil {
+		if c.Log != nil {
+			c.Log.Warn("consumer: batch failed, one by one", "group", c.Group, "entries", len(es), "error", err.Error())
+		}
+		return 0, false
+	}
+	pipe := c.Redis.Pipeline()
+	for i, e := range es {
+		pipe.Set(ctx, c.dedupKey(e.ID), "1", DedupTTL)
+		pipe.XAck(ctx, stream, c.Group, ids[i])
+	}
+	_, _ = pipe.Exec(ctx)
+	return len(es), true
 }

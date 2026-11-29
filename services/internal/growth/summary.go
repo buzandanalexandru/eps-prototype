@@ -3,6 +3,7 @@ package growth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -70,6 +71,16 @@ const Timezone = "Europe/Bucharest"
 // Summary reads an event's figures from the roll-up (and its order states from the orders); an
 // event without figures is an empty summary in its currency.
 func (s *Service) Summary(ctx context.Context, org, eventID, currency string, simulated bool) (*Summary, error) {
+	return s.SummaryView(ctx, org, eventID, currency, simulated, false)
+}
+
+type stateCache struct {
+	at     time.Time
+	counts map[string]int64
+}
+
+// SummaryView is Summary; leaderboard only reads totals and promoters (the leaderboard's poll).
+func (s *Service) SummaryView(ctx context.Context, org, eventID, currency string, simulated, leaderboard bool) (*Summary, error) {
 	out := &Summary{EventID: eventID, Currency: currency, IncludesSimulated: simulated, ByProduct: []Row{}, ByDay: []Row{}, ByShop: []Row{}, Promoters: []PromoterRow{},
 		States: map[string]int64{}, UpdatedAt: s.now().UTC()}
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
@@ -108,6 +119,9 @@ func (s *Service) Summary(ctx context.Context, org, eventID, currency string, si
 		}); err != nil {
 			return err
 		}
+		if leaderboard {
+			goto promoters
+		}
 		if err := scan(`select product_id::text, `+sums+` `+where+` and kind = 'sale' and product_id is not null group by product_id having sum(orders) <> 0 or sum(gross_minor) <> 0 order by product_id`, args, func(k string, f Figures) {
 			out.ByProduct = append(out.ByProduct, Row{k, f})
 		}); err != nil {
@@ -123,6 +137,7 @@ func (s *Service) Summary(ctx context.Context, org, eventID, currency string, si
 		}); err != nil {
 			return err
 		}
+	promoters:
 		rows, err := tx.Query(ctx, `select p.id::text, p.name, p.kind, `+sums+` from sales.promoters p
 			left join sales.rollup_hourly r on r.organiser_id = p.organiser_id and r.promoter_id = p.id and r.event_id = $1 and r.currency = $2
 				and (not r.simulated or $3) and r.kind = 'sale' and r.product_id is null
@@ -142,20 +157,37 @@ func (s *Service) Summary(ctx context.Context, org, eventID, currency string, si
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		st, err := tx.Query(ctx, `select state, count(*) from sales.orders where event_id = $1 and kind = 'sale' group by state`, eventID)
+		if leaderboard {
+			return nil
+		}
+		// Other states as counts: cached 10 s per event (step 10 review: not a count of every order
+		// on every poll), with the event's rehearsals when simulated sales are included.
+		key := org + "|" + eventID + "|" + strconv.FormatBool(simulated)
+		if c, ok := s.states.Load(key); ok && time.Since(c.(stateCache).at) < 10*time.Second {
+			out.States = c.(stateCache).counts
+			return nil
+		}
+		st, err := tx.Query(ctx, `select state, count(*) from sales.orders where kind = 'sale' and (event_id = $1 or ($2 and event_id in
+			(select event_id from sales.sales where rehearsal_of_event = $1))) group by state`, eventID, simulated)
 		if err != nil {
 			return err
 		}
 		defer st.Close()
+		counts := map[string]int64{}
 		for st.Next() {
 			var k string
 			var n int64
 			if err := st.Scan(&k, &n); err != nil {
 				return err
 			}
-			out.States[k] = n
+			counts[k] = n
 		}
-		return st.Err()
+		if err := st.Err(); err != nil {
+			return err
+		}
+		out.States = counts
+		s.states.Store(key, stateCache{at: time.Now(), counts: counts})
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -174,12 +206,18 @@ type Payout struct {
 	// Status: scheduled (the current week, or the week just ended until its Wednesday) or
 	// paid_simulated. No money moves.
 	Status string `json:"status"`
+	// Adjusts names the paid week a later change belongs to (step 10 review: a paid week is frozen;
+	// a refund or late payment after it is its own scheduled line).
+	Adjusts string `json:"adjusts,omitempty"`
 }
 
-// Payouts lists the last 26 weeks with sales, newest first.
+// Payouts lists the last weeks with sales, newest first. A week once paid (simulated) is frozen at
+// its paid amount; a later change to it (a refund, a late payment) is shown as an adjustment line
+// scheduled with the current week.
 func (s *Service) Payouts(ctx context.Context, org string) ([]Payout, error) {
 	out := []Payout{}
 	now := s.now()
+	loc, _ := time.LoadLocation(Timezone)
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select to_char(date_trunc('week', hour at time zone '`+Timezone+`'), 'YYYY-MM-DD'), currency,
 				coalesce(sum(net_minor), 0)::bigint, coalesce(sum(orders), 0)::bigint
@@ -188,13 +226,22 @@ func (s *Service) Payouts(ctx context.Context, org string) ([]Payout, error) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		loc, _ := time.LoadLocation(Timezone)
+		var live []Payout
 		for rows.Next() {
 			var p Payout
 			if err := rows.Scan(&p.WeekStart, &p.Currency, &p.NetMinor, &p.Orders); err != nil {
+				rows.Close()
 				return err
 			}
+			live = append(live, p)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		curStart := now.In(loc)
+		curStart = time.Date(curStart.Year(), curStart.Month(), curStart.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -((int(curStart.Weekday()) + 6) % 7))
+		for _, p := range live {
 			start, err := time.ParseInLocation("2006-01-02", p.WeekStart, loc)
 			if err != nil {
 				return err
@@ -203,12 +250,25 @@ func (s *Service) Payouts(ctx context.Context, org string) ([]Payout, error) {
 			// Paid (simulated) on the Wednesday after the week ends.
 			if now.Before(start.AddDate(0, 0, 9)) {
 				p.Status = "scheduled"
-			} else {
-				p.Status = "paid_simulated"
+				out = append(out, p)
+				continue
 			}
+			p.Status = "paid_simulated"
+			var frozen, forders int64
+			err = tx.QueryRow(ctx, `insert into sales.payout_weeks (organiser_id, week_start, currency, net_minor, orders) values ($1, $2, $3, $4, $5)
+				on conflict (organiser_id, week_start, currency) do update set week_start = excluded.week_start returning net_minor, orders`,
+				org, p.WeekStart, p.Currency, p.NetMinor, p.Orders).Scan(&frozen, &forders)
+			if err != nil {
+				return err
+			}
+			if frozen != p.NetMinor || forders != p.Orders {
+				out = append(out, Payout{WeekStart: curStart.Format("2006-01-02"), WeekEnd: curStart.AddDate(0, 0, 6).Format("2006-01-02"), Currency: p.Currency,
+					NetMinor: p.NetMinor - frozen, Orders: p.Orders - forders, Status: "scheduled", Adjusts: p.WeekStart})
+			}
+			p.NetMinor, p.Orders = frozen, forders
 			out = append(out, p)
 		}
-		return rows.Err()
+		return nil
 	})
 	return out, err
 }

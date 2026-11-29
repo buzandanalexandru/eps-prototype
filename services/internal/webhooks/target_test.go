@@ -90,3 +90,31 @@ func TestClientRefusesPrivateAndNeverFollowsRedirects(t *testing.T) {
 		t.Fatalf("redirect followed: status %d, hits %d", res.StatusCode, hits)
 	}
 }
+
+// Step 10 review (LOW 16, 17): IPv6 only in global unicast (no IPv4-compatible, site-local, Teredo or
+// ORCHID ranges), ports 443 and 8443 only, and the platform's own address only for the demo
+// receiver's path.
+func TestIPv6PortsAndPlatform(t *testing.T) {
+	p := webhooks.Policy{Platform: webhooks.PlatformFrom("93.184.216.34"), Resolver: fakeResolver{"own.example": {"93.184.216.34"}}}
+	ctx := context.Background()
+	for _, u := range []string{"https://[::7f00:1]/x", "https://[fec0::1]/x", "https://[2001::1]/x", "https://[2001:10::1]/x", "https://[fc00::1]/x"} {
+		if _, err := p.Check(ctx, u); !errors.Is(err, webhooks.ErrPrivate) {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	if _, err := p.Check(ctx, "https://[2a00:1450::1]/x"); err != nil {
+		t.Errorf("global unicast refused: %v", err)
+	}
+	if _, err := p.Check(ctx, "https://[2a00:1450::1]:8080/x"); !errors.Is(err, webhooks.ErrPort) {
+		t.Errorf("port 8080: %v", err)
+	}
+	if _, err := p.Check(ctx, "https://[2a00:1450::1]:8443/x"); err != nil {
+		t.Errorf("port 8443: %v", err)
+	}
+	if _, err := p.Check(ctx, "https://own.example/v1/organiser/x"); !errors.Is(err, webhooks.ErrPrivate) {
+		t.Errorf("platform address: %v", err)
+	}
+	if _, err := p.Check(ctx, "https://own.example/v1/public/webhook-sink/0e000000-0000-4000-8000-000000000001"); err != nil {
+		t.Errorf("demo receiver path: %v", err)
+	}
+}

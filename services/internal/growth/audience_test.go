@@ -120,3 +120,29 @@ func TestAudienceConsentExportAndErasure(t *testing.T) {
 		t.Fatalf("paged %d", len(seen))
 	}
 }
+
+// Review #22: a fan withdraws their marketing consent from their account; the organiser's default
+// export no longer holds them, and their other buyers are unchanged.
+func TestFanWithdrawsMarketingConsent(t *testing.T) {
+	r := newRig(t, 100, 100)
+	withMarketingConsent(t, r)
+	ana := salestest.Buyer()
+	ana.Email = "ana-withdraw@example.test"
+	r.buyAs(t, ana, "Ana Pop", ana.Email, true)
+	r.buyAs(t, salestest.Guest(), "Bo", "bo-withdraw@example.test", true)
+	before, err := r.g.ExportPage(bg, r.sale.Org, "owner-user", "owner", growth.ScopeConsenting, "", 1)
+	if err != nil || len(before.Buyers) != 2 {
+		t.Fatalf("before %v %d", err, len(before.Buyers))
+	}
+	n, err := r.g.WithdrawMarketing(bg, ana.ID, ana.Email)
+	if err != nil || n != 1 {
+		t.Fatalf("withdraw %d %v", n, err)
+	}
+	after, err := r.g.ExportPage(bg, r.sale.Org, "owner-user", "owner", growth.ScopeConsenting, "", 1)
+	if err != nil || len(after.Buyers) != 1 || after.Buyers[0].Email != "bo-withdraw@example.test" {
+		t.Fatalf("after %v %+v", err, after.Buyers)
+	}
+	if n, _ := r.g.WithdrawMarketing(bg, ana.ID, ana.Email); n != 0 {
+		t.Fatalf("second withdraw changed %d", n)
+	}
+}

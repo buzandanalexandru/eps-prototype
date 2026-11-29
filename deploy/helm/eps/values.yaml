@@ -52,6 +52,8 @@ core:
     INTERNAL_PORT: "8089"
     # The largest run in this environment (design D-2); previews 2,000, production 10,000.
     SIM_MAX_FANS: "2000"
+    # Step 10 review: the platform's own ingress address (webhooks may reach only the demo receiver on it).
+    EPS_INGRESS_IPS: '{{ trimSuffix ".sslip.io" .Values.global.baseDomain }}'
   autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPU: 70 }
   pdb: { enabled: true }
   database: { enabled: true, maxConns: 5 }
@@ -104,6 +106,8 @@ worker:
   extraEnv:
     # Step 6: the aggregator's system strip (gateway requests/s, core p95, pods).
     PROMETHEUS_URL: "http://{{ .Release.Name }}-prometheus:9090"
+    # Step 10 review: the platform's own ingress address (webhooks may reach only the demo receiver on it).
+    EPS_INGRESS_IPS: '{{ trimSuffix ".sslip.io" .Values.global.baseDomain }}'
   resources:
     requests: { cpu: 50m, memory: 48Mi }
     limits: { cpu: 500m, memory: 128Mi }

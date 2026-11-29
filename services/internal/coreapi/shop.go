@@ -21,6 +21,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/fakepsp"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/growth"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/httpx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/payments"
@@ -428,16 +429,16 @@ func (s *Server) CreateOrder(ctx context.Context, req api.CreateOrderRequestObje
 	if req.Params.XEPSSession != nil {
 		session = *req.Params.XEPSSession
 	}
-	withCode := req.Body.PromoCode != "" && s.Growth != nil
-	if withCode && !s.Growth.Guard.Allowed(ctx, clientKey(ctx), session) {
-		return problemRaw(ctx, apperr.New(http.StatusTooManyRequests, apperr.CodeRate, "Too many wrong codes. Wait a few minutes.", true)), nil
+	var attempt *growth.Attempt
+	if req.Body.PromoCode != "" && s.Growth != nil {
+		var ok bool
+		if attempt, ok = s.Growth.Guard.Begin(ctx, clientKey(ctx), session, req.Body.EventID); !ok {
+			return codeRateLimited(ctx), nil
+		}
 	}
 	o, existing, err := s.Shop.Checkout.CreateOrder(ctx, b, checkout.CreateRequest(*req.Body), key)
+	attempt.Settle(ctx, err != nil && growth.Guess(err))
 	if err != nil {
-		var p *apperr.Problem
-		if withCode && errors.As(err, &p) && (p.Code == apperr.CodeInvalid || p.Code == apperr.CodeExpired || p.Code == apperr.CodeUsedUp) {
-			s.Growth.Guard.Wrong(ctx, clientKey(ctx), session)
-		}
 		return s.fail(ctx, err), nil
 	}
 	if !existing {

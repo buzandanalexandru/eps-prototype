@@ -2052,6 +2052,13 @@ paths:
           required: false
           schema:
             type: boolean
+        - name: view
+          in: query
+          required: false
+          description: leaderboard reads only the totals and the promoters (the leaderboard's poll).
+          schema:
+            type: string
+            enum: [full, leaderboard]
       responses:
         "200":
           description: The summary.
@@ -2078,7 +2085,7 @@ paths:
   /v1/organiser/events/{eventId}/promoters:
     get:
       operationId: listPromoters
-      summary: An event's promoters with their codes, links, figures and commission (owner, admin, finance, staff)
+      summary: An event's promoters with their codes, links, figures and commission (owner, admin, finance)
       tags: [growth]
       parameters:
         - $ref: "#/components/parameters/EventId"
@@ -2241,6 +2248,21 @@ paths:
       responses:
         "200":
           description: The promoter's figures only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/marketing-consent/withdraw:
+    post:
+      operationId: withdrawMarketingConsent
+      summary: Withdraw the signed-in fan's marketing consent at every organiser (step 10)
+      description: Records each marketing consent of the fan's orders (account, and guest orders with the account's verified email) as withdrawn now; later audience exports leave the fan out.
+      tags: [growth]
+      responses:
+        "200":
+          description: How many organisers' consents were withdrawn.
           content:
             application/json:
               schema:

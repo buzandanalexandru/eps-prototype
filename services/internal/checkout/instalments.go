@@ -339,7 +339,7 @@ func PartResultTx(ctx context.Context, tx pgx.Tx, org, planID string, n int, ok 
 		return err
 	}
 	_, err := outbox.Write(ctx, tx, outbox.Event{Topic: outbox.TopicOrders, Type: typ, OrganiserID: org, EventID: eventID,
-		Payload: map[string]any{"planId": planID, "part": n, "orderId": orderID, "eventId": eventID}})
+		Payload: map[string]any{"planId": planID, "part": n, "orderId": orderID, "eventId": eventID, "simulated": false}})
 	return err
 }
 

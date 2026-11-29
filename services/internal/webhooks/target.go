@@ -30,7 +30,10 @@ var (
 // (EPS_ENV=dev and tests only) also allows http and private or loopback addresses.
 type Policy struct {
 	AllowPrivate bool
-	Resolver     interface {
+	// Platform are the platform's own ingress addresses: refused except for the demo receiver's
+	// path (step 10 review: a webhook never calls EPS's own services).
+	Platform []netip.Addr
+	Resolver interface {
 		LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 	}
 }
@@ -53,11 +56,28 @@ var Blocked = []netip.Prefix{
 	netip.MustParsePrefix("2001:db8::/32"),
 	netip.MustParsePrefix("2002::/16"),
 	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("::/96"),
+	netip.MustParsePrefix("fec0::/10"),
+	netip.MustParsePrefix("2001::/32"),
+	netip.MustParsePrefix("2001:10::/28"),
+	netip.MustParsePrefix("2001:20::/28"),
 }
+
+// globalUnicast6 is the only IPv6 range deliveries may reach (step 10 review).
+var globalUnicast6 = netip.MustParsePrefix("2000::/3")
+
+// SinkPath is the demo receiver's path prefix, the one platform address allowed.
+const SinkPath = "/v1/public/webhook-sink/"
+
+// ErrPort is an address on a port other than 443 or 8443.
+var ErrPort = errors.New("webhooks: only ports 443 and 8443 are allowed")
 
 // PublicIP reports whether an address is one deliveries may reach.
 func PublicIP(a netip.Addr) bool {
 	a = a.Unmap()
+	if a.Is6() && !globalUnicast6.Contains(a) {
+		return false
+	}
 	if !a.IsValid() || a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsInterfaceLocalMulticast() ||
 		a.IsMulticast() || a.IsUnspecified() {
 		return false
@@ -90,7 +110,40 @@ func (p Policy) Parse(raw string) (*url.URL, error) {
 	default:
 		return nil, ErrScheme
 	}
+	if port := u.Port(); !p.AllowPrivate && port != "" && port != "443" && port != "8443" {
+		return nil, ErrPort
+	}
 	return u, nil
+}
+
+// CheckURL resolves a parsed address and applies every rule, the platform's own addresses
+// included (allowed only for the demo receiver's path).
+func (p Policy) CheckURL(ctx context.Context, u *url.URL) error {
+	addrs, err := p.Resolve(ctx, u.Hostname())
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(u.EscapedPath(), SinkPath) {
+		for _, a := range addrs {
+			for _, own := range p.Platform {
+				if a.Unmap() == own.Unmap() {
+					return ErrPrivate
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// PlatformFrom reads EPS_INGRESS_IPS (comma-separated).
+func PlatformFrom(v string) []netip.Addr {
+	var out []netip.Addr
+	for _, f := range strings.Split(v, ",") {
+		if a, err := netip.ParseAddr(strings.TrimSpace(f)); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Resolve returns the addresses of a host that deliveries may reach (an IP literal is checked as
@@ -136,7 +189,7 @@ func (p Policy) Check(ctx context.Context, raw string) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.Resolve(ctx, u.Hostname()); err != nil {
+	if err := p.CheckURL(ctx, u); err != nil {
 		return nil, err
 	}
 	return u, nil

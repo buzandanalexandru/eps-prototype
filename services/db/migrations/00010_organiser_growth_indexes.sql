@@ -10,8 +10,8 @@ SET lock_timeout = '5s';
 
 DROP INDEX CONCURRENTLY IF EXISTS sales.orders_code_idx;
 CREATE INDEX CONCURRENTLY orders_code_idx ON sales.orders (organiser_id, code_id) WHERE code_id IS NOT NULL;
-DROP INDEX CONCURRENTLY IF EXISTS sales.orders_paid_at_idx;
-CREATE INDEX CONCURRENTLY orders_paid_at_idx ON sales.orders (paid_at) WHERE paid_at IS NOT NULL;
+DROP INDEX CONCURRENTLY IF EXISTS sales.orders_paid_changed_idx;
+CREATE INDEX CONCURRENTLY orders_paid_changed_idx ON sales.orders (updated_at) WHERE paid_at IS NOT NULL;
 DROP INDEX CONCURRENTLY IF EXISTS sales.orders_audience_idx;
 CREATE INDEX CONCURRENTLY orders_audience_idx ON sales.orders (organiser_id, buyer_email) WHERE buyer_email IS NOT NULL AND state IN ('paid', 'issued');
 

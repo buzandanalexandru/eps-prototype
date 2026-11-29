@@ -311,3 +311,69 @@ func TestDemoReceiverVerifiesTestEvent(t *testing.T) {
 	}
 	_ = db.WithTx(bg, pool, db.RoleCore, a, func(tx pgx.Tx) error { return nil })
 }
+
+// Step 10 review (HIGH 1, LOW 19): a disabled endpoint's waiting deliveries are parked and come back
+// due when it is turned on; tests are limited per endpoint; a second rotation inside the 24-hour
+// overlap is refused; a secret sealed for one endpoint does not open for another (AAD).
+func TestParkingLimitsAndRotationOverlap(t *testing.T) {
+	pool, s := setup(t)
+	a := organiser(t, pool, false)
+	r := newReceiver(200)
+	defer r.srv.Close()
+	ep, _, err := s.Create(bg, a, r.srv.URL, []string{"order.paid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetState(bg, a, ep.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	// Queued while off? No: the fan-out skips an organiser without an active endpoint.
+	_ = s.Handle(bg, paid(a))
+	if err := s.SetState(bg, a, ep.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Handle(bg, paid(a))
+	if err := s.SetState(bg, a, ep.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, s, 2)
+	if r.count() != 0 {
+		t.Fatal("a parked delivery was sent")
+	}
+	if err := s.SetState(bg, a, ep.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, s, 2)
+	if r.count() != 1 {
+		t.Fatalf("restored deliveries sent %d, want 1", r.count())
+	}
+	for i := 0; i < webhooks.TestsPerMinute; i++ {
+		if _, err := s.Test(bg, a, ep.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Test(bg, a, ep.ID); err == nil {
+		t.Fatal("a sixth test in a minute was accepted")
+	}
+	if _, err := s.Rotate(bg, a, ep.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rotate(bg, a, ep.ID); err == nil {
+		t.Fatal("a second rotation inside the overlap was accepted")
+	}
+	// The sealed secret is bound to its endpoint: copied onto another, it does not open.
+	ep2, _, err := s.Create(bg, a, r.srv.URL+"/2", []string{"order.paid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(bg, "update sales.webhook_endpoints set secret_ct = (select secret_ct from sales.webhook_endpoints where id = $1) where id = $2", ep.ID, ep2.ID); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, s, 3) // the test pings
+	before := r.count()
+	_ = s.Handle(bg, paid(a))
+	drain(t, s, 2)
+	if r.count() != before+1 { // only the original endpoint can sign
+		t.Fatalf("sent %d, want %d", r.count()-before, 1)
+	}
+}

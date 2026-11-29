@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/outbox"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
 )
 
 // The sales roll-up (design D2, D3). An order's contribution is a pure function of the order:
@@ -140,7 +142,11 @@ func contribution(o *checkout.Order, event string, resaleFee int64, addOns map[s
 func ticketsOf(o *checkout.Order, addOns map[string]bool) int64 {
 	var n int64
 	for _, l := range o.Lines {
-		if addOns[l.ProductID] {
+		if l.IsTicket != nil {
+			if !*l.IsTicket {
+				continue
+			}
+		} else if addOns[l.ProductID] {
 			continue
 		}
 		n += int64(l.Qty)
@@ -156,107 +162,276 @@ type Applier struct {
 	Log   *slog.Logger
 }
 
-// Handle is the consumer's handler: order events (re)apply their order.
-func (a *Applier) Handle(ctx context.Context, e outbox.Envelope) error {
-	switch e.Type {
+var (
+	rollupLagMs    atomic.Int64
+	rollupDrift    = metrics.NewCounter("eps_rollup_drift_found_total", "Orders the roll-up's backstop or backfill found missing or stale and applied.")
+	rollupSkippedP = metrics.NewCounter("eps_rollup_orders_skipped_total", "Orders the backstop skipped after an error (logged; retried on a later pass).")
+	rollupNoSnap   = metrics.NewCounter("eps_rollup_snapshot_missing_total", "Orders without ticket flags whose snapshot is gone: every unit counted as a ticket.")
+)
+
+func init() {
+	metrics.NewGauge("eps_rollup_lag_seconds", func() float64 { return float64(rollupLagMs.Load()) / 1000 })
+}
+
+func rollupEvent(typ string) bool {
+	switch typ {
 	case "order.paid", "order.issued", "order.refunded", "order.cancelled":
-	default:
-		return nil
+		return true
 	}
+	return false
+}
+
+func orderIDOf(e outbox.Envelope) string {
 	var p struct {
 		OrderID string `json:"orderId"`
 	}
-	if json.Unmarshal(e.Payload, &p) != nil || p.OrderID == "" {
-		return nil
+	if json.Unmarshal(e.Payload, &p) != nil {
+		return ""
 	}
-	_, err := a.Apply(ctx, e.OrganiserID, p.OrderID)
-	return err
+	return p.OrderID
+}
+
+// Handle is the consumer's handler for one event.
+func (a *Applier) Handle(ctx context.Context, e outbox.Envelope) error {
+	return a.HandleBatch(ctx, []outbox.Envelope{e})
+}
+
+// HandleBatch applies a read of order events at once: one transaction per organiser for all its
+// orders (step 10 review: throughput), and records the stream lag.
+func (a *Applier) HandleBatch(ctx context.Context, es []outbox.Envelope) error {
+	byOrg := map[string][]string{}
+	var oldest time.Time
+	for _, e := range es {
+		if !rollupEvent(e.Type) {
+			continue
+		}
+		if id := orderIDOf(e); id != "" {
+			byOrg[e.OrganiserID] = append(byOrg[e.OrganiserID], id)
+		}
+		if oldest.IsZero() || e.OccurredAt.Before(oldest) {
+			oldest = e.OccurredAt
+		}
+	}
+	orgs := make([]string, 0, len(byOrg))
+	for org := range byOrg {
+		orgs = append(orgs, org)
+	}
+	sort.Strings(orgs)
+	for _, org := range orgs {
+		if _, err := a.ApplyMany(ctx, org, byOrg[org]); err != nil {
+			return err
+		}
+	}
+	if !oldest.IsZero() {
+		rollupLagMs.Store(time.Since(oldest).Milliseconds())
+	}
+	return nil
 }
 
 // Apply recomputes one order's contribution and adds the difference; it reports whether anything
 // changed.
 func (a *Applier) Apply(ctx context.Context, org, orderID string) (bool, error) {
-	// The order's product types (add-ons are not tickets) come from its snapshot, read before the
-	// transaction so it never holds a connection while the store may need one. Lines and versions
-	// never change, so this read needs no lock.
+	n, err := a.ApplyMany(ctx, org, []string{orderID})
+	return n > 0, err
+}
+
+// addOnsOf reads, for orders whose lines carry no ticket flag (held before step 10), which of their
+// products are add-ons, from their snapshots (read before the transaction so it never holds a
+// connection while the store may need one). A snapshot that is gone (a reset rehearsal) is
+// permanent: every unit of that order counts as a ticket, logged, and the order is never retried.
+func (a *Applier) addOnsOf(ctx context.Context, org string, ids []string) (map[string]bool, error) {
 	addOns := map[string]bool{}
-	if a.Snaps != nil {
-		var event string
-		var version int
-		var kind string
-		err := db.WithTx(ctx, a.Svc.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `select event_id::text, snapshot_version, kind from sales.orders where id = $1`, orderID).Scan(&event, &version, &kind)
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
+	if a.Snaps == nil {
+		return addOns, nil
+	}
+	type ev struct {
+		id      string
+		version int
+	}
+	var need []ev
+	err := db.WithTx(ctx, a.Svc.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select distinct o.event_id::text, o.snapshot_version from sales.orders o
+			where o.id = any($1::uuid[]) and o.kind = 'sale' and exists (select 1 from sales.order_lines l where l.order_id = o.id and l.unit_is_ticket is null)`, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e ev
+			if err := rows.Scan(&e.id, &e.version); err != nil {
+				return err
+			}
+			need = append(need, e)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range need {
+		snap, err := a.Snaps.LoadVersion(ctx, e.id, e.version)
+		if errors.Is(err, snapshot.ErrNotFound) {
+			rollupNoSnap.Inc()
+			if a.Log != nil {
+				a.Log.Warn("roll-up: snapshot gone, counting every unit as a ticket", "organiser", org, "event", e.id, "version", e.version)
+			}
+			continue
 		}
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		if kind == checkout.KindSale {
-			snap, err := a.Snaps.LoadVersion(ctx, event, version)
-			if err != nil {
-				return false, err // retried: tickets are never counted from a guess
-			}
-			for _, p := range snap.Products {
-				if p.Type == "add_on" {
-					addOns[p.ProductID] = true
-				}
+		for _, p := range snap.Products {
+			if p.Type == "add_on" {
+				addOns[p.ProductID] = true
 			}
 		}
 	}
-	changed := false
-	err := db.WithTx(ctx, a.Svc.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into sales.rollup_orders (organiser_id, order_id, state) values ($1, $2, '') on conflict do nothing`, org, orderID); err != nil {
+	return addOns, nil
+}
+
+// ApplyMany recomputes the contributions of an organiser's orders in one transaction, under the
+// organiser's roll-up lock (a rebuild never interleaves), and adds the summed differences with one
+// upsert per bucket, in a fixed key order. It returns how many orders changed.
+func (a *Applier) ApplyMany(ctx context.Context, org string, ids []string) (int, error) {
+	seen := map[string]bool{}
+	uniq := ids[:0:0]
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			uniq = append(uniq, id)
+		}
+	}
+	sort.Strings(uniq)
+	if len(uniq) == 0 {
+		return 0, nil
+	}
+	addOns, err := a.addOnsOf(ctx, org, uniq)
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	err = db.WithTx(ctx, a.Svc.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('eps-rollup:' || $1, 0))`, org); err != nil {
 			return err
 		}
-		var recState string
-		var recRows []byte
-		if err := tx.QueryRow(ctx, `select state, rows from sales.rollup_orders where order_id = $1 for update`, orderID).Scan(&recState, &recRows); err != nil {
+		if _, err := tx.Exec(ctx, `insert into sales.rollup_orders (organiser_id, order_id, state)
+			select $1, x, '' from unnest($2::uuid[]) x on conflict do nothing`, org, uniq); err != nil {
 			return err
 		}
-		o, err := checkout.LoadTx(ctx, tx, orderID, false)
-		if errors.Is(err, checkout.ErrNotFound) {
-			return nil
+		type rec struct {
+			state string
+			rows  []byte
 		}
+		recs := map[string]rec{}
+		rr, err := tx.Query(ctx, `select order_id::text, state, rows from sales.rollup_orders where order_id = any($1::uuid[]) order by order_id for update`, uniq)
 		if err != nil {
 			return err
 		}
-		if recState == o.State {
-			rollupSkipped.Inc()
-			return nil
-		}
-		event := o.EventID
-		if o.Rehearsal {
-			var src *string
-			if err := tx.QueryRow(ctx, `select rehearsal_of_event::text from sales.sales where event_id = $1 and rehearsal_of_event is not null limit 1`, o.EventID).Scan(&src); err == nil && src != nil {
-				event = *src
-			}
-		}
-		var fee int64
-		if o.Kind == checkout.KindResale && o.ListingID != nil {
-			if err := tx.QueryRow(ctx, `select fee_minor from sales.resale_listings where id = $1`, *o.ListingID).Scan(&fee); err != nil {
+		for rr.Next() {
+			var id string
+			var r rec
+			if err := rr.Scan(&id, &r.state, &r.rows); err != nil {
+				rr.Close()
 				return err
 			}
+			recs[id] = r
 		}
-		var old []rollupRow
-		_ = json.Unmarshal(recRows, &old)
-		next := contribution(o, event, fee, addOns)
+		rr.Close()
+		if err := rr.Err(); err != nil {
+			return err
+		}
+		orders, err := checkout.LoadManyTx(ctx, tx, uniq)
+		if err != nil {
+			return err
+		}
+		var events, listings []string
+		for _, o := range orders {
+			if o.Rehearsal {
+				events = append(events, o.EventID)
+			}
+			if o.Kind == checkout.KindResale && o.ListingID != nil {
+				listings = append(listings, *o.ListingID)
+			}
+		}
+		source := map[string]string{}
+		if len(events) > 0 {
+			sr, err := tx.Query(ctx, `select distinct event_id::text, rehearsal_of_event::text from sales.sales where event_id = any($1::uuid[]) and rehearsal_of_event is not null`, events)
+			if err != nil {
+				return err
+			}
+			for sr.Next() {
+				var e, src string
+				if err := sr.Scan(&e, &src); err != nil {
+					sr.Close()
+					return err
+				}
+				source[e] = src
+			}
+			sr.Close()
+		}
+		fees := map[string]int64{}
+		if len(listings) > 0 {
+			fr, err := tx.Query(ctx, `select id::text, fee_minor from sales.resale_listings where id = any($1::uuid[])`, listings)
+			if err != nil {
+				return err
+			}
+			for fr.Next() {
+				var id string
+				var f int64
+				if err := fr.Scan(&id, &f); err != nil {
+					fr.Close()
+					return err
+				}
+				fees[id] = f
+			}
+			fr.Close()
+		}
+		var old, next []rollupRow
+		var upd []string
+		var states []string
+		var rowsJSON []string
+		for _, id := range uniq {
+			o := orders[id]
+			r := recs[id]
+			if o == nil || r.state == o.State {
+				rollupSkipped.Inc()
+				continue
+			}
+			event := o.EventID
+			if o.Rehearsal && source[o.EventID] != "" {
+				event = source[o.EventID]
+			}
+			var fee int64
+			if o.ListingID != nil {
+				fee = fees[*o.ListingID]
+			}
+			var prev []rollupRow
+			_ = json.Unmarshal(r.rows, &prev)
+			cur := contribution(o, event, fee, addOns)
+			old = append(old, prev...)
+			next = append(next, cur...)
+			nb := []byte("[]")
+			if len(cur) > 0 {
+				nb, _ = json.Marshal(cur)
+			}
+			upd, states, rowsJSON = append(upd, id), append(states, o.State), append(rowsJSON, string(nb))
+		}
+		if len(upd) == 0 {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `update sales.rollup_orders r set state = x.state, rows = x.rows::jsonb, updated_at = now()
+			from unnest($1::uuid[], $2::text[], $3::text[]) as x(id, state, rows) where r.order_id = x.id`, upd, states, rowsJSON); err != nil {
+			return err
+		}
+		// The bucket upserts last (the hot rows are held for the shortest time).
 		if err := applyDiff(ctx, tx, org, old, next); err != nil {
 			return err
 		}
-		nb := []byte("[]")
-		if len(next) > 0 {
-			nb, _ = json.Marshal(next)
-		}
-		if _, err := tx.Exec(ctx, `update sales.rollup_orders set state = $2, rows = $3, updated_at = now() where order_id = $1`, orderID, o.State, nb); err != nil {
-			return err
-		}
-		changed = true
+		changed = len(upd)
 		return nil
 	})
-	if err == nil && changed {
-		rollupApplied.Inc()
+	if err == nil && changed > 0 {
+		rollupApplied.Add(int64(changed))
 	}
 	return changed, err
 }
@@ -314,9 +489,10 @@ func applyDiff(ctx context.Context, tx pgx.Tx, org string, old, next []rollupRow
 	return nil
 }
 
-// Drift applies orders paid since `since` whose recorded state differs from theirs (lost events,
+// Drift applies orders changed since `since` whose recorded state differs from theirs (lost events,
 // a cold start), after cursor, at most limit; it returns the last order id seen ("" when done) and
-// how many changed.
+// how many changed. An order that fails is logged and skipped (the cursor moves past it, so one bad
+// order never stops the backfill), and found again by a later pass.
 func (a *Applier) Drift(ctx context.Context, since time.Time, after string, limit int) (string, int, error) {
 	type item struct{ org, id string }
 	var items []item
@@ -342,16 +518,33 @@ func (a *Applier) Drift(ctx context.Context, since time.Time, after string, limi
 	if err != nil {
 		return after, 0, err
 	}
-	n := 0
+	byOrg := map[string][]string{}
 	for _, it := range items {
-		ch, err := a.Apply(ctx, it.org, it.id)
-		if err != nil {
-			return after, n, err
-		}
-		if ch {
-			n++
-		}
+		byOrg[it.org] = append(byOrg[it.org], it.id)
 	}
+	n := 0
+	for org, ids := range byOrg {
+		c, err := a.ApplyMany(ctx, org, ids)
+		if err != nil {
+			// One at a time, skipping the ones that fail.
+			for _, id := range ids {
+				ch, err := a.Apply(ctx, org, id)
+				if err != nil {
+					rollupSkippedP.Inc()
+					if a.Log != nil {
+						a.Log.Warn("roll-up: order skipped", "organiser", org, "order", id, "error", err.Error())
+					}
+					continue
+				}
+				if ch {
+					n++
+				}
+			}
+			continue
+		}
+		n += c
+	}
+	rollupDrift.Add(int64(n))
 	if len(items) < limit {
 		return "", n, nil
 	}
@@ -362,6 +555,9 @@ func (a *Applier) Drift(ctx context.Context, since time.Time, after string, limi
 // then fills it).
 func (a *Applier) Rebuild(ctx context.Context, org string) (int, error) {
 	if err := db.WithTx(ctx, a.Svc.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('eps-rollup:' || $1, 0))`, org); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "delete from sales.rollup_hourly"); err != nil {
 			return err
 		}

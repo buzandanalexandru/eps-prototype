@@ -46,6 +46,9 @@ CREATE TABLE sales.promo_codes (
     shop               text        CHECK (shop IS NULL OR shop ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
     unlock_product_ids uuid[]      NOT NULL DEFAULT '{}',
     max_uses           int         CHECK (max_uses IS NULL OR max_uses BETWEEN 1 AND 1000000),
+    -- Live and paid non-rehearsal orders using a limited code (kept by a trigger on sales.orders;
+    -- step 10 review: the hold reads it under the code's row lock instead of counting orders).
+    uses               int         NOT NULL DEFAULT 0 CHECK (uses >= 0),
     starts_at          timestamptz,
     ends_at            timestamptz,
     disabled_at        timestamptz,
@@ -111,8 +114,37 @@ ALTER TABLE sales.orders ADD COLUMN channel text,
 ALTER TABLE sales.orders ADD CONSTRAINT orders_channel_check CHECK (channel IS NULL OR channel ~ '^[a-z0-9][a-z0-9-]{0,39}$') NOT VALID;
 ALTER TABLE sales.orders ADD CONSTRAINT orders_attr_check CHECK (attr_source IS NULL OR (attr_source IN ('code', 'link') AND promoter_id IS NOT NULL)) NOT VALID;
 ALTER TABLE sales.orders ADD CONSTRAINT orders_discount_check CHECK (discount_minor >= 0) NOT VALID;
-ALTER TABLE sales.order_lines ADD COLUMN unit_discount_minor bigint NOT NULL DEFAULT 0;
+ALTER TABLE sales.order_lines ADD COLUMN unit_discount_minor bigint NOT NULL DEFAULT 0,
+    -- Whether the line's product is a ticket (not an add-on), recorded at hold time so the roll-up
+    -- never needs the order's snapshot (step 10 review: a rehearsal's copy can be gone). Null on
+    -- lines held before step 10.
+    ADD COLUMN unit_is_ticket boolean;
 ALTER TABLE sales.order_lines ADD CONSTRAINT order_lines_discount_check CHECK (unit_discount_minor >= 0) NOT VALID;
+
+-- A limited code's uses follow its orders' states (live or paid, never rehearsals): a hold takes a
+-- use, an order that expires, is cancelled or refunded gives it back, a late payment that revives
+-- an order takes it again (the checkout checks the limit first). Runs as the caller (RLS applies).
+-- +goose StatementBegin
+CREATE FUNCTION sales.promo_code_uses() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+    was boolean := false;
+    now_ boolean := NEW.state IN ('held', 'paying', 'payment_failed', 'paid', 'issued') AND NOT NEW.rehearsal;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        was := OLD.state IN ('held', 'paying', 'payment_failed', 'paid', 'issued') AND NOT OLD.rehearsal;
+    END IF;
+    IF was <> now_ THEN
+        UPDATE sales.promo_codes SET uses = greatest(uses + CASE WHEN now_ THEN 1 ELSE -1 END, 0)
+        WHERE organiser_id = NEW.organiser_id AND id = NEW.code_id AND max_uses IS NOT NULL;
+    END IF;
+    RETURN NULL;
+END
+$fn$;
+-- +goose StatementEnd
+CREATE TRIGGER orders_promo_code_uses AFTER INSERT OR UPDATE OF state ON sales.orders
+    FOR EACH ROW WHEN (NEW.code_id IS NOT NULL) EXECUTE FUNCTION sales.promo_code_uses();
 
 -- The consents a buyer gave at checkout, with the wording shown and the time (design D5).
 CREATE TABLE sales.order_consents (
@@ -165,7 +197,9 @@ CREATE TABLE sales.audience_exports (
     actor        text        NOT NULL CHECK (length(actor) BETWEEN 1 AND 200),
     role         text        NOT NULL,
     scope        text        NOT NULL CHECK (scope IN ('consenting', 'all')),
-    page         int         NOT NULL CHECK (page >= 1),
+    -- 'list' for a screen page, 'export' for a CSV part; the cursor the server read after.
+    kind         text        NOT NULL DEFAULT 'export' CHECK (kind IN ('list', 'export')),
+    cursor       text        NOT NULL DEFAULT '' CHECK (length(cursor) <= 200),
     rows         int         NOT NULL CHECK (rows >= 0),
     at           timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (organiser_id, id)
@@ -184,6 +218,8 @@ CREATE TABLE sales.webhook_endpoints (
     prev_valid_until     timestamptz,
     state                text        NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'disabled')),
     consecutive_failures int         NOT NULL DEFAULT 0,
+    -- Deliveries waiting (capped per endpoint, step 10 review).
+    pending_count        int         NOT NULL DEFAULT 0,
     disabled_reason      text        CHECK (disabled_reason IS NULL OR length(disabled_reason) <= 80),
     created_at           timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (organiser_id, id),
@@ -206,14 +242,26 @@ CREATE TABLE sales.webhook_deliveries (
     log          jsonb       NOT NULL DEFAULT '[]'::jsonb,
     created_at   timestamptz NOT NULL DEFAULT now(),
     delivered_at timestamptz,
+    redelivered_at timestamptz,
     PRIMARY KEY (organiser_id, id),
     UNIQUE (id),
     UNIQUE (organiser_id, endpoint_id, event_id),
     FOREIGN KEY (organiser_id, endpoint_id) REFERENCES sales.webhook_endpoints (organiser_id, id) ON DELETE CASCADE
 );
-CREATE INDEX webhook_deliveries_due_idx ON sales.webhook_deliveries (next_at) WHERE state = 'pending';
+CREATE INDEX webhook_deliveries_due_idx ON sales.webhook_deliveries (endpoint_id, next_at) WHERE state = 'pending';
 CREATE INDEX webhook_deliveries_endpoint_idx ON sales.webhook_deliveries (organiser_id, endpoint_id, created_at DESC);
--- The built-in demo receiver's last receipts (sample organisers only).
+-- Payout weeks once paid (simulated) are frozen (step 10 review): later refunds or late payments of
+-- a frozen week show as an adjustment, never by changing a paid week.
+CREATE TABLE sales.payout_weeks (
+    organiser_id uuid        NOT NULL,
+    week_start   date        NOT NULL,
+    currency     text        NOT NULL CHECK (currency IN ('RON', 'EUR')),
+    net_minor    bigint      NOT NULL,
+    orders       bigint      NOT NULL,
+    frozen_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (organiser_id, week_start, currency)
+);
+-- The built-in demo receiver's last verified receipts (sample organisers only).
 CREATE TABLE sales.webhook_sink_receipts (
     id           uuid        NOT NULL DEFAULT gen_random_uuid(),
     organiser_id uuid        NOT NULL,
@@ -234,7 +282,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY['promoters', 'promo_codes', 'promo_links', 'promoter_payout_marks', 'promoter_stats_links',
         'order_consents', 'rollup_orders', 'rollup_hourly', 'audience_exports', 'webhook_endpoints', 'webhook_deliveries',
-        'webhook_sink_receipts']
+        'webhook_sink_receipts', 'payout_weeks']
     LOOP
         EXECUTE format('ALTER TABLE sales.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE sales.%I FORCE ROW LEVEL SECURITY', t);
@@ -247,8 +295,8 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
--- Audit rows and consents are never rewritten by the core.
-REVOKE UPDATE ON sales.audience_exports, sales.order_consents FROM eps_core;
+-- Audit rows are never rewritten by the core (consents may be: a fan withdraws one).
+REVOKE UPDATE, DELETE ON sales.audience_exports FROM eps_core;
 
 -- Cross-organiser index functions (spec map rule), owned by eps_sales_index, each returning only ids
 -- and the organiser they belong to.
@@ -272,43 +320,64 @@ AS $fn$
 $fn$;
 -- +goose StatementEnd
 -- +goose StatementBegin
--- Webhook deliveries due now, at most p_per_endpoint per endpoint (design D4: per-endpoint
--- concurrency of 2), oldest first, active endpoints only.
+-- Webhook deliveries due now (step 10 review: fair): ranked per active endpoint first (at most
+-- p_per_endpoint each, by an index per endpoint), then at most p_per_org per organiser, round robin
+-- by rank, and only then the global limit; a disabled endpoint's backlog is never read.
 CREATE FUNCTION sales.webhook_due(p_limit int, p_per_endpoint int)
 RETURNS TABLE (organiser_id uuid, delivery_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $fn$
-    SELECT x.organiser_id, x.id FROM (
-        SELECT d.organiser_id, d.id, d.next_at, row_number() OVER (PARTITION BY d.endpoint_id ORDER BY d.next_at) AS n
-        FROM (SELECT organiser_id, id, endpoint_id, next_at FROM sales.webhook_deliveries WHERE state = 'pending' AND next_at <= now() ORDER BY next_at LIMIT 2000) d
-        JOIN sales.webhook_endpoints e ON e.organiser_id = d.organiser_id AND e.id = d.endpoint_id AND e.state = 'active'
-    ) x WHERE x.n <= greatest(p_per_endpoint, 1)
-    ORDER BY x.next_at LIMIT least(greatest(p_limit, 1), 200)
+    SELECT y.organiser_id, y.id FROM (
+        SELECT x.organiser_id, x.id, x.next_at, row_number() OVER (PARTITION BY x.organiser_id ORDER BY x.next_at) AS r
+        FROM sales.webhook_endpoints e
+        CROSS JOIN LATERAL (
+            SELECT d.organiser_id, d.id, d.next_at FROM sales.webhook_deliveries d
+            WHERE d.endpoint_id = e.id AND d.state = 'pending' AND d.next_at <= now()
+            ORDER BY d.next_at LIMIT greatest(p_per_endpoint, 1)) x
+        WHERE e.state = 'active'
+    ) y WHERE y.r <= 2 * greatest(p_per_endpoint, 1)
+    ORDER BY y.r, y.next_at LIMIT least(greatest(p_limit, 1), 200)
 $fn$;
 -- +goose StatementEnd
 -- +goose StatementBegin
--- Recently paid orders whose roll-up contribution is missing or older than the order's state (the
--- roll-up's backstop and its backfill after a cold start): ids only, oldest first, after a cursor.
+-- Paid orders changed since p_since (step 10 review: by updated_at, so a late refund of an old
+-- order is found) whose roll-up contribution is missing or older than the order's state (the
+-- roll-up's backstop and its backfill after a cold start): ids only, after a cursor.
 CREATE FUNCTION sales.rollup_drift(p_since timestamptz, p_after uuid, p_limit int)
 RETURNS TABLE (organiser_id uuid, order_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $fn$
     SELECT o.organiser_id, o.id FROM sales.orders o
     LEFT JOIN sales.rollup_orders r ON r.organiser_id = o.organiser_id AND r.order_id = o.id
-    WHERE o.paid_at IS NOT NULL AND o.paid_at >= p_since AND (p_after IS NULL OR o.id > p_after)
+    WHERE o.paid_at IS NOT NULL AND o.updated_at >= p_since AND (p_after IS NULL OR o.id > p_after)
       AND (r.order_id IS NULL OR r.state <> o.state)
     ORDER BY o.id LIMIT least(greatest(p_limit, 1), 1000)
 $fn$;
 -- +goose StatementEnd
-GRANT SELECT (paid_at) ON sales.orders TO eps_sales_index;
+-- +goose StatementBegin
+-- The webhook backlog for the worker's gauges: deliveries due now on active endpoints, and the
+-- oldest one's wait in seconds.
+CREATE FUNCTION sales.webhook_backlog()
+RETURNS TABLE (due bigint, oldest_seconds double precision)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $fn$
+    SELECT count(*), coalesce(extract(epoch FROM now() - min(d.next_at)), 0)::double precision
+    FROM sales.webhook_deliveries d JOIN sales.webhook_endpoints e ON e.organiser_id = d.organiser_id AND e.id = d.endpoint_id AND e.state = 'active'
+    WHERE d.state = 'pending' AND d.next_at <= now()
+$fn$;
+-- +goose StatementEnd
+GRANT SELECT (paid_at, updated_at) ON sales.orders TO eps_sales_index;
 REVOKE ALL ON FUNCTION sales.promoter_stats_link(bytea) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.webhook_due(int, int) FROM PUBLIC;
 REVOKE ALL ON FUNCTION sales.rollup_drift(timestamptz, uuid, int) FROM PUBLIC;
+REVOKE ALL ON FUNCTION sales.webhook_backlog() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sales.webhook_backlog() TO eps_core;
 GRANT EXECUTE ON FUNCTION sales.promoter_stats_link(bytea), sales.webhook_due(int, int), sales.rollup_drift(timestamptz, uuid, int) TO eps_core;
 GRANT CREATE ON SCHEMA sales TO eps_sales_index;
 ALTER FUNCTION sales.promoter_stats_link(bytea) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.webhook_due(int, int) OWNER TO eps_sales_index;
 ALTER FUNCTION sales.rollup_drift(timestamptz, uuid, int) OWNER TO eps_sales_index;
+ALTER FUNCTION sales.webhook_backlog() OWNER TO eps_sales_index;
 REVOKE CREATE ON SCHEMA sales FROM eps_sales_index;
 
 -- +goose Down

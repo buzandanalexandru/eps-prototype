@@ -92,8 +92,10 @@ type Line struct {
 	UnitFaceMinor         int64         `json:"unitFaceMinor"`
 	UnitFanFeeMinor       int64         `json:"unitFanFeeMinor"`
 	UnitOrganiserNetMinor int64         `json:"-"`
-	// Step 10: the code's discount on each unit (inside UnitAllInMinor already).
+	// Step 10: the code's discount on each unit (inside UnitAllInMinor already), and whether the
+	// product is a ticket (not an add-on; nil on lines held before step 10).
 	UnitDiscountMinor int64 `json:"unitDiscountMinor"`
+	IsTicket          *bool `json:"-"`
 }
 
 // HistoryEntry is one state change.
@@ -265,14 +267,14 @@ func LoadTx(ctx context.Context, tx pgx.Tx, orderID string, lock bool) (*Order, 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `select line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor
+	rows, err := tx.Query(ctx, `select line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor, unit_is_ticket
 		from sales.order_lines where order_id = $1 order by line_no`, orderID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var l Line
-		if err := rows.Scan(&l.LineNo, &l.ProductID, &l.Qty, &l.Instance, &l.PriceStepIndex, &l.UnitAllInMinor, &l.UnitFaceMinor, &l.UnitFanFeeMinor, &l.UnitOrganiserNetMinor, &l.UnitDiscountMinor); err != nil {
+		if err := rows.Scan(&l.LineNo, &l.ProductID, &l.Qty, &l.Instance, &l.PriceStepIndex, &l.UnitAllInMinor, &l.UnitFaceMinor, &l.UnitFanFeeMinor, &l.UnitOrganiserNetMinor, &l.UnitDiscountMinor, &l.IsTicket); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -395,4 +397,46 @@ func stateProblem(state string) *apperr.Problem {
 		return apperr.New(http.StatusConflict, apperr.HoldExpired, "The hold ended and the tickets were released.", false).With("state", state)
 	}
 	return apperr.New(http.StatusConflict, apperr.OrderState, "The order cannot do that in its current state.", false).With("state", state)
+}
+
+// LoadManyTx reads orders with their lines (no history, no lock) in two queries (step 10: the
+// roll-up applies many orders per transaction).
+func LoadManyTx(ctx context.Context, tx pgx.Tx, ids []string) (map[string]*Order, error) {
+	out := map[string]*Order{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, "select "+orderCols+" from sales.orders where id = any($1::uuid[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[o.ID] = o
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	lr, err := tx.Query(ctx, `select order_id::text, line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor, unit_is_ticket
+		from sales.order_lines where order_id = any($1::uuid[]) order by order_id, line_no`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer lr.Close()
+	for lr.Next() {
+		var id string
+		var l Line
+		if err := lr.Scan(&id, &l.LineNo, &l.ProductID, &l.Qty, &l.Instance, &l.PriceStepIndex, &l.UnitAllInMinor, &l.UnitFaceMinor, &l.UnitFanFeeMinor, &l.UnitOrganiserNetMinor, &l.UnitDiscountMinor, &l.IsTicket); err != nil {
+			return nil, err
+		}
+		if o := out[id]; o != nil {
+			o.Lines = append(o.Lines, l)
+		}
+	}
+	return out, lr.Err()
 }

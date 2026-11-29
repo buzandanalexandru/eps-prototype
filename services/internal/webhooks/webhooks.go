@@ -20,16 +20,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/outbox"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/redisx"
 )
 
 // EventTypes an endpoint may subscribe to (order events of the organiser's own orders), plus the
@@ -67,10 +70,32 @@ type Service struct {
 	Client *http.Client
 	// Jitter returns a factor in [0.8, 1.2] (tests make it 1).
 	Jitter func() float64
+	// Redis carries the endpoints' version per organiser (the fan-out's cache is dropped when an
+	// endpoint changes); nil: the cache lives 5 seconds.
+	Redis redisVersions
 
 	once   sync.Once
 	client *http.Client
+	cache  sync.Map // organiser → cached active endpoints
 }
+
+// redisVersions is the part of Redis the endpoint cache uses.
+type redisVersions interface {
+	Get(ctx context.Context, key string) *redis.StringCmd
+	Incr(ctx context.Context, key string) *redis.IntCmd
+}
+
+// Limits (step 10 review).
+const (
+	// MaxPending deliveries per endpoint: beyond it new events are not queued for it (counted).
+	MaxPending = 5000
+	// TestsPerMinute and RedeliveriesPerMinute per endpoint.
+	TestsPerMinute        = 5
+	RedeliveriesPerMinute = 20
+	// PerEndpoint deliveries in flight at once; Workers in all.
+	PerEndpoint = 2
+	Workers     = 16
+)
 
 var (
 	deliveriesSent   = metrics.NewCounter("eps_webhook_attempts_total", "Webhook delivery attempts.")
@@ -78,6 +103,8 @@ var (
 	deliveriesFailed = metrics.NewCounter("eps_webhook_failed_total", "Webhook deliveries that failed all their attempts.")
 	endpointsOff     = metrics.NewCounter("eps_webhook_endpoints_disabled_total", "Webhook endpoints disabled after consecutive failures.")
 	targetsRefused   = metrics.NewCounter("eps_webhook_targets_refused_total", "Webhook attempts refused before sending (scheme, private or unresolvable address).")
+	overCap          = metrics.NewCounter("eps_webhook_dropped_over_cap_total", "Webhook events not queued because the endpoint already had the most pending deliveries.")
+	sinkUnverified   = metrics.NewCounter("eps_webhook_sink_unverified_total", "Deliveries to the demo receiver whose signature did not verify (counted, never stored).")
 )
 
 func (s *Service) now() time.Time {
@@ -110,7 +137,11 @@ func DevKey() []byte {
 	return h[:]
 }
 
-func (s *Service) seal(plain []byte) ([]byte, error) {
+// keyID is the key a secret was sealed with (the first byte of the stored value), so a later key can
+// be added without re-sealing: 1 = WEBHOOK_SECRET_KEY.
+const keyID byte = 1
+
+func (s *Service) gcm() (cipher.AEAD, error) {
 	if len(s.Key) != 32 {
 		return nil, errors.New("webhooks: no secret key")
 	}
@@ -118,7 +149,15 @@ func (s *Service) seal(plain []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := cipher.NewGCM(blk)
+	return cipher.NewGCM(blk)
+}
+
+// aad binds a sealed secret to its organiser and endpoint: a value copied to another row opens
+// nowhere.
+func aad(org, endpoint string) []byte { return []byte(org + "|" + endpoint) }
+
+func (s *Service) seal(org, endpoint string, plain []byte) ([]byte, error) {
+	g, err := s.gcm()
 	if err != nil {
 		return nil, err
 	}
@@ -126,25 +165,79 @@ func (s *Service) seal(plain []byte) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return g.Seal(nonce, nonce, plain, nil), nil
+	out := append([]byte{keyID}, nonce...)
+	return g.Seal(out, nonce, plain, aad(org, endpoint)), nil
 }
 
-func (s *Service) open(ct []byte) ([]byte, error) {
-	if len(s.Key) != 32 {
-		return nil, errors.New("webhooks: no secret key")
-	}
-	blk, err := aes.NewCipher(s.Key)
+func (s *Service) open(org, endpoint string, ct []byte) ([]byte, error) {
+	g, err := s.gcm()
 	if err != nil {
 		return nil, err
 	}
-	g, err := cipher.NewGCM(blk)
+	if len(ct) < 1+g.NonceSize() || ct[0] != keyID {
+		return nil, errors.New("webhooks: unknown secret key")
+	}
+	n := 1 + g.NonceSize()
+	return g.Open(nil, ct[1:n], ct[n:], aad(org, endpoint))
+}
+
+func versionKey(org string) string {
+	k, _ := redisx.Key(org, "", "webhookver")
+	return k
+}
+
+// touched drops the fan-out's cache of an organiser's endpoints everywhere.
+func (s *Service) touched(ctx context.Context, org string) {
+	s.cache.Delete(org)
+	if s.Redis != nil {
+		_ = s.Redis.Incr(ctx, versionKey(org)).Err()
+	}
+}
+
+type cached struct {
+	ver   string
+	at    time.Time
+	types map[string]bool // event types some active endpoint takes
+}
+
+// activeTypes is which event types the organiser's active endpoints take, cached until an endpoint
+// changes (Redis version) or for 60 seconds (5 without Redis).
+func (s *Service) activeTypes(ctx context.Context, org string) (map[string]bool, error) {
+	ver := ""
+	ttl := 5 * time.Second
+	if s.Redis != nil {
+		v, err := s.Redis.Get(ctx, versionKey(org)).Result()
+		if err == nil || errors.Is(err, redis.Nil) {
+			ver, ttl = v, time.Minute
+		}
+	}
+	if c, ok := s.cache.Load(org); ok {
+		cc := c.(cached)
+		if cc.ver == ver && time.Since(cc.at) < ttl {
+			return cc.types, nil
+		}
+	}
+	types := map[string]bool{}
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select distinct unnest(event_types) from sales.webhook_endpoints where state = 'active'`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t string
+			if err := rows.Scan(&t); err != nil {
+				return err
+			}
+			types[t] = true
+		}
+		return rows.Err()
+	})
 	if err != nil {
 		return nil, err
 	}
-	if len(ct) < g.NonceSize() {
-		return nil, errors.New("webhooks: bad secret")
-	}
-	return g.Open(nil, ct[:g.NonceSize()], ct[g.NonceSize():], nil)
+	s.cache.Store(org, cached{ver: ver, at: time.Now(), types: types})
+	return types, nil
 }
 
 func newSecret() string {
@@ -284,12 +377,16 @@ func (s *Service) Create(ctx context.Context, org, rawURL string, types []string
 		return nil, "", err
 	}
 	secret := newSecret()
-	ct, err := s.seal([]byte(secret))
+	e := &Endpoint{ID: uuid.NewString(), URL: u.String(), EventTypes: ts, State: "active", Deliveries: []Delivery{}}
+	ct, err := s.seal(org, e.ID, []byte(secret))
 	if err != nil {
 		return nil, "", err
 	}
-	e := &Endpoint{ID: uuid.NewString(), URL: u.String(), EventTypes: ts, State: "active", Deliveries: []Delivery{}}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		// The cap holds under concurrent adds: one add per organiser at a time.
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('eps-webhooks:' || $1, 0))`, org); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, "select count(*) from sales.webhook_endpoints").Scan(&n); err != nil {
 			return err
@@ -303,22 +400,32 @@ func (s *Service) Create(ctx context.Context, org, rawURL string, types []string
 	if err != nil {
 		return nil, "", err
 	}
+	s.touched(ctx, org)
 	return e, secret, nil
 }
 
 // Rotate gives an endpoint a new secret (in the answer once); the previous one also signs for 24
 // hours, so the receiver can switch without missing a delivery.
 func (s *Service) Rotate(ctx context.Context, org, id string) (string, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return "", problem(http.StatusNotFound, "not_found", "Not found.")
+	}
 	secret := newSecret()
-	ct, err := s.seal([]byte(secret))
+	ct, err := s.seal(org, id, []byte(secret))
 	if err != nil {
 		return "", err
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `update sales.webhook_endpoints set prev_secret_ct = secret_ct, prev_valid_until = now() + interval '24 hours', secret_ct = $2 where id = $1`, id, ct)
-		if err == nil && tag.RowsAffected() == 0 {
+		var until *time.Time
+		if err := tx.QueryRow(ctx, `select prev_valid_until from sales.webhook_endpoints where id = $1 for update`, id).Scan(&until); err != nil {
 			return problem(http.StatusNotFound, "not_found", "Not found.")
 		}
+		// One overlap at a time (step 10 review): a second rotation would drop a secret the
+		// receiver may still be switching from.
+		if until != nil && until.After(s.now()) {
+			return problem(http.StatusConflict, "EPS-WEBHOOK-ROTATING", "The previous secret still signs until its 24 hours end; rotate again after that.").With("until", until.UTC())
+		}
+		_, err := tx.Exec(ctx, `update sales.webhook_endpoints set prev_secret_ct = secret_ct, prev_valid_until = now() + interval '24 hours', secret_ct = $2 where id = $1`, id, ct)
 		return err
 	})
 	return secret, err
@@ -326,7 +433,7 @@ func (s *Service) Rotate(ctx context.Context, org, id string) (string, error) {
 
 // SetState turns an endpoint on (its failure count starts again) or off.
 func (s *Service) SetState(ctx context.Context, org, id string, active bool) error {
-	return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		q := `update sales.webhook_endpoints set state = 'disabled', disabled_reason = 'by the organiser' where id = $1`
 		if active {
 			q = `update sales.webhook_endpoints set state = 'active', disabled_reason = null, consecutive_failures = 0 where id = $1`
@@ -335,19 +442,41 @@ func (s *Service) SetState(ctx context.Context, org, id string, active bool) err
 		if err == nil && tag.RowsAffected() == 0 {
 			return problem(http.StatusNotFound, "not_found", "Not found.")
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return parkTx(ctx, tx, id, !active)
 	})
+	if err == nil {
+		s.touched(ctx, org)
+	}
+	return err
+}
+
+// parkTx moves a disabled endpoint's waiting deliveries out of the way (never due) and brings them
+// back, due now, when it is turned on again (step 10 review).
+func parkTx(ctx context.Context, tx pgx.Tx, endpoint string, park bool) error {
+	q := `update sales.webhook_deliveries set next_at = 'infinity' where endpoint_id = $1 and state = 'pending'`
+	if !park {
+		q = `update sales.webhook_deliveries set next_at = now() where endpoint_id = $1 and state = 'pending' and next_at = 'infinity'`
+	}
+	_, err := tx.Exec(ctx, q, endpoint)
+	return err
 }
 
 // Delete removes an endpoint and its log.
 func (s *Service) Delete(ctx context.Context, org, id string) error {
-	return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `delete from sales.webhook_endpoints where id = $1`, id)
 		if err == nil && tag.RowsAffected() == 0 {
 			return problem(http.StatusNotFound, "not_found", "Not found.")
 		}
 		return err
 	})
+	if err == nil {
+		s.touched(ctx, org)
+	}
+	return err
 }
 
 func scanDeliveries(rows pgx.Rows) ([]Delivery, error) {
@@ -371,7 +500,7 @@ func scanDeliveries(rows pgx.Rows) ([]Delivery, error) {
 	return out, rows.Err()
 }
 
-const deliveryCols = `id::text, event_id::text, event_type, state, attempts, next_at, last_status, last_error, log, created_at, delivered_at`
+const deliveryCols = `id::text, event_id::text, event_type, state, attempts, case when next_at = 'infinity' then null else next_at end, last_status, last_error, log, created_at, delivered_at`
 
 // List is the organiser's endpoints with their last 20 deliveries (and demo receipts).
 func (s *Service) List(ctx context.Context, org string) ([]Endpoint, error) {
@@ -446,33 +575,55 @@ func (s *Service) Test(ctx context.Context, org, id string) (string, error) {
 		if state != "active" {
 			return problem(http.StatusConflict, "conflict", "Turn the endpoint on first.")
 		}
-		return tx.QueryRow(ctx, `insert into sales.webhook_deliveries (organiser_id, endpoint_id, event_id, event_type, payload) values ($1, $2, $3, $4, $5) returning id::text`,
-			org, id, ev, TestType, body).Scan(&did)
+		var recent int
+		if err := tx.QueryRow(ctx, `select count(*) from sales.webhook_deliveries where endpoint_id = $1 and event_type = $2 and created_at > now() - interval '1 minute'`, id, TestType).Scan(&recent); err != nil {
+			return err
+		}
+		if recent >= TestsPerMinute {
+			return problem(http.StatusTooManyRequests, "EPS-WEBHOOK-RATE", fmt.Sprintf("At most %d test events a minute per endpoint.", TestsPerMinute)).With("retryAfter", 60)
+		}
+		if err := tx.QueryRow(ctx, `insert into sales.webhook_deliveries (organiser_id, endpoint_id, event_id, event_type, payload) values ($1, $2, $3, $4, $5) returning id::text`,
+			org, id, ev, TestType, body).Scan(&did); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `update sales.webhook_endpoints set pending_count = pending_count + 1 where id = $1`, id)
+		return err
 	})
 	return did, err
 }
 
-// Redeliver sends a delivery again with the same event id (a new series of attempts).
+// Redeliver sends a delivery again with the same event id (a new series of attempts), at most once
+// every 10 seconds per delivery and 20 a minute per endpoint.
 func (s *Service) Redeliver(ctx context.Context, org, deliveryID string) error {
 	return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `update sales.webhook_deliveries set state = 'pending', attempts = 0, next_at = now(), delivered_at = null where id = $1 and state <> 'pending'`, deliveryID)
-		if err != nil {
+		var endpoint, state string
+		var last *time.Time
+		if err := tx.QueryRow(ctx, `select endpoint_id::text, state, redelivered_at from sales.webhook_deliveries where id = $1 for update`, deliveryID).Scan(&endpoint, &state, &last); err != nil {
+			return problem(http.StatusNotFound, "not_found", "Not found.")
+		}
+		if state == "pending" {
+			return nil
+		}
+		var recent int
+		if err := tx.QueryRow(ctx, `select count(*) from sales.webhook_deliveries where endpoint_id = $1 and redelivered_at > now() - interval '1 minute'`, endpoint).Scan(&recent); err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			var n int
-			_ = tx.QueryRow(ctx, `select count(*) from sales.webhook_deliveries where id = $1`, deliveryID).Scan(&n)
-			if n == 0 {
-				return problem(http.StatusNotFound, "not_found", "Not found.")
-			}
+		if (last != nil && s.now().Sub(*last) < 10*time.Second) || recent >= RedeliveriesPerMinute {
+			return problem(http.StatusTooManyRequests, "EPS-WEBHOOK-RATE", "Too many redeliveries; wait a moment.").With("retryAfter", 10)
 		}
-		return nil
+		if _, err := tx.Exec(ctx, `update sales.webhook_deliveries set state = 'pending', attempts = 0, next_at = now(), delivered_at = null, redelivered_at = now() where id = $1`, deliveryID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `update sales.webhook_endpoints set pending_count = pending_count + 1 where id = $1`, endpoint)
+		return err
 	})
 }
 
 // Handle is the worker's webhooks consumer: one delivery per subscribed active endpoint of the
 // event's own organiser (row-level security keeps every other organiser's endpoints out), created
-// once per event id however often the event is delivered.
+// once per event id however often the event is delivered. An organiser without an active endpoint
+// for the type costs one cached lookup; a rehearsal (simulated) order, decided from the order row
+// itself, never goes out; an endpoint with MaxPending deliveries waiting gets no more.
 func (s *Service) Handle(ctx context.Context, e outbox.Envelope) error {
 	ok := false
 	for _, t := range EventTypes {
@@ -486,11 +637,19 @@ func (s *Service) Handle(ctx context.Context, e outbox.Envelope) error {
 	if _, err := uuid.Parse(e.ID); err != nil {
 		return nil
 	}
-	// Rehearsal (simulated) orders never reach organisers' systems.
-	var flags struct {
-		Simulated bool `json:"simulated"`
+	types, err := s.activeTypes(ctx, e.OrganiserID)
+	if err != nil {
+		return err
 	}
-	if json.Unmarshal(e.Payload, &flags) == nil && flags.Simulated {
+	if !types[e.Type] {
+		return nil
+	}
+	var p struct {
+		OrderID   string `json:"orderId"`
+		Simulated bool   `json:"simulated"`
+	}
+	_ = json.Unmarshal(e.Payload, &p)
+	if p.Simulated {
 		return nil
 	}
 	body, _ := json.Marshal(Body{ID: e.ID, Type: e.Type, CreatedAt: e.OccurredAt.UTC(), OrganiserID: e.OrganiserID, Data: e.Payload})
@@ -498,20 +657,35 @@ func (s *Service) Handle(ctx context.Context, e outbox.Envelope) error {
 		return nil
 	}
 	return db.WithTx(ctx, s.Pool, db.RoleCore, e.OrganiserID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `insert into sales.webhook_deliveries (organiser_id, endpoint_id, event_id, event_type, payload)
-			select $1, w.id, $2, $3, $4 from sales.webhook_endpoints w where w.state = 'active' and $3 = any(w.event_types)
-			on conflict (organiser_id, endpoint_id, event_id) do nothing`, e.OrganiserID, e.ID, e.Type, body)
+		if _, err := uuid.Parse(p.OrderID); err == nil {
+			var rehearsal bool
+			if err := tx.QueryRow(ctx, `select rehearsal from sales.orders where id = $1`, p.OrderID).Scan(&rehearsal); err == nil && rehearsal {
+				return nil
+			}
+		}
+		var dropped int
+		if err := tx.QueryRow(ctx, `select count(*) from sales.webhook_endpoints w where w.state = 'active' and $1 = any(w.event_types) and w.pending_count >= $2`, e.Type, MaxPending).Scan(&dropped); err != nil {
+			return err
+		}
+		if dropped > 0 {
+			overCap.Add(int64(dropped))
+		}
+		_, err := tx.Exec(ctx, `with ins as (
+				insert into sales.webhook_deliveries (organiser_id, endpoint_id, event_id, event_type, payload)
+				select $1, w.id, $2, $3, $4 from sales.webhook_endpoints w where w.state = 'active' and $3 = any(w.event_types) and w.pending_count < $5
+				on conflict (organiser_id, endpoint_id, event_id) do nothing returning endpoint_id)
+			update sales.webhook_endpoints w set pending_count = pending_count + 1 from ins where w.id = ins.endpoint_id`, e.OrganiserID, e.ID, e.Type, body, MaxPending)
 		return err
 	})
 }
 
-// RunOnce sends the deliveries due now (at most 20, 2 per endpoint, 8 at once) and trims old
-// logs; it returns how many attempts it made.
-func (s *Service) RunOnce(ctx context.Context) (int, error) {
-	type due struct{ org, id string }
+type due struct{ org, id string }
+
+// dueNow claims nothing: it lists deliveries due now, fair across endpoints and organisers.
+func (s *Service) dueNow(ctx context.Context, limit int) ([]due, error) {
 	var items []due
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, "", func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select organiser_id::text, delivery_id::text from sales.webhook_due(20, 2)`)
+		rows, err := tx.Query(ctx, `select organiser_id::text, delivery_id::text from sales.webhook_due($1, $2)`, limit, PerEndpoint)
 		if err != nil {
 			return err
 		}
@@ -525,13 +699,19 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 		}
 		return rows.Err()
 	})
+	return items, err
+}
+
+// RunOnce sends the deliveries due now and waits for them (tests and one-off runs; Run is the
+// worker's continuous pool). It returns how many attempts it made.
+func (s *Service) RunOnce(ctx context.Context) (int, error) {
+	items, err := s.dueNow(ctx, 20)
 	if err != nil {
 		return 0, err
 	}
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
-	var mu sync.Mutex
-	n := 0
+	var n atomic.Int64
 	for _, it := range items {
 		wg.Add(1)
 		sem <- struct{}{}
@@ -542,14 +722,77 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 					s.Log.Warn("webhook attempt", "error", err.Error())
 				}
 			} else if ran {
-				mu.Lock()
-				n++
-				mu.Unlock()
+				n.Add(1)
 			}
 		}(it)
 	}
 	wg.Wait()
-	return n, nil
+	return int(n.Load()), nil
+}
+
+// Run is the worker's sender: a continuous pool of Workers attempts with no barrier between
+// rounds; the dispatcher asks for due deliveries whenever a worker is free (every interval when
+// idle), never more than PerEndpoint in flight for one endpoint (the claim lease keeps two senders
+// from one delivery).
+func (s *Service) Run(ctx context.Context, every time.Duration) {
+	sem := make(chan struct{}, Workers)
+	var mu sync.Mutex
+	inflight := map[string]bool{}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for ctx.Err() == nil {
+		free := Workers - len(sem)
+		started := 0
+		if free > 0 {
+			items, err := s.dueNow(ctx, free*2)
+			if err != nil && ctx.Err() == nil && s.Log != nil {
+				s.Log.Warn("webhook sender", "error", err.Error())
+			}
+			for _, it := range items {
+				mu.Lock()
+				busy := inflight[it.id]
+				if !busy {
+					inflight[it.id] = true
+				}
+				mu.Unlock()
+				if busy {
+					continue
+				}
+				select {
+				case sem <- struct{}{}:
+				default:
+					mu.Lock()
+					delete(inflight, it.id)
+					mu.Unlock()
+					continue
+				}
+				started++
+				go func(it due) {
+					defer func() {
+						mu.Lock()
+						delete(inflight, it.id)
+						mu.Unlock()
+						<-sem
+					}()
+					if _, err := s.attempt(ctx, it.org, it.id); err != nil && s.Log != nil {
+						s.Log.Warn("webhook attempt", "error", err.Error())
+					}
+				}(it)
+			}
+		}
+		if started > 0 && len(sem) < Workers {
+			// More may be due: ask again soon without waiting a full interval.
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond):
+			}
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+		}
+	}
 }
 
 type claimed struct {
@@ -578,7 +821,7 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	secret, err := s.open(c.secret)
+	secret, err := s.open(org, c.endpoint, c.secret)
 	if err != nil {
 		return false, err
 	}
@@ -586,7 +829,7 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 	ts := s.now().Unix()
 	sigs = append(sigs, "v1="+Sign(string(secret), ts, c.payload))
 	if c.prev != nil && c.prevUntil != nil && c.prevUntil.After(s.now()) {
-		if p, err := s.open(c.prev); err == nil {
+		if p, err := s.open(org, c.endpoint, c.prev); err == nil {
 			sigs = append(sigs, "v1="+Sign(string(p), ts, c.payload))
 		}
 	}
@@ -601,6 +844,12 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 	}
 	ok := sendErr == nil && status >= 200 && status < 300
 	deliveriesSent.Inc()
+	disabled := false
+	defer func() {
+		if disabled {
+			s.touched(context.WithoutCancel(ctx), org)
+		}
+	}()
 	return true, db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		ej, _ := json.Marshal(entry)
 		att := c.attempts + 1
@@ -618,7 +867,7 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 			if _, err := tx.Exec(ctx, `update sales.webhook_deliveries set state = 'delivered', attempts = $2, log = `+logExpr+`, last_status = $4, last_error = null, delivered_at = now() where id = $1`, id, att, ej, st); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `update sales.webhook_endpoints set consecutive_failures = 0 where id = $1`, c.endpoint)
+			_, err := tx.Exec(ctx, `update sales.webhook_endpoints set consecutive_failures = 0, pending_count = greatest(pending_count - 1, 0) where id = $1`, c.endpoint)
 			if err != nil {
 				return err
 			}
@@ -627,6 +876,9 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 			if att >= MaxAttempts {
 				state = "failed"
 				deliveriesFailed.Inc()
+				if _, err := tx.Exec(ctx, `update sales.webhook_endpoints set pending_count = greatest(pending_count - 1, 0) where id = $1`, c.endpoint); err != nil {
+					return err
+				}
 			} else {
 				wait := Backoff[att-1]
 				f := 0.8 + 0.4*mrand.Float64()
@@ -644,11 +896,21 @@ func (s *Service) attempt(ctx context.Context, org, id string) (bool, error) {
 				return err
 			}
 			if fails >= DisableAfter {
-				if _, err := tx.Exec(ctx, `update sales.webhook_endpoints set state = 'disabled', disabled_reason = $2 where id = $1 and state = 'active'`, c.endpoint,
-					fmt.Sprintf("%d failed attempts in a row", DisableAfter)); err != nil {
+				tag, err := tx.Exec(ctx, `update sales.webhook_endpoints set state = 'disabled', disabled_reason = $2 where id = $1 and state = 'active'`, c.endpoint,
+					fmt.Sprintf("%d failed attempts in a row", DisableAfter))
+				if err != nil {
 					return err
 				}
-				endpointsOff.Inc()
+				if tag.RowsAffected() > 0 {
+					if err := parkTx(ctx, tx, c.endpoint, true); err != nil {
+						return err
+					}
+					endpointsOff.Inc()
+					disabled = true
+					if s.Log != nil {
+						s.Log.Warn("webhook endpoint disabled after failures", "organiser", org, "endpoint", c.endpoint, "failures", fails)
+					}
+				}
 			}
 		}
 		// The endpoint's log stays bounded.
@@ -663,11 +925,11 @@ func (s *Service) send(ctx context.Context, rawURL, eventID string, ts int64, si
 	u, err := s.Policy.Parse(rawURL)
 	if err != nil {
 		targetsRefused.Inc()
-		return 0, err
+		return 0, errors.New(shortErr(err))
 	}
-	if _, err := s.Policy.Resolve(ctx, u.Hostname()); err != nil {
+	if err := s.Policy.CheckURL(ctx, u); err != nil {
 		targetsRefused.Inc()
-		return 0, err
+		return 0, errors.New(shortErr(err))
 	}
 	rctx, cancel := context.WithTimeout(ctx, AttemptTimeout)
 	defer cancel()
@@ -682,12 +944,12 @@ func (s *Service) send(ctx context.Context, rawURL, eventID string, ts int64, si
 	req.Header.Set("EPS-Signature", sig)
 	res, err := s.httpClient().Do(req)
 	if err != nil {
-		return 0, errors.New("no answer: " + shortErr(err))
+		return 0, errors.New(shortErr(err))
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, MaxResponseRead))
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
-		return res.StatusCode, errors.New("redirects are not followed")
+		return res.StatusCode, errors.New("redirect not followed")
 	}
 	if res.StatusCode >= 300 {
 		return res.StatusCode, fmt.Errorf("answered %d", res.StatusCode)
@@ -695,36 +957,23 @@ func (s *Service) send(ctx context.Context, rawURL, eventID string, ts int64, si
 	return res.StatusCode, nil
 }
 
+// shortErr is the generic class of a failed attempt the delivery log shows (step 10 review: never
+// the receiver's own text or internal addresses).
 func shortErr(err error) string {
 	m := err.Error()
 	switch {
-	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(m, "Client.Timeout") || strings.Contains(m, "deadline exceeded"):
+	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(m, "Client.Timeout") || strings.Contains(m, "deadline exceeded") || strings.Contains(m, "timeout"):
 		return "timed out after 5 s"
-	case errors.Is(err, ErrPrivate):
-		return ErrPrivate.Error()
-	case errors.Is(err, ErrResolve):
-		return ErrResolve.Error()
+	case errors.Is(err, ErrPrivate) || errors.Is(err, ErrScheme) || errors.Is(err, ErrPort) || errors.Is(err, ErrAddress):
+		return "address refused"
+	case errors.Is(err, ErrResolve) || strings.Contains(m, "no such host"):
+		return "host name does not resolve"
+	case strings.Contains(m, "connection refused"):
+		return "connection refused"
+	case strings.Contains(m, "tls") || strings.Contains(m, "x509") || strings.Contains(m, "certificate"):
+		return "TLS error"
 	}
-	if len(m) > 120 {
-		m = m[:120]
-	}
-	return m
-}
-
-// Run sends due deliveries every interval until ctx ends.
-func (s *Service) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		if _, err := s.RunOnce(ctx); err != nil && ctx.Err() == nil && s.Log != nil {
-			s.Log.Warn("webhook sender", "error", err.Error())
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	return "network error"
 }
 
 // Sink is the built-in demo receiver (sample organisers only): it checks the signature with the
@@ -771,7 +1020,7 @@ func (s *Service) Sink(ctx context.Context, org, path string, h http.Header, bod
 				secs = append(secs, prev)
 			}
 			for _, sc := range secs {
-				if p, err := s.open(sc); err == nil && Verify(string(p), h.Get("EPS-Signature"), h.Get("EPS-Webhook-Timestamp"), body, s.now()) {
+				if p, err := s.open(org, id, sc); err == nil && Verify(string(p), h.Get("EPS-Signature"), h.Get("EPS-Webhook-Timestamp"), body, s.now()) {
 					verified, matched = true, id
 				}
 			}
@@ -780,6 +1029,10 @@ func (s *Service) Sink(ctx context.Context, org, path string, h http.Header, bod
 	})
 	if err != nil || matched == "" {
 		return false, err
+	}
+	if !verified {
+		sinkUnverified.Inc() // counted, never stored
+		return false, nil
 	}
 	evType := in.Type
 	if len(evType) > 64 {

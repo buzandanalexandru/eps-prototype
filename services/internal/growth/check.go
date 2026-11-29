@@ -10,8 +10,9 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
 )
 
-// CodeCheck is what the shop's cart shows for a typed code, before any hold: the discount on each
-// unit of each product at each price step (so the cart shows the all-in price the hold will charge),
+// CodeCheck is what the shop's cart shows for a typed code, before any hold: the discounted all-in
+// price of each unit of each product at each price step (the price the hold will charge; never the
+// discount itself, which would tell the organiser's share when it is capped),
 // the shop it opens and the hidden products it unlocks (their public terms only: no organiser
 // amounts). The hold checks the code again; this answer promises nothing about stock.
 type CodeCheck struct {
@@ -20,7 +21,7 @@ type CodeCheck struct {
 	PercentBps  int                `json:"percentBps,omitempty"`
 	AmountMinor int64              `json:"amountMinor,omitempty"`
 	Shop        string             `json:"shop,omitempty"`
-	Discounts   map[string][]int64 `json:"discounts"`
+	Prices      map[string][]int64 `json:"prices"`
 	Unlocked    []json.RawMessage  `json:"unlocked"`
 	// Promoter is true when the code carries a promoter (it decides the attribution).
 	Promoter bool `json:"promoter"`
@@ -38,23 +39,23 @@ func (s *Service) Check(ctx context.Context, live *snapshot.Snapshot, code strin
 	if p == nil || p.CodeID == "" {
 		return nil, apperr.New(http.StatusUnprocessableEntity, apperr.CodeInvalid, "This code is not valid for this event.", false)
 	}
-	out := &CodeCheck{Code: p.Code, Kind: p.Kind, PercentBps: p.PercentBps, AmountMinor: p.AmountMinor, Shop: p.Shop, Discounts: map[string][]int64{}, Unlocked: []json.RawMessage{}, Promoter: p.Source == "code"}
+	out := &CodeCheck{Code: p.Code, Kind: p.Kind, PercentBps: p.PercentBps, AmountMinor: p.AmountMinor, Shop: p.Shop, Prices: map[string][]int64{}, Unlocked: []json.RawMessage{}, Promoter: p.Source == "code"}
 	for i := range live.Products {
 		pr := &live.Products[i]
 		if !pr.Visible && !p.Unlocks(pr.ProductID) {
 			continue
 		}
-		var ds []int64
+		var ps []int64
 		any := false
 		for _, st := range pr.PriceSteps {
 			d := p.UnitDiscount(pr, st)
 			if d > 0 {
 				any = true
 			}
-			ds = append(ds, d)
+			ps = append(ps, st.AllInMinor-d)
 		}
 		if any {
-			out.Discounts[pr.ProductID] = ds
+			out.Prices[pr.ProductID] = ps
 		}
 		if !pr.Visible {
 			out.Unlocked = append(out.Unlocked, publicProduct(pr))

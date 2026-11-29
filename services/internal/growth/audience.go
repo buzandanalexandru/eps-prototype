@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,6 +66,34 @@ func (s *Service) Audience(ctx context.Context, org, scope, after string, limit 
 
 func audienceTx(ctx context.Context, tx pgx.Tx, scope, after string, limit int) (*AudiencePage, error) {
 	out := &AudiencePage{Buyers: []Buyer{}}
+	// Keyset over the distinct emails first (an index range on orders_audience_idx), then only
+	// those buyers are aggregated (step 10 review).
+	var emails []string
+	er, err := tx.Query(ctx, `select distinct buyer_email from sales.orders
+		where buyer_email is not null and state in ('paid', 'issued') and buyer_email > $1 and not rehearsal and buyer_id not like 'erased:%'
+		order by buyer_email limit $2`, after, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	for er.Next() {
+		var e string
+		if err := er.Scan(&e); err != nil {
+			er.Close()
+			return nil, err
+		}
+		emails = append(emails, e)
+	}
+	er.Close()
+	if err := er.Err(); err != nil {
+		return nil, err
+	}
+	more := len(emails) > limit
+	if more {
+		emails = emails[:limit]
+	}
+	if len(emails) == 0 {
+		return out, nil
+	}
 	rows, err := tx.Query(ctx, `with b as (
 			select o.buyer_email as email, count(*)::bigint as orders,
 				coalesce(sum(o.total_minor) filter (where o.currency = 'RON'), 0)::bigint as ron,
@@ -73,18 +102,17 @@ func audienceTx(ctx context.Context, tx pgx.Tx, scope, after string, limit int) 
 				(array_agg(o.buyer_name order by coalesce(o.paid_at, o.created_at) desc) filter (where o.buyer_name is not null))[1] as name,
 				bool_or(o.buyer_kind = 'account') as account
 			from sales.orders o
-			where o.buyer_email is not null and o.state in ('paid', 'issued') and not o.rehearsal and o.buyer_id not like 'erased:%'
-				and o.buyer_email > $1
+			where o.buyer_email = any($1) and o.state in ('paid', 'issued') and not o.rehearsal and o.buyer_id not like 'erased:%'
 			group by o.buyer_email
 		)
 		select b.email, coalesce(b.name, ''), b.account, b.orders, b.ron, b.eur, b.last_at, coalesce(c.granted, false), c.recorded_at, c.wording
 		from b left join lateral (
 			select oc.granted, oc.recorded_at, oc.wording from sales.order_consents oc
 			join sales.orders o2 on o2.organiser_id = oc.organiser_id and o2.id = oc.order_id
-			where o2.buyer_email = b.email and o2.state in ('paid', 'issued') and oc.purpose = 'marketing'
+			where o2.buyer_email = b.email and o2.state in ('paid', 'issued') and not o2.rehearsal and oc.purpose = 'marketing'
 			order by oc.recorded_at desc limit 1) c on true
 		where $2 = 'all' or coalesce(c.granted, false)
-		order by b.email limit $3`, after, scope, limit+1)
+		order by b.email`, emails, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -103,9 +131,8 @@ func audienceTx(ctx context.Context, tx pgx.Tx, scope, after string, limit int) 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(out.Buyers) > limit {
-		out.Buyers = out.Buyers[:limit]
-		out.Next = out.Buyers[limit-1].Email
+	if more {
+		out.Next = emails[len(emails)-1]
 	}
 	return out, nil
 }
@@ -128,12 +155,15 @@ func (s *Service) ExportPage(ctx context.Context, org, actor, role, scope, after
 		if out, err = audienceTx(ctx, tx, scope, after, 2000); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `insert into sales.audience_exports (organiser_id, actor, role, scope, page, rows) values ($1, $2, $3, $4, $5, $6)`,
-			org, actor, role, scope, page, len(out.Buyers))
+		_, err = tx.Exec(ctx, `insert into sales.audience_exports (organiser_id, actor, role, scope, kind, cursor, rows) values ($1, $2, $3, $4, 'export', $5, $6)`,
+			org, actor, role, scope, after, len(out.Buyers))
 		return err
 	})
 	if err == nil {
 		audienceExports.Inc()
+		if s.Log != nil {
+			s.Log.Info("audience export part", "organiser", org, "actor", actor, "role", role, "scope", scope, "rows", len(out.Buyers), "part", page)
+		}
 	}
 	return out, err
 }
@@ -143,7 +173,8 @@ type Export struct {
 	Actor string    `json:"actor"`
 	Role  string    `json:"role"`
 	Scope string    `json:"scope"`
-	Page  int       `json:"page"`
+	Kind  string    `json:"kind"`
+	First bool      `json:"first"` // the export's first part (no cursor)
 	Rows  int       `json:"rows"`
 	At    time.Time `json:"at"`
 }
@@ -152,14 +183,14 @@ type Export struct {
 func (s *Service) Exports(ctx context.Context, org string) ([]Export, error) {
 	out := []Export{}
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select actor, role, scope, page, rows, at from sales.audience_exports order by at desc limit 20`)
+		rows, err := tx.Query(ctx, `select actor, role, scope, kind, cursor = '', rows, at from sales.audience_exports order by at desc limit 20`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var e Export
-			if err := rows.Scan(&e.Actor, &e.Role, &e.Scope, &e.Page, &e.Rows, &e.At); err != nil {
+			if err := rows.Scan(&e.Actor, &e.Role, &e.Scope, &e.Kind, &e.First, &e.Rows, &e.At); err != nil {
 				return err
 			}
 			out = append(out, e)
@@ -167,4 +198,47 @@ func (s *Service) Exports(ctx context.Context, org string) ([]Export, error) {
 		return rows.Err()
 	})
 	return out, err
+}
+
+// WithdrawMarketing records every marketing consent of a person's orders (their account, and guest
+// orders with their verified email) as withdrawn now, at every organiser; it returns how many
+// organisers had one.
+func (s *Service) WithdrawMarketing(ctx context.Context, sub, email string) (int, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	var orgs []string
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, "", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select organiser_id::text from sales.person_organisers($1, $2)`, sub, email)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o string
+			if err := rows.Scan(&o); err != nil {
+				return err
+			}
+			orgs = append(orgs, o)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, org := range orgs {
+		var changed int64
+		if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, `update sales.order_consents c set granted = false, recorded_at = now()
+				from sales.orders o where o.organiser_id = c.organiser_id and o.id = c.order_id and c.purpose = 'marketing' and c.granted
+				and (o.buyer_id = $1 or ($2 <> '' and o.buyer_kind = 'guest' and o.buyer_email = $2))`, sub, email)
+			changed = tag.RowsAffected()
+			return err
+		}); err != nil {
+			return n, err
+		}
+		if changed > 0 {
+			n++
+		}
+	}
+	return n, nil
 }

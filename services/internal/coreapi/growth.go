@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/api"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
@@ -24,28 +26,44 @@ type Growth struct {
 	Webhooks *webhooks.Service
 }
 
-func (r raw) VisitCheckPromoCodeResponse(w http.ResponseWriter) error          { return r.write(w) }
-func (r raw) VisitGetSalesSummaryResponse(w http.ResponseWriter) error         { return r.write(w) }
-func (r raw) VisitListPayoutsResponse(w http.ResponseWriter) error             { return r.write(w) }
-func (r raw) VisitListPromotersResponse(w http.ResponseWriter) error           { return r.write(w) }
-func (r raw) VisitCreatePromoterResponse(w http.ResponseWriter) error          { return r.write(w) }
-func (r raw) VisitCreatePromoCodeResponse(w http.ResponseWriter) error         { return r.write(w) }
-func (r raw) VisitDisablePromoCodeResponse(w http.ResponseWriter) error        { return r.write(w) }
-func (r raw) VisitCreatePromoLinkResponse(w http.ResponseWriter) error         { return r.write(w) }
-func (r raw) VisitMarkPromoterPaidResponse(w http.ResponseWriter) error        { return r.write(w) }
-func (r raw) VisitCreatePromoterStatsLinkResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r raw) VisitRevokePromoterStatsLinkResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r raw) VisitGetPromoterStatsResponse(w http.ResponseWriter) error        { return r.write(w) }
-func (r raw) VisitListAudienceResponse(w http.ResponseWriter) error            { return r.write(w) }
-func (r raw) VisitListAudienceExportsResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r raw) VisitExportAudienceResponse(w http.ResponseWriter) error          { return r.write(w) }
-func (r raw) VisitListWebhooksResponse(w http.ResponseWriter) error            { return r.write(w) }
-func (r raw) VisitCreateWebhookResponse(w http.ResponseWriter) error           { return r.write(w) }
-func (r raw) VisitDeleteWebhookResponse(w http.ResponseWriter) error           { return r.write(w) }
-func (r raw) VisitRotateWebhookSecretResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r raw) VisitSetWebhookStateResponse(w http.ResponseWriter) error         { return r.write(w) }
-func (r raw) VisitTestWebhookResponse(w http.ResponseWriter) error             { return r.write(w) }
-func (r raw) VisitRedeliverWebhookResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r raw) VisitCheckPromoCodeResponse(w http.ResponseWriter) error           { return r.write(w) }
+func (r raw) VisitGetSalesSummaryResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r raw) VisitListPayoutsResponse(w http.ResponseWriter) error              { return r.write(w) }
+func (r raw) VisitListPromotersResponse(w http.ResponseWriter) error            { return r.write(w) }
+func (r raw) VisitCreatePromoterResponse(w http.ResponseWriter) error           { return r.write(w) }
+func (r raw) VisitCreatePromoCodeResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r raw) VisitDisablePromoCodeResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r raw) VisitCreatePromoLinkResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r raw) VisitMarkPromoterPaidResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r raw) VisitCreatePromoterStatsLinkResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r raw) VisitRevokePromoterStatsLinkResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r raw) VisitGetPromoterStatsResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r raw) VisitListAudienceResponse(w http.ResponseWriter) error             { return r.write(w) }
+func (r raw) VisitListAudienceExportsResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r raw) VisitExportAudienceResponse(w http.ResponseWriter) error           { return r.write(w) }
+func (r raw) VisitListWebhooksResponse(w http.ResponseWriter) error             { return r.write(w) }
+func (r raw) VisitCreateWebhookResponse(w http.ResponseWriter) error            { return r.write(w) }
+func (r raw) VisitDeleteWebhookResponse(w http.ResponseWriter) error            { return r.write(w) }
+func (r raw) VisitRotateWebhookSecretResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r raw) VisitSetWebhookStateResponse(w http.ResponseWriter) error          { return r.write(w) }
+func (r raw) VisitTestWebhookResponse(w http.ResponseWriter) error              { return r.write(w) }
+func (r raw) VisitRedeliverWebhookResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r raw) VisitWithdrawMarketingConsentResponse(w http.ResponseWriter) error { return r.write(w) }
+
+func (s *Server) WithdrawMarketingConsent(ctx context.Context, _ api.WithdrawMarketingConsentRequestObject) (api.WithdrawMarketingConsentResponseObject, error) {
+	if r, ok := s.growthReady(ctx); !ok {
+		return r, nil
+	}
+	c, ok := auth.FromContext(ctx)
+	if !ok || c.Kind != auth.KindFan || strings.HasPrefix(c.Subject, "guest:") {
+		return problemRaw(ctx, apperr.New(http.StatusUnauthorized, apperr.SignInRequired, "Sign in to withdraw your consent.", false)), nil
+	}
+	n, err := s.Growth.Svc.WithdrawMarketing(ctx, c.Subject, c.Email)
+	if err != nil {
+		return s.fail(ctx, err), nil
+	}
+	return okRaw(map[string]any{"organisers": n}), nil
+}
 
 func (s *Server) growthReady(ctx context.Context) (raw, bool) {
 	if s.Growth == nil || s.Growth.Svc == nil {
@@ -59,6 +77,11 @@ func (s *Server) webhooksReady(ctx context.Context) (raw, bool) {
 		return problemRaw(ctx, apperr.New(http.StatusServiceUnavailable, apperr.Unavailable, "Webhooks are not configured.", true)), false
 	}
 	return raw{}, true
+}
+
+// codeRateLimited is the answer once a client, session or event is over the code-guessing limit.
+func codeRateLimited(ctx context.Context) raw {
+	return problemRaw(ctx, apperr.New(http.StatusTooManyRequests, apperr.CodeRate, "Too many wrong codes. Wait a few minutes.", true).With("retryAfter", 600))
 }
 
 func gNotFound(ctx context.Context) raw {
@@ -90,30 +113,33 @@ func (s *Server) CheckPromoCode(ctx context.Context, req api.CheckPromoCodeReque
 	if r, ok := s.growthReady(ctx); !ok {
 		return r, nil
 	}
-	if s.Snapshots == nil || req.Body == nil {
-		return unavailable(ctx), nil
+	if req.Body == nil {
+		return needBody(ctx), nil
 	}
 	session := ""
 	if req.Params.XEPSSession != nil {
 		session = *req.Params.XEPSSession
 	}
-	client := clientKey(ctx)
-	if !s.Growth.Guard.Allowed(ctx, client, session) {
-		return problemRaw(ctx, apperr.New(http.StatusTooManyRequests, apperr.CodeRate, "Too many wrong codes. Wait a few minutes.", true)), nil
+	attempt, ok := s.Growth.Guard.Begin(ctx, clientKey(ctx), session, req.Body.EventId.String())
+	if !ok {
+		return codeRateLimited(ctx), nil
+	}
+	if s.Snapshots == nil {
+		attempt.Settle(ctx, false)
+		return unavailable(ctx), nil
 	}
 	live, err := s.Snapshots.Load(ctx, req.Body.EventId.String())
 	if errors.Is(err, snapshot.ErrNotFound) {
+		attempt.Settle(ctx, false)
 		return problemRaw(ctx, apperr.New(http.StatusNotFound, apperr.EventOffSale, "This event is not on sale.", false)), nil
 	}
 	if err != nil {
+		attempt.Settle(ctx, false)
 		return s.fail(ctx, err), nil
 	}
 	out, err := s.Growth.Svc.Check(ctx, live, req.Body.Code)
+	attempt.Settle(ctx, err != nil && growth.Guess(err))
 	if err != nil {
-		var p *apperr.Problem
-		if errors.As(err, &p) && strings.HasPrefix(p.Code, "EPS-CODE-") {
-			s.Growth.Guard.Wrong(ctx, client, session)
-		}
 		return s.fail(ctx, err), nil
 	}
 	return okRaw(out), nil
@@ -125,7 +151,8 @@ func (s *Server) GetSalesSummary(ctx context.Context, req api.GetSalesSummaryReq
 		return r, nil
 	}
 	sim := req.Params.Simulated != nil && *req.Params.Simulated
-	out, err := s.Growth.Svc.Summary(ctx, org, req.EventId.String(), cur, sim)
+	lb := req.Params.View != nil && string(*req.Params.View) == "leaderboard"
+	out, err := s.Growth.Svc.SummaryView(ctx, org, req.EventId.String(), cur, sim, lb)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
@@ -148,7 +175,8 @@ func (s *Server) ListPayouts(ctx context.Context, _ api.ListPayoutsRequestObject
 }
 
 func (s *Server) ListPromoters(ctx context.Context, req api.ListPromotersRequestObject) (api.ListPromotersResponseObject, error) {
-	org, cur, r, ok := s.orgEvent(ctx, req.EventId.String(), "owner", "admin", "finance", "staff")
+	// Staff never see the codes (step 10 review).
+	org, cur, r, ok := s.orgEvent(ctx, req.EventId.String(), "owner", "admin", "finance")
 	if !ok {
 		return r, nil
 	}
@@ -293,6 +321,10 @@ func (s *Server) ListAudience(ctx context.Context, req api.ListAudienceRequestOb
 	scope := growth.ScopeConsenting
 	if req.Params.Scope != nil {
 		scope = string(*req.Params.Scope)
+	}
+	// Every buyer (consenting or not) is the owner's view only (step 10 review).
+	if _, role := subOf(ctx); scope == growth.ScopeAll && role != "owner" {
+		return problemRaw(ctx, apperr.New(http.StatusForbidden, "forbidden", "Only the owner sees every buyer.", false)), nil
 	}
 	after := ""
 	if req.Params.After != nil {
@@ -458,7 +490,12 @@ func (s *Server) RedeliverWebhook(ctx context.Context, req api.RedeliverWebhookR
 // SinkHandler is the built-in demo receiver, outside the contract (it verifies the raw body's
 // signature): POST /v1/public/webhook-sink/{organiserId}.
 func SinkHandler(w *webhooks.Service) http.HandlerFunc {
+	lim := &sinkLimiter{per: map[string]*sinkWindow{}}
 	return func(rw http.ResponseWriter, r *http.Request) {
+		if !lim.allow(connAddrOf(r), time.Now()) {
+			httpx.WriteProblem(rw, r, http.StatusTooManyRequests, apperr.RateLimited, "")
+			return
+		}
 		org := r.PathValue("organiserId")
 		body, err := io.ReadAll(io.LimitReader(r.Body, webhooks.MaxPayload+1))
 		if err != nil || len(body) > webhooks.MaxPayload {
@@ -477,4 +514,37 @@ func SinkHandler(w *webhooks.Service) http.HandlerFunc {
 		rw.Header().Set("Content-Type", "application/json")
 		_, _ = rw.Write([]byte(`{"verified":true}`))
 	}
+}
+
+// sinkLimiter allows 60 requests a minute per address to the demo receiver (step 10 review).
+type sinkLimiter struct {
+	mu  sync.Mutex
+	per map[string]*sinkWindow
+}
+
+type sinkWindow struct {
+	start time.Time
+	n     int
+}
+
+func (l *sinkLimiter) allow(addr string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.per) > 10000 {
+		l.per = map[string]*sinkWindow{}
+	}
+	w := l.per[addr]
+	if w == nil || now.Sub(w.start) > time.Minute {
+		w = &sinkWindow{start: now}
+		l.per[addr] = w
+	}
+	w.n++
+	return w.n <= 60
+}
+
+func connAddrOf(r *http.Request) string {
+	if a, _ := r.Context().Value(connAddrKey{}).(string); a != "" {
+		return a
+	}
+	return r.RemoteAddr
 }

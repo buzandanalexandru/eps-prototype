@@ -85,7 +85,7 @@ func main() {
 		_, growthPool := with("GROWTH", 2)
 		growthApplier := &growth.Applier{Svc: &growth.Service{Pool: growthPool}, Snaps: snaps, Log: log}
 		_, hooksPool := with("WEBHOOKS", 2)
-		hooksSvc := wire.Webhooks(hooksPool, webhookKey, log)
+		hooksSvc := wire.Webhooks(hooksPool, rdb, webhookKey, log)
 		// Every loop below is a singleton: with two worker replicas (review spec M6) only the holder
 		// of the worker lease runs them, the other is a hot standby that takes over within seconds.
 		// The order-event consumers run on both (consumer groups share the work).
@@ -178,7 +178,7 @@ func main() {
 		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "onsale", Name: host, Log: log, Handle: life.Handle}).Run(ctx)
 		// Step 10: the growth roll-up (idempotent: each order's contribution is recomputed from the
 		// order under a row lock) and the webhook fan-out (one delivery per event and endpoint).
-		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "growth-rollups", Name: host, Log: log, Handle: growthApplier.Handle}).Run(ctx)
+		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "growth-rollups", Name: host, Log: log, Handle: growthApplier.Handle, Batch: growthApplier.HandleBatch}).Run(ctx)
 		go (&outbox.Consumer{Redis: rdb, Topic: outbox.TopicOrders, Group: "webhooks", Name: host, Log: log, Handle: hooksSvc.Handle}).Run(ctx)
 		log.Info("worker loops started", "sweeper", "1s", "reconciler", "5s", "instalments", "5s", "relay", "200ms")
 	}
@@ -206,6 +206,10 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 	metrics.NewGauge("eps_outbox_oldest_seconds", load(&oldest))
 	metrics.NewGauge("eps_payment_attempts_unresolved", load(&unresolved))
 	// Step 7 review M6: the issuer's backlog and its oldest wait, and stale door devices.
+	// Step 10 review: the webhook backlog due now and its oldest wait.
+	var hookDue, hookOldest atomic.Uint64
+	metrics.NewGauge("eps_webhook_due_backlog", load(&hookDue))
+	metrics.NewGauge("eps_webhook_oldest_due_seconds", load(&hookOldest))
 	var unissued, unissuedAge, staleDoors atomic.Uint64
 	metrics.NewGauge("eps_tickets_paid_unissued", load(&unissued))
 	metrics.NewGauge("eps_tickets_paid_unissued_oldest_seconds", load(&unissuedAge))
@@ -226,6 +230,12 @@ func registerGauges(ctx context.Context, pool *pgxpool.Pool) {
 				unissued.Store(math.Float64bits(float64(pu)))
 				unissuedAge.Store(math.Float64bits(pa))
 				staleDoors.Store(math.Float64bits(float64(sd)))
+			}
+			var hd int64
+			var ho float64
+			if err := tx.QueryRow(ctx, "select due, oldest_seconds from sales.webhook_backlog()").Scan(&hd, &ho); err == nil {
+				hookDue.Store(math.Float64bits(float64(hd)))
+				hookOldest.Store(math.Float64bits(ho))
 			}
 			pending.Store(math.Float64bits(float64(p)))
 			oldest.Store(math.Float64bits(o))

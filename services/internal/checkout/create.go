@@ -411,7 +411,7 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		// the platform fee stay as published), so the all-in price shown in the cart is what is paid.
 		d := promo.UnitDiscount(pp, st)
 		lines = append(lines, Line{LineNo: i + 1, ProductID: k.product, Name: pp.Name, Qty: qty, Instance: inst, PriceStepIndex: idx,
-			UnitAllInMinor: st.AllInMinor - d, UnitFaceMinor: st.FaceMinor - d, UnitFanFeeMinor: st.FanFeeMinor, UnitOrganiserNetMinor: st.OrganiserNetMinor - d, UnitDiscountMinor: d})
+			UnitAllInMinor: st.AllInMinor - d, UnitFaceMinor: st.FaceMinor - d, UnitFanFeeMinor: st.FanFeeMinor, UnitOrganiserNetMinor: st.OrganiserNetMinor - d, UnitDiscountMinor: d, IsTicket: isTicket(lp)})
 		total += (st.AllInMinor - d) * int64(qty)
 		face += (st.FaceMinor - d) * int64(qty)
 		fanFee += st.FanFeeMinor * int64(qty)
@@ -607,8 +607,8 @@ func InsertOrderTx(ctx context.Context, tx pgx.Tx, o *Order, reason string) erro
 	}
 	for _, l := range o.Lines {
 		if _, err := tx.Exec(ctx, `insert into sales.order_lines (organiser_id, order_id, line_no, product_id, qty, instance_id, price_step_index,
-			unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			o.OrganiserID, o.ID, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor, l.UnitDiscountMinor); err != nil {
+			unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor, unit_is_ticket) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			o.OrganiserID, o.ID, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor, l.UnitDiscountMinor, l.IsTicket); err != nil {
 			return err
 		}
 	}
@@ -801,4 +801,10 @@ func ladderBySold(s *snapshot.Snapshot) bool {
 // waitlist's sold-out check and upgrades).
 func DrawsOf(s *snapshot.Snapshot, p *snapshot.Product, instance string) ([]string, error) {
 	return drawsOf(s, p, instance)
+}
+
+// isTicket records whether a product is a ticket (not an add-on) on its order line (step 10).
+func isTicket(p *snapshot.Product) *bool {
+	v := p != nil && p.Type != "add_on"
+	return &v
 }

@@ -84,7 +84,7 @@ func endTx(ctx context.Context, tx pgx.Tx, ids []string, to, reason string, dead
 	}
 	rows, err := tx.Query(ctx, `with old as (select id, state from sales.orders o where id = any($1::uuid[]) and `+cond+` for update)
 		update sales.orders o set state = $2, updated_at = now() from old where o.id = old.id
-		returning o.id::text, o.event_id::text, o.hold_ref, old.state, o.snapshot_version, o.total_minor, o.currency`, ids, to)
+		returning o.id::text, o.event_id::text, o.hold_ref, old.state, o.snapshot_version, o.total_minor, o.currency, o.rehearsal, o.kind`, ids, to)
 	if err != nil {
 		return nil, err
 	}
@@ -93,12 +93,14 @@ func endTx(ctx context.Context, tx pgx.Tx, ids []string, to, reason string, dead
 		id, event, prev, cur string
 		v                    int
 		total                int64
+		sim                  bool
+		kind                 string
 	}
 	var evs []ev
 	for rows.Next() {
 		var e ended
 		var x ev
-		if err := rows.Scan(&e.ID, &e.EventID, &e.HoldRef, &x.prev, &x.v, &x.total, &x.cur); err != nil {
+		if err := rows.Scan(&e.ID, &e.EventID, &e.HoldRef, &x.prev, &x.v, &x.total, &x.cur, &x.sim, &x.kind); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -116,7 +118,7 @@ func endTx(ctx context.Context, tx pgx.Tx, ids []string, to, reason string, dead
 	events := make([]string, len(out))
 	for i, x := range evs {
 		moved[i], prev[i], events[i] = x.id, x.prev, x.event
-		b, _ := json.Marshal(map[string]any{"orderId": x.id, "eventId": x.event, "snapshotVersion": x.v, "totalMinor": x.total, "currency": x.cur})
+		b, _ := json.Marshal(map[string]any{"orderId": x.id, "eventId": x.event, "snapshotVersion": x.v, "totalMinor": x.total, "currency": x.cur, "kind": x.kind, "simulated": x.sim})
 		payloads[i] = string(b)
 	}
 	if _, err := tx.Exec(ctx, `insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason)
@@ -379,6 +381,28 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 					}
 				}
 				squadLateRefunds.Inc()
+				out = Outcome{Refund: true}
+				return nil
+			}
+		}
+		// Step 10 review: a late payment that revives an expired or cancelled order takes its code's
+		// use again, so a limited code is checked under its row lock first; over the limit, the
+		// payment is refunded (its discount was for a use another fan has now).
+		if (o.State == Expired || o.State == Cancelled) && o.CodeID != nil && !o.Rehearsal {
+			var max *int
+			var uses int
+			if err := tx.QueryRow(ctx, "select max_uses, uses from sales.promo_codes where id = $1 for update", *o.CodeID).Scan(&max, &uses); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			} else if err == nil && max != nil && uses >= *max {
+				_, moved, err := Transition(ctx, tx, orderID, Refunded, "paid after the hold ended; the code's uses were taken", ", last_error_code = $4", apperr.CodeUsedUp)
+				if err != nil {
+					return err
+				}
+				if moved {
+					if err := emit(ctx, tx, o, "order.refunded", map[string]any{"reason": apperr.CodeUsedUp}); err != nil {
+						return err
+					}
+				}
 				out = Outcome{Refund: true}
 				return nil
 			}

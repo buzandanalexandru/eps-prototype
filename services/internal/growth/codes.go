@@ -9,13 +9,16 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
@@ -28,6 +31,9 @@ import (
 type Service struct {
 	Pool *pgxpool.Pool
 	Now  func() time.Time
+	Log  *slog.Logger
+
+	states sync.Map // event → cached state counts (10 s)
 }
 
 func (s *Service) now() time.Time {
@@ -42,7 +48,11 @@ var (
 	refPattern  = regexp.MustCompile(`^[a-z0-9]{8,24}$`)
 	shopPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-	codesRefused = metrics.NewCounter("eps_promo_codes_refused_total", "Codes refused at a check or a hold (unknown, used up or out of window).")
+	codesRefusedHelp = "Codes refused at a check or a hold, by reason (unknown, disabled, malformed, used_up, expired)."
+	codesRefused     = func(reason string) *metrics.Counter {
+		return metrics.NewCounter("eps_promo_codes_refused_total", codesRefusedHelp, "reason", reason)
+	}
+	codesBusy    = metrics.NewCounter("eps_promo_codes_lock_timeouts_total", "Holds answered 503 because a limited code's row lock was busy for 2 s.")
 	codesClaimed = metrics.NewCounter("eps_promo_codes_claimed_total", "Holds that took a code's use.")
 )
 
@@ -53,15 +63,41 @@ func NormaliseCode(c string) string { return strings.ToUpper(strings.TrimSpace(c
 // issued. An order that expires or is cancelled unpaid gives its use back.
 var useStates = []string{checkout.Held, checkout.Paying, checkout.PaymentFailed, checkout.Paid, checkout.Issued}
 
-func refused(status int, code, msg string) *apperr.Problem {
-	codesRefused.Inc()
-	return apperr.New(status, code, msg, false)
+// Refusal is a code refused with one uniform answer (EPS-CODE-INVALID: the fan is never told
+// whether a code exists, is used up or is outside its dates) and the real reason, kept for the
+// guessing guard (used-up and out-of-window codes are not guesses) and the metric's label.
+type Refusal struct {
+	P      *apperr.Problem
+	Reason string // unknown | disabled | malformed | used_up | expired
 }
 
-// ErrCodeInvalid and friends are the answers for a code that cannot be used.
-func codeInvalid() *apperr.Problem {
-	return refused(http.StatusUnprocessableEntity, apperr.CodeInvalid, "This code is not valid for this event.")
+func (r *Refusal) Error() string { return r.P.Error() + " (" + r.Reason + ")" }
+func (r *Refusal) Unwrap() error { return r.P }
+
+// RefusalReason is the reason of a refused code ("" for any other error).
+func RefusalReason(err error) string {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Reason
+	}
+	return ""
 }
+
+// Guess reports whether a refusal counts as a guess (an unknown, disabled or malformed code).
+func Guess(err error) bool {
+	switch RefusalReason(err) {
+	case "unknown", "disabled", "malformed":
+		return true
+	}
+	return false
+}
+
+func refusedAs(_ string, reason string) error {
+	codesRefused(reason).Inc()
+	return &Refusal{P: apperr.New(http.StatusUnprocessableEntity, apperr.CodeInvalid, "This code cannot be used: it is unknown, used up or outside its dates.", false), Reason: reason}
+}
+
+func codeInvalid() error { return refusedAs(apperr.CodeInvalid, "unknown") }
 
 type codeRow struct {
 	id, code, kind  string
@@ -72,21 +108,22 @@ type codeRow struct {
 	shop            *string
 	unlock          []string
 	maxUses         *int
+	uses            int
 	startsAt, endAt *time.Time
 	disabled        *time.Time
 }
 
-const codeCols = `id::text, code, kind, promoter_id::text, percent_bps, amount_minor, product_ids::text[], shop, unlock_product_ids::text[], max_uses, starts_at, ends_at, disabled_at`
+const codeCols = `id::text, code, kind, promoter_id::text, percent_bps, amount_minor, product_ids::text[], shop, unlock_product_ids::text[], max_uses, uses, starts_at, ends_at, disabled_at`
 
 func scanCode(r pgx.Row) (*codeRow, error) {
 	var c codeRow
-	err := r.Scan(&c.id, &c.code, &c.kind, &c.promoter, &c.percent, &c.amount, &c.products, &c.shop, &c.unlock, &c.maxUses, &c.startsAt, &c.endAt, &c.disabled)
+	err := r.Scan(&c.id, &c.code, &c.kind, &c.promoter, &c.percent, &c.amount, &c.products, &c.shop, &c.unlock, &c.maxUses, &c.uses, &c.startsAt, &c.endAt, &c.disabled)
 	return &c, err
 }
 
 func usesTx(ctx context.Context, tx pgx.Tx, codeID string) (int, error) {
 	var n int
-	err := tx.QueryRow(ctx, `select count(*) from sales.orders where code_id = $1 and state = any($2)`, codeID, useStates).Scan(&n)
+	err := tx.QueryRow(ctx, `select count(*) from sales.orders where code_id = $1 and state = any($2) and not rehearsal`, codeID, useStates).Scan(&n)
 	return n, err
 }
 
@@ -101,26 +138,23 @@ func (s *Service) Resolve(ctx context.Context, org, eventID, code, ref string, n
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		if code != "" {
 			if !codePattern.MatchString(code) {
-				return codeInvalid()
+				return refusedAs(apperr.CodeInvalid, "malformed")
 			}
 			c, err := scanCode(tx.QueryRow(ctx, `select `+codeCols+` from sales.promo_codes where event_id = $1 and code = $2`, eventID, code))
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && c.disabled != nil) {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return codeInvalid()
+			}
+			if err == nil && c.disabled != nil {
+				return refusedAs(apperr.CodeInvalid, "disabled")
 			}
 			if err != nil {
 				return err
 			}
 			if (c.startsAt != nil && now.Before(*c.startsAt)) || (c.endAt != nil && !now.Before(*c.endAt)) {
-				return refused(http.StatusUnprocessableEntity, apperr.CodeExpired, "This code is not valid at this time.")
+				return refusedAs(apperr.CodeExpired, "expired")
 			}
-			if c.maxUses != nil {
-				n, err := usesTx(ctx, tx, c.id)
-				if err != nil {
-					return err
-				}
-				if n >= *c.maxUses {
-					return refused(http.StatusConflict, apperr.CodeUsedUp, "This code has been used up.")
-				}
+			if c.maxUses != nil && c.uses >= *c.maxUses {
+				return refusedAs(apperr.CodeUsedUp, "used_up")
 			}
 			p.CodeID, p.Code, p.Kind, p.ProductIDs, p.UnlockProducts, p.MaxUses = c.id, c.code, c.kind, c.products, c.unlock, c.maxUses
 			if c.percent != nil {
@@ -155,28 +189,47 @@ func (s *Service) Resolve(ctx context.Context, org, eventID, code, ref string, n
 	return p, nil
 }
 
-// ClaimTx is checkout.Promo's usage-limit check, before the order row is inserted: the code row is
-// locked first (so the order's foreign key share lock on it never deadlocks with another hold's
-// update lock), then the uses of live and paid orders are counted; the lock is held until the
-// order commits, so of concurrent holds exactly the limit get the code.
+// ClaimTx is checkout.Promo's usage-limit check, before the order row is inserted. Only a limited
+// code is locked (an unlimited one is never written by a hold, so popular codes do not serialise):
+// its row is locked FOR UPDATE with a 2-second lock timeout, its uses counter (kept by a trigger on
+// sales.orders: live and paid non-rehearsal orders) is read, and the lock is held until the order
+// commits, so of concurrent holds exactly the limit get the code. A hold that cannot get the lock
+// in 2 seconds is answered 503 (retryable) instead of holding a pool connection.
 func (s *Service) ClaimTx(ctx context.Context, tx pgx.Tx, p *checkout.Promotion, orderID string) error {
+	if p.MaxUses == nil {
+		var disabled *time.Time
+		err := tx.QueryRow(ctx, `select disabled_at from sales.promo_codes where id = $1`, p.CodeID).Scan(&disabled)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && disabled != nil) {
+			return codeInvalid()
+		}
+		if err == nil {
+			codesClaimed.Inc()
+		}
+		return err
+	}
+	if _, err := tx.Exec(ctx, "select set_config('lock_timeout', '2s', true)"); err != nil {
+		return err
+	}
 	var max *int
+	var uses int
 	var disabled *time.Time
-	err := tx.QueryRow(ctx, `select max_uses, disabled_at from sales.promo_codes where id = $1 for update`, p.CodeID).Scan(&max, &disabled)
+	err := tx.QueryRow(ctx, `select max_uses, uses, disabled_at from sales.promo_codes where id = $1 for update`, p.CodeID).Scan(&max, &uses, &disabled)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "55P03" {
+		codesBusy.Inc()
+		return apperr.New(http.StatusServiceUnavailable, apperr.Busy, "Many fans are using this code right now. Try again in a moment.", true)
+	}
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && disabled != nil) {
 		return codeInvalid()
 	}
 	if err != nil {
 		return err
 	}
-	if max != nil {
-		n, err := usesTx(ctx, tx, p.CodeID)
-		if err != nil {
-			return err
-		}
-		if n >= *max {
-			return refused(http.StatusConflict, apperr.CodeUsedUp, "This code has been used up.")
-		}
+	if _, err := tx.Exec(ctx, "select set_config('lock_timeout', '0', true)"); err != nil {
+		return err
+	}
+	if max != nil && uses >= *max {
+		return refusedAs(apperr.CodeUsedUp, "used_up")
 	}
 	codesClaimed.Inc()
 	return nil

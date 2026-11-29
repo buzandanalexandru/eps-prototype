@@ -43,11 +43,11 @@ func TestDiscountCodeTakesTenPercentOffTheAllInPrice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := chk.Discounts[salestest.ProductPlus]; len(d) != 1 || d[0] != 5390 || !chk.Promoter {
+	if d := chk.Prices[salestest.ProductPlus]; len(d) != 1 || d[0] != 48510 || !chk.Promoter {
 		t.Fatalf("check %+v", chk)
 	}
 	// Add-ons get no discount from a code without a product list.
-	if _, ok := chk.Discounts[salestest.ProductAddOn]; ok {
+	if _, ok := chk.Prices[salestest.ProductAddOn]; ok {
 		t.Fatal("add-on discounted")
 	}
 }
@@ -132,11 +132,14 @@ func TestCodeUsedUpOrExpiredIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.pay(t, o1)
-	for c, want := range map[string]string{"ONCEONLY": apperr.CodeUsedUp, "LASTYEAR": apperr.CodeExpired, "TOMORROW": apperr.CodeExpired, "STOPPED": apperr.CodeInvalid, "NOSUCHCODE": apperr.CodeInvalid, "x": apperr.CodeInvalid} {
+	// One uniform answer for the fan; the reason is kept for the guard (used up and out of dates
+	// are not guesses).
+	for c, reason := range map[string]string{"ONCEONLY": "used_up", "LASTYEAR": "expired", "TOMORROW": "expired", "STOPPED": "disabled", "NOSUCHCODE": "unknown", "x": "malformed"} {
 		req := r.req(item(salestest.ProductGA, 1))
 		req.PromoCode = c
-		if _, err := r.hold(t, req); code(err) != want {
-			t.Fatalf("%s: want %s, got %v", c, want, err)
+		_, err := r.hold(t, req)
+		if code(err) != apperr.CodeInvalid || growth.RefusalReason(err) != reason || growth.Guess(err) != (reason != "used_up" && reason != "expired") {
+			t.Fatalf("%s: want %s, got %v", c, reason, err)
 		}
 	}
 	plain, err := r.hold(t, r.req(item(salestest.ProductGA, 1)))
@@ -178,7 +181,7 @@ func TestUsageLimitUnderConcurrentUse(t *testing.T) {
 			switch {
 			case err == nil:
 				ok.Add(1)
-			case code(err) == apperr.CodeUsedUp:
+			case growth.RefusalReason(err) == "used_up":
 				used.Add(1)
 			default:
 				t.Errorf("unexpected: %v", err)
@@ -261,11 +264,59 @@ func TestGrowthTablesAreKeptPerOrganiser(t *testing.T) {
 	// Another organiser's code, link or promoter does not exist for them.
 	oreq := other.Request(item(salestest.ProductGA, 1))
 	oreq.PromoCode = "ANA10"
-	if _, _, err := r.env.Svc.CreateOrder(bg, salestest.Buyer(), oreq, ""); code(err) != apperr.CodeInvalid {
+	if _, _, err := r.env.Svc.CreateOrder(bg, salestest.Buyer(), oreq, ""); growth.RefusalReason(err) != "unknown" {
 		t.Fatalf("cross-organiser code: %v", err)
 	}
 	if _, err := r.g.CreateLink(bg, other.Org, other.Event, ana, nil); err == nil {
 		t.Fatal("link for another organiser's promoter")
 	}
 	_ = checkout.Paid
+}
+
+// Step 10 review (HIGH 6): 200 fans racing a 50-use code while 100 others hold without a code: the
+// limited code's row lock serialises only its own holds (exactly 50 get it), every plain hold
+// succeeds, and an unlimited code is never locked or written by a hold.
+func TestLimitedCodeLockLeavesPlainHoldsAlone(t *testing.T) {
+	r := newRig(t, 10000, 100)
+	id := r.code(t, growth.NewCode{Code: "FIFTY50", Kind: "discount", PercentBps: ip(1000), MaxUses: ip(50)})
+	r.code(t, growth.NewCode{Code: "OPEN10", Kind: "discount", PercentBps: ip(1000)})
+	var coded, used, plain, open atomic.Int64
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	run := func(code string, ok *atomic.Int64) {
+		defer wg.Done()
+		<-start
+		req := r.req(item(salestest.ProductGA, 1))
+		req.PromoCode = code
+		_, _, err := r.env.Svc.CreateOrder(bg, salestest.Buyer(), req, "")
+		switch {
+		case err == nil:
+			ok.Add(1)
+		case growth.RefusalReason(err) == "used_up":
+			used.Add(1)
+		default:
+			t.Errorf("%q: %v", code, err)
+		}
+	}
+	for i := 0; i < 200; i++ {
+		wg.Add(1)
+		go run("FIFTY50", &coded)
+	}
+	for i := 0; i < 50; i++ {
+		wg.Add(2)
+		go run("", &plain)
+		go run("OPEN10", &open)
+	}
+	close(start)
+	wg.Wait()
+	if coded.Load() != 50 || used.Load() != 150 || plain.Load() != 50 || open.Load() != 50 {
+		t.Fatalf("coded %d, used up %d, plain %d, unlimited %d", coded.Load(), used.Load(), plain.Load(), open.Load())
+	}
+	var uses int
+	_ = db.WithTx(bg, r.env.Pool, db.RoleCore, r.sale.Org, func(tx pgx.Tx) error {
+		return tx.QueryRow(bg, "select uses from sales.promo_codes where id = $1", id).Scan(&uses)
+	})
+	if uses != 50 {
+		t.Fatalf("uses counter %d", uses)
+	}
 }
