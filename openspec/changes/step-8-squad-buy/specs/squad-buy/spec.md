@@ -20,8 +20,8 @@ Test: services/internal/squad/create_test.go, apps/web/tests/unit/ticket-picker.
 Test: services/internal/squad/create_test.go, apps/web/tests/unit/snapshot-compile.test.ts
 
 #### Scenario: Organiser switches squad buy in Studio
-- **WHEN** the organiser unticks squad buy or enters a window outside 10 to 2,880 minutes on the event's page
-- **THEN** a window out of range is refused with its reason, and a saved switch and window are shown on the event's page and compiled into the next publish
+- **WHEN** the organiser unticks squad buy or enters a window outside 10 to 2,880 minutes on the event's page, then publishes
+- **THEN** a window out of range is refused with its reason, a saved switch and window are shown on the event's page, and the shop offers squad buy (with the window) only after a publish with it on
 Test: apps/web/tests/e2e/squad-buy.spec.ts
 
 ### Requirement: Leader takes one group hold
@@ -53,17 +53,51 @@ Test: services/internal/squad/create_test.go
 Test: services/internal/squad/create_test.go
 
 #### Scenario: Simulated fan
-- **WHEN** a simulator token tries to start a squad
-- **THEN** it is refused as outside its rehearsal checkout
+- **WHEN** a simulator token tries to start a squad, or the event is a rehearsal
+- **THEN** it is refused as outside its rehearsal checkout, and a rehearsal offers no squad buy
 Test: services/internal/squad/create_test.go
 
+### Requirement: One live squad per leader, short while a queue runs
+A leader SHALL lead at most one live squad per sale moment (or per event without sale moments). While the sale uses the waiting room, a squad's window MUST be at most 60 minutes.
+
+#### Scenario: A second live squad
+- **WHEN** a leader whose squad is still open starts another one for the same sale
+- **THEN** it is refused, naming the squad they already lead
+Test: services/internal/squad/review_rules_test.go
+
+#### Scenario: Window with a waiting room
+- **WHEN** a squad starts on a sale with the waiting room on and an event window of 10 hours
+- **THEN** the squad holds its seats for 60 minutes
+Test: services/internal/squad/review_rules_test.go
+
 ### Requirement: A squad is one admitted order split among payers
-A squad SHALL take the waiting room's capacity of one admitted fan and no more: the leader's pass admits the whole group hold and is used when the leader's own seat is paid. Friends paying a seat MUST NOT need a pass, because they take no new stock. Every seat MUST count against the leader's cap per person until someone else pays it, across squads and the leader's own orders, and each friend's own cap MUST be checked when they take a seat and again when their payment is confirmed.
+A squad SHALL take the waiting room's capacity of one admitted fan: the leader's pass admits the whole group hold and is used when the leader's own seat is paid, and friends paying a seat MUST NOT need a pass (they take no new stock). Every seat MUST count against the leader's cap per person until someone else pays it or it is released, and each friend's own cap MUST be checked when they take a seat and again at payment.
 
 #### Scenario: Squad and solo purchases share the cap
 - **WHEN** a leader with a cap of 4 who bought 2 tickets leads a squad of 2 whose friend has not paid yet
 - **THEN** a further solo ticket for the leader is refused at the cap
 Test: services/internal/squad/create_test.go
+
+### Requirement: A seat counts once
+A seat the leader takes over to cover SHALL never count twice against the leader, a cover the leader abandons MUST keep counting the seat once, a seat released before activation MUST stop counting, and a squad ticket a friend claimed MUST count for the friend, not the leader.
+
+#### Scenario: Covering at the cap
+- **WHEN** a leader whose squad fills their cap covers one of its seats, or covers one and then abandons the cover
+- **THEN** the cover is allowed (the seat already counts), and an abandoned cover leaves the seat counted once, so no further ticket is allowed
+Test: services/internal/squad/review_cap_test.go
+
+#### Scenario: Seat released while forming
+- **WHEN** the leader releases a seat before paying their share, then pays
+- **THEN** the released seat no longer counts against the leader
+Test: services/internal/squad/review_activation_entries_test.go
+
+### Requirement: Friends face the same defences
+When the sale uses bot defence, a friend with a place in its waiting room SHALL be scored like a solo buyer and asked for the one-time code when risky. Taking, leaving and covering seats MUST be rate-limited per client and per seat.
+
+#### Scenario: A seat changing hands too often
+- **WHEN** one seat is taken and given back more than 8 times in 10 minutes
+- **THEN** the next take is refused until later
+Test: services/internal/squad/review_rules_test.go
 
 ### Requirement: Squad starts when the leader pays their share
 A new squad SHALL stay forming with the normal checkout hold time until the leader's own share is paid; then it MUST become active and its seats MUST be held until the squad deadline (now plus the window). A forming squad whose leader's order ends without payment MUST expire with all its units released. Friends cannot take a seat while the squad is forming.
@@ -119,6 +153,11 @@ Test: services/internal/squad/pay_test.go
 - **THEN** they are refused before any charge, and the seat stays open
 Test: services/internal/squad/pay_test.go
 
+#### Scenario: Over the cap at payment
+- **WHEN** a friend's payment is confirmed but the friend reached their cap meanwhile
+- **THEN** the payment is refunded and the seat opens again for another friend, its unit still held
+Test: services/internal/squad/review_rules_test.go
+
 #### Scenario: Friend leaves a seat
 - **WHEN** a friend who took seat 2 cancels their seat order before paying
 - **THEN** the unit stays held for the squad and the link opens again
@@ -142,6 +181,16 @@ Test: services/internal/squad/pay_test.go
 - **THEN** the first friend is refused before any charge
 Test: services/internal/squad/pay_test.go
 
+#### Scenario: No new payment past the deadline
+- **WHEN** a friend presses Pay after the squad deadline although the seat's hold was extended by an earlier attempt
+- **THEN** the payment is refused before any charge
+Test: services/internal/squad/review_rules_test.go
+
+#### Scenario: A payment racing the squad
+- **WHEN** a wallet payment of a seat runs at the deadline against the squad's settle, or a late success runs against another friend taking the seat
+- **THEN** neither fails on a deadlock, and the seat ends paid or released (or taken, with the late payment refunded), never both
+Test: services/internal/squad/review_deadlock_test.go
+
 #### Scenario: Same person on two seats
 - **WHEN** a friend who took seat 2 opens the link of seat 3, or the leader opens a seat link
 - **THEN** seat 2's order is returned for seat 2, seat 3 is refused because they already have an order in progress, and the leader is told the link is for a friend
@@ -153,7 +202,7 @@ Every seat SHALL pay the all-in unit price of the snapshot the group hold was ta
 #### Scenario: Price steps up during the squad
 - **WHEN** the price ladder moves GA from 300 to 350 RON after the squad was created at 300 RON
 - **THEN** friends still pay 300 RON for their seats, and a new solo order pays 350 RON
-Test: services/internal/squad/pay_test.go
+Test: services/internal/squad/pay_test.go (a ladder step by units sold inside one snapshot)
 
 ### Requirement: Unpaid seats are released at the deadline
 At the squad deadline the system SHALL release every unpaid seat back to stock and close the squad. A payment already in progress MUST keep its seat until it resolves (at most the payment attempt limit of 2 minutes). A payment confirmed for a seat after it was released, or after the seat went to someone else, MUST be refunded automatically and MUST NOT issue a ticket.
@@ -179,17 +228,30 @@ Test: services/internal/squad/expiry_test.go
 Test: services/internal/squad/expiry_test.go
 
 ### Requirement: Leader can cover unpaid seats
-Before the deadline the leader SHALL be able to pay for any unpaid seat a friend is not holding, each as its own order through the normal payment flow. Covered seats MUST issue tickets held by the leader, and each covered seat's link MUST become a claim link that lets the friend, signed in, take that ticket for free until the product's personalisation deadline or the event's end. The unpaid shares of friends are never charged to the leader unless the leader covers them this way.
+Before the deadline the leader SHALL be able to pay for any unpaid seat a friend is not holding, each as its own order through the normal payment flow, with their contact details already filled in. Covered seats MUST issue tickets held by the leader. The unpaid shares of friends are never charged to the leader unless the leader covers them this way.
 
 #### Scenario: Leader covers the last seat
 - **WHEN** the leader covers seat 4 and the payment is confirmed
 - **THEN** seat 4 is covered, the leader holds its ticket, and the squad is complete
 Test: services/internal/squad/cover_test.go, apps/web/tests/e2e/squad-buy.spec.ts
 
+### Requirement: A covered ticket goes where the leader sends it
+Covering a seat SHALL give it a fresh claim link shown only to the leader (the link friends had stops working), which the leader can replace while the ticket is unclaimed. A signed-in friend who last took that seat MAY claim the ticket at once; anyone else asks, and the ticket moves only when the leader gives it. A claim MUST check the claimant's cap, works until the product's personalisation deadline or the event's end, and never once the ticket was scanned in.
+
 #### Scenario: Friend claims a covered seat
-- **WHEN** the friend opens seat 4's link after it was covered and claims it
-- **THEN** the ticket is reissued to the friend at a new generation, leaves the leader's wallet, and the friend can name it
+- **WHEN** the friend who last took seat 4 opens its new claim link after it was covered and claims it
+- **THEN** the old link no longer works, the ticket is reissued to the friend at a new generation, leaves the leader's wallet, and the friend can name it
+Test: services/internal/squad/cover_test.go
+
+#### Scenario: Someone else asks for a covered ticket
+- **WHEN** a signed-in person who never took the seat claims a covered ticket from its link
+- **THEN** they are told the leader must confirm, the leader's page shows "{name} wants this ticket" with "Give it to {name}", and the ticket moves only when the leader gives it; a ticket already scanned in never moves
 Test: services/internal/squad/cover_test.go, apps/web/tests/e2e/squad-buy.spec.ts
+
+#### Scenario: Claim above the claimant's cap
+- **WHEN** a friend at their cap claims a covered ticket
+- **THEN** the claim is refused, and a claimed ticket counts for the claimant and no longer for the leader
+Test: services/internal/squad/review_rules_test.go
 
 #### Scenario: Friend pays while the leader covers
 - **WHEN** the friend's taking of seat 4 and the leader's cover run at the same time
@@ -205,12 +267,20 @@ The leader SHALL be able to release unpaid seats before the deadline; released u
 Test: services/internal/squad/seats_test.go
 
 ### Requirement: Each friend holds and names their own ticket
-Each paid seat's ticket SHALL be held by the person who paid it and appear in their trip wallet (or their guest ticket link), and personalisation MUST be done by that holder. The leader MUST NOT see a friend's email, payment method or personal details, only the seat's state and the display name the friend chose; friends see the leader's display name and the paid count only.
+Each paid seat's ticket SHALL be held by the person who paid it and appear in their trip wallet (or their guest ticket link), and personalisation MUST be done by that holder. The leader MUST NOT see a friend's email, payment method or personal details, only the seat's state and the display name the friend chose; friends see the leader's display name and the paid count only, and a claimant never sees the order their ticket came from.
 
 #### Scenario: Friend names their ticket
 - **WHEN** a friend who paid seat 2 opens their ticket
 - **THEN** their ticket is there with "Name this ticket", and the leader's wallet does not contain it
-Test: apps/web/tests/e2e/squad-buy.spec.ts
+Test: apps/web/tests/e2e/squad-buy.spec.ts, services/internal/squad/pay_test.go
+
+### Requirement: Erasure keeps other people's squad tickets
+A person's erasure SHALL remove their names and cap ledger rows from squads without touching another person's seat or claimed ticket.
+
+#### Scenario: Erasure keeps another person's claimed ticket
+- **WHEN** a leader whose covered ticket a friend claimed erases their data, and then the friend does
+- **THEN** the friend's cap ledger rows stay after the leader's erasure and go with the friend's
+Test: services/internal/squad/review_rules_test.go
 
 #### Scenario: Leader's view of the squad
 - **WHEN** the leader opens the squad page
@@ -218,7 +288,7 @@ Test: apps/web/tests/e2e/squad-buy.spec.ts
 Test: services/internal/squad/status_test.go
 
 ### Requirement: Live squad page
-The squad page SHALL show, for the leader and for friends, the seats paid out of N, the time left and the squad's state (forming, active, complete, closed, expired), updated within 5 seconds of a change, in Romanian and English, on desktop and phone.
+The squad page SHALL show, for the leader and for friends, the seats paid out of N, the time left and the squad's state, updated within 5 seconds of a change, in Romanian and English, on desktop and phone. It MUST say what happens at the deadline, show the leader's own cover in progress as theirs to continue, say why a released spot was released, and give a friend who took a seat the time left to pay it.
 
 #### Scenario: Leader watches friends pay
 - **WHEN** a friend pays on another phone while the leader has the squad page open
@@ -229,6 +299,14 @@ Test: apps/web/tests/e2e/squad-buy.spec.ts
 - **WHEN** a friend opens a seat link on a Romanian storefront
 - **THEN** all labels, the countdown and the price are in Romanian with diacritics
 Test: apps/web/tests/e2e/squad-buy.spec.ts
+
+### Requirement: Squad pages poll cheaply
+A squad page SHALL cost one read per poll when nothing changed, MUST not poll while hidden, and MUST slow down once the caller's own seat is settled.
+
+#### Scenario: Polling cost
+- **WHEN** a squad page polls with the version it holds and nothing changed, or its tab is hidden, or the caller's own seat is paid
+- **THEN** the core answers "not modified", the page does not poll while hidden, and it slows to every 12 seconds once its seat is settled
+Test: apps/web/tests/unit/squad-poll.test.ts
 
 ### Requirement: Squad events on the stream
 The system SHALL write `squad.created`, `squad.seat_paid`, `squad.completed` and `squad.expired` to the outbox with the organiser, event, squad and seat counts, each once per change, so dashboards and webhooks can follow squads.
