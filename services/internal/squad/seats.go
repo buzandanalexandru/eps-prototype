@@ -74,15 +74,18 @@ func (s *Service) seatCap(ctx context.Context, sq *Squad, st *Seat, b checkout.B
 	}
 	if st.OrderSale != nil && s.Seats != nil {
 		g, err := s.Seats.BeforeSeat(ctx, checkout.GateHold{Buyer: b, Org: sq.OrganiserID, EventID: sq.EventID, OrderID: orderID, Tickets: 1, MaxPerAccount: maxAcct}, *st.OrderSale)
-		if err != nil || g == nil {
-			return g, err
+		if err != nil {
+			return nil, err
 		}
-		if g.Taken != nil {
-			if err := g.Taken(ctx, sq.Deadline.Add(checkout.AttemptLimit+checkout.HoldGrace)); err != nil {
-				return nil, err
+		if g != nil {
+			if g.Taken != nil {
+				if err := g.Taken(ctx, sq.Deadline.Add(checkout.AttemptLimit+checkout.HoldGrace)); err != nil {
+					return nil, err
+				}
 			}
+			return g, nil
 		}
-		return g, nil
+		// The sale moment was deleted: the snapshot's per-account maximum still applies (review D-b).
 	}
 	if maxAcct > 0 && live != nil {
 		have, err := s.Checkout.TicketsOf(ctx, sq.OrganiserID, sq.EventID, b.ID, live)
@@ -443,16 +446,24 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 	} else if other != "" {
 		return nil, orderOpen(other)
 	}
-	// The seat already counts against the leader (its cap entry): it moves to the new order.
-	s.dropLeaderEntry(ctx, org, id, st.HoldRef)
-	orderID := uuid.NewString()
-	g, err := s.seatCap(ctx, sq, st, b, orderID)
+	// The seat already counts against the leader (review D-b): its cap entry, keyed by the seat's
+	// hold, stays until the seat is paid or released, so the cover takes no new entry (nothing to
+	// undo if the cover is abandoned) and without sale moments the seat is not counted twice. The
+	// cover order records the leader's cap identity, so the ledger counts it when paid.
+	lead, err := s.Checkout.GetIn(ctx, org, sq.seat(1).OrderID)
 	if err != nil {
-		s.restoreLeaderEntry(ctx, sq, st)
 		return nil, err
 	}
+	var g *checkout.GateResult
+	if lead.CapIdentity != nil && lead.CapPerPerson != nil {
+		g = &checkout.GateResult{CapIdentity: *lead.CapIdentity, CapPerPerson: *lead.CapPerPerson, CapTickets: 1}
+	}
 	next := newSeatOrder(sq, b, g)
-	next.ID = orderID
+	if lead.BuyerName != nil || lead.BuyerEmail != nil {
+		// Review D-e: the leader's own contact details, already given for their share.
+		next.BuyerName, next.BuyerEmail = lead.BuyerName, lead.BuyerEmail
+		next.DetailsGiven = lead.BuyerName != nil && lead.BuyerEmail != nil
+	}
 	var old *checkout.Order
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		cur, cst, err := leaderSquadTx(ctx, tx, id, b, no)
@@ -481,8 +492,6 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 		return err
 	})
 	if err != nil {
-		undoCap(ctx, g)
-		s.restoreLeaderEntry(ctx, sq, st)
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "orders_one_live_per_buyer" {
 			other, _ := s.Checkout.LiveOrderOf(ctx, org, sq.EventID, b.ID)
@@ -499,23 +508,6 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 		return nil, err
 	}
 	return &Joined{OrderID: next.ID, Squad: v}, nil
-}
-
-// restoreLeaderEntry puts a seat's leader cap entry back (a cover that did not happen).
-func (s *Service) restoreLeaderEntry(ctx context.Context, sq *Squad, st *Seat) {
-	if s.Caps == nil {
-		return
-	}
-	var ident *string
-	_ = db.WithTx(ctx, s.Pool, db.RoleCore, sq.OrganiserID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `select cap_identity from sales.orders where id = $1`, sq.seat(1).OrderID).Scan(&ident)
-	})
-	if ident == nil {
-		return
-	}
-	for _, x := range strings.Split(*ident, ",") {
-		_, _, _ = s.Caps.Hold(context.WithoutCancel(ctx), sq.OrganiserID, sq.EventID, x, st.HoldRef, 1, 1<<30, 0, sq.Deadline.Add(checkout.AttemptLimit+checkout.HoldGrace))
-	}
 }
 
 // Claim gives the friend the ticket the leader covered for their seat (design D6): the ticket is

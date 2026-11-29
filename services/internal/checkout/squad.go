@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
@@ -170,6 +172,43 @@ func HandOverTx(ctx context.Context, tx pgx.Tx, oldID string, next *Order, reaso
 	return true, InsertOrderTx(ctx, tx, next, reason)
 }
 
+// reopenSeatTx gives a squad seat whose order is being refunded (its payer was over their cap at
+// payment) back to its squad inside tx: a placeholder order takes its hold over and the seat opens
+// again. It reports false (the caller releases the unit) when the order is no seat's current order
+// or the squad is no longer open. The squad row is already locked (LockSquadOfTx).
+func reopenSeatTx(ctx context.Context, tx pgx.Tx, o *Order, now time.Time) (bool, error) {
+	if o.SquadID == nil {
+		return false, nil
+	}
+	var no int
+	var state string
+	var deadline time.Time
+	err := tx.QueryRow(ctx, `select s.seat_no, q.state, q.deadline from sales.squad_seats s join sales.squads q on q.organiser_id = s.organiser_id and q.id = s.squad_id
+		where s.squad_id = $1 and s.order_id = $2`, *o.SquadID, o.ID).Scan(&no, &state, &deadline)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if no == 1 || state != "active" || !now.Before(deadline) {
+		return false, nil
+	}
+	ph := &Order{ID: uuid.NewString(), OrganiserID: o.OrganiserID, EventID: o.EventID, SnapshotVersion: o.SnapshotVersion, BuyerKind: "guest",
+		BuyerID: "squad:" + *o.SquadID + ":" + strconv.Itoa(no), Locale: o.Locale, Currency: o.Currency, State: Held, TotalMinor: o.TotalMinor,
+		FaceMinor: o.FaceMinor, FanFeeMinor: o.FanFeeMinor, OrganiserNetMinor: o.OrganiserNetMinor, Draws: o.Draws, HoldExpiresAt: deadline,
+		HoldBaseExpiresAt: deadline, HoldRef: o.HoldRef, PayPlan: "full", Answers: map[string]any{}, CreatedAt: now, Lines: o.Lines, SaleID: o.SaleID, SquadID: o.SquadID}
+	if _, err := tx.Exec(ctx, `update sales.orders set hold_ref = hold_ref || '~' || left($2::text, 8) where id = $1`, o.ID, ph.ID); err != nil {
+		return false, err
+	}
+	if err := InsertOrderTx(ctx, tx, ph, "spot reopened: the payer was over their cap"); err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = null, lock_until = null, display_name = null, covered = false
+		where squad_id = $1 and seat_no = $2`, *o.SquadID, no, ph.ID)
+	return err == nil, err
+}
+
 // SquadUnit prices one unit of a ticket product for a squad from the live snapshot, like a
 // checkout line (D-a: only the live version prices; hidden, add-on, unknown or out-of-sales
 // products are refused), and returns the line, the pool instances it draws on and the product.
@@ -256,4 +295,3 @@ func (s *Service) TicketsOf(ctx context.Context, org, eventID, buyer string, liv
 func (s *Service) LiveOrderOf(ctx context.Context, org, eventID, buyer string) (string, error) {
 	return s.liveOrderOf(ctx, org, eventID, buyer)
 }
-

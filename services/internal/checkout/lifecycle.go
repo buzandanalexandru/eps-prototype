@@ -394,7 +394,13 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 					return err
 				}
 			}
-			releaseRef = o.HoldRef
+			// Step 8 review D-b: a squad seat goes back to the squad (another friend may take it)
+			// instead of releasing its unit, while the squad is still open.
+			if reopened, err := reopenSeatTx(ctx, tx, o, s.now()); err != nil {
+				return err
+			} else if !reopened {
+				releaseRef = o.HoldRef
+			}
 			out = Outcome{Refund: true}
 			return nil
 		}
