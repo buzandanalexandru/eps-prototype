@@ -47,7 +47,14 @@ func TestCommitsAlongsideResizes(t *testing.T) {
 				return
 			case <-time.After(200 * time.Millisecond):
 			}
-			current.Store(4000 + c%2)
+			next := 4000 + c%2
+			current.Store(next)
+			// Another core takes a hold under the new capacity: that re-splits the instance while
+			// the commits run (commits themselves never re-split: step 8 review).
+			id := fmt.Sprintf("rs-%d", c)
+			if err := f.inv.Reserve(ctx, f.hold(id, map[string]int64{"arena": 1}, time.Minute), map[string]int64{"arena": next}); err == nil {
+				_, _ = f.inv.Release(ctx, f.org, f.event, id)
+			}
 		}
 	}()
 	sem := make(chan struct{}, 200)

@@ -11,6 +11,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/onsaletest"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/salestest"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 )
 
 // D-b: without sale moments a claimant at the per-account maximum is refused, and a claimed
@@ -156,5 +157,59 @@ func TestReviewNoNewPaymentPastTheDeadline(t *testing.T) {
 	}
 	if _, err := r.press(t, friend, r.order(t, o.ID), "key-late-pay-1", ""); code(err) != apperr.HoldExpired {
 		t.Fatalf("a payment past the deadline: %v", err)
+	}
+}
+
+// sec L4: the leader's erasure keeps the cap ledger rows of a covered ticket a friend claimed (they
+// count for the friend); the friend's erasure removes them by identity.
+func TestReviewErasureKeepsAClaimantsLedgerRows(t *testing.T) {
+	r := newRig(t, 100)
+	r.tickets.IdentitySecret = []byte("test-secret")
+	st := r.env.Open()
+	st.QueueOn = false
+	sale := r.env.NewSale(t, r.sale, st)
+	lead := r.env.Admitted(t, sale, onsaletest.NewFan())
+	c, err := r.svc.Create(context.Background(), lead.Buyer, r.request(2, "Ana"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.complete(t, c.LeaderOrderID)
+	friend := salestest.Buyer()
+	j := r.join(t, friend, r.links(t, lead.Buyer, c.Squad.ID)[2], "Bo")
+	if _, err := r.svc.Leave(context.Background(), friend, r.order(t, j.OrderID)); err != nil {
+		t.Fatal(err)
+	}
+	cov, err := r.svc.Cover(context.Background(), lead.Buyer, c.Squad.ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.complete(t, cov.OrderID)
+	for _, id := range []string{c.LeaderOrderID, cov.OrderID} {
+		if _, err := r.tickets.Issue(context.Background(), r.sale.Org, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.svc.Claim(context.Background(), friend, r.links(t, lead.Buyer, c.Squad.ID)[2], "c", ""); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() int {
+		var n int
+		_ = r.env.Pool.QueryRow(context.Background(), "select count(*) from sales.cap_ledger where order_id = $1", cov.OrderID).Scan(&n)
+		return n
+	}
+	if rows() != 1 {
+		t.Fatalf("claimant rows %d", rows())
+	}
+	if _, err := r.tickets.Erase(context.Background(), tickets.Person{Sub: lead.Buyer.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if rows() != 1 {
+		t.Fatal("the leader's erasure removed the claimant's ledger rows")
+	}
+	if _, err := r.tickets.Erase(context.Background(), tickets.Person{Sub: friend.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if rows() != 0 {
+		t.Fatal("the claimant's erasure kept their ledger rows")
 	}
 }
