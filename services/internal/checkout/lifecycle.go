@@ -413,11 +413,18 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 			return errors.New("checkout: no completion for orders of kind " + o.Kind)
 		}
 		if sp != nil {
-			ok, code, err := sp.CheckTx(ctx, tx, o)
+			ok, code, err := sp.CheckTx(ctx, tx, o, ref)
 			if err != nil {
 				return err
 			}
 			if !ok {
+				if o.State == Held {
+					// A capture completes a held order directly (the waitlist): through paying, as
+					// the transition table wants, so the refund below moves it.
+					if _, _, err := Transition(ctx, tx, orderID, Paying, reason, ""); err != nil {
+						return err
+					}
+				}
 				_, moved, err := Transition(ctx, tx, orderID, Refunded, "paid, but the ticket could not change: "+code, ", last_error_code = $4", code)
 				if err != nil {
 					return err

@@ -147,6 +147,17 @@ func (p *Provider) authorise(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, a.Authorisation)
 }
 
+// authGate applies the authorisation's merchant knobs before the store lock is taken (an outage
+// that hangs never holds the lock); an unknown authorisation goes on to its 404.
+func (p *Provider) authGate(w http.ResponseWriter, r *http.Request) bool {
+	a, err := p.loadAuth(r.Context(), r.PathValue("id"))
+	if err != nil || a == nil {
+		return true
+	}
+	_, ok := p.gate(w, r, a.Merchant)
+	return ok
+}
+
 func (p *Provider) getAuth(w http.ResponseWriter, r *http.Request) {
 	a, err := p.loadAuth(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -155,6 +166,11 @@ func (p *Provider) getAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	if a == nil {
 		writeErr(w, http.StatusNotFound, "no_such_authorisation")
+		return
+	}
+	// Review 26: the merchant's outage, latency and failure knobs apply to every call on an
+	// authorisation (lookups, voids and refunds too), as to charges.
+	if _, ok := p.gate(w, r, a.Merchant); !ok {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, a.Authorisation)
@@ -172,6 +188,9 @@ func (p *Provider) capture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if !p.authGate(w, r) {
+		return
+	}
 	authMu.Lock()
 	defer authMu.Unlock()
 	a, err := p.loadAuth(ctx, r.PathValue("id"))
@@ -181,9 +200,6 @@ func (p *Provider) capture(w http.ResponseWriter, r *http.Request) {
 	}
 	if a == nil {
 		writeErr(w, http.StatusNotFound, "no_such_authorisation")
-		return
-	}
-	if _, ok := p.gate(w, r, a.Merchant); !ok {
 		return
 	}
 	switch {
@@ -214,6 +230,9 @@ func (p *Provider) capture(w http.ResponseWriter, r *http.Request) {
 
 func (p *Provider) void(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if !p.authGate(w, r) {
+		return
+	}
 	authMu.Lock()
 	defer authMu.Unlock()
 	a, err := p.loadAuth(ctx, r.PathValue("id"))
@@ -242,6 +261,9 @@ func (p *Provider) void(w http.ResponseWriter, r *http.Request) {
 
 func (p *Provider) refundCapture(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if !p.authGate(w, r) {
+		return
+	}
 	authMu.Lock()
 	defer authMu.Unlock()
 	a, err := p.loadAuth(ctx, r.PathValue("id"))

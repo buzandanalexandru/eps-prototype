@@ -379,6 +379,24 @@ func (s *Service) pay(ctx context.Context, b checkout.Buyer, o *checkout.Order, 
 	amount := o.TotalMinor
 	saveCard := req.SaveCard && b.Kind == "account"
 	var offer *checkout.Offer
+	if o.Kind != "" && o.Kind != checkout.KindSale {
+		// Step 9 review 1 and 7: a resale or upgrade order is paid in one payment, and a waitlist
+		// allocation order only by its captured pre-authorisation (a card payment would charge twice).
+		if req.Plan == "instalments" {
+			return nil, apperr.New(http.StatusUnprocessableEntity, apperr.PayMethod, "Instalments are not offered for this order.", false)
+		}
+		if o.Kind == checkout.KindResale {
+			var wl bool
+			if err := db.WithTx(ctx, s.Pool, db.RoleCore, o.OrganiserID, func(tx pgx.Tx) error {
+				return tx.QueryRow(ctx, "select exists (select 1 from sales.waitlist_entries where order_id = $1)", o.ID).Scan(&wl)
+			}); err != nil {
+				return nil, err
+			}
+			if wl {
+				return nil, apperr.New(http.StatusConflict, apperr.OrderState, "This order is paid from your waitlist pre-authorisation.", false).With("state", o.State)
+			}
+		}
+	}
 	if req.Plan == "instalments" {
 		var err error
 		offer, err = s.Checkout.Offer(ctx, o)

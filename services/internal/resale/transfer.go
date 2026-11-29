@@ -66,9 +66,7 @@ func normEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
 var emailPattern = regexp.MustCompile(`^[^@\s<>]{1,64}@[^@\s<>]{1,190}\.[^@\s<>]{2,63}$`)
 
 func (s *Service) emailHash(org, email string) string {
-	m := hmac.New(sha256.New, s.Secret)
-	m.Write([]byte("transfer-recipient|" + org + "|" + normEmail(email)))
-	return hex.EncodeToString(m.Sum(nil))
+	return tickets.TransferRecipientHash(s.Secret, org, normEmail(email))
 }
 
 // mask shows a recipient's email to its sender as a•••@example.com.
@@ -119,6 +117,9 @@ func (s *Service) CreateTransfer(ctx context.Context, h tickets.Holder, ticketID
 			return err
 		} else if reason != "" {
 			return BlockedProblem(reason)
+		}
+		if err := transferLimitTx(ctx, tx, t.ID); err != nil {
+			return err
 		}
 		// A pending transfer that ran out is closed first (the one-pending index).
 		if _, err := tx.Exec(ctx, "update sales.ticket_transfers set state = 'expired', ended_at = now() where ticket_id = $1 and state = 'pending' and expires_at <= $2", t.ID, now); err != nil {
@@ -183,20 +184,26 @@ func (s *Service) CancelTransfer(ctx context.Context, h tickets.Holder, ticketID
 	return err
 }
 
-// missAllowed limits unknown transfer tokens per client (20 a minute), like squad links.
+// missAllowed limits unknown transfer tokens per client (20 a minute), like squad links: signed
+// in or not (an anonymous caller is keyed by its connection address; review 20), failing closed
+// when the counter cannot be read.
 func (s *Service) missAllowed(ctx context.Context, client string) bool {
-	if s.Redis == nil || client == "" {
+	if s.Redis == nil {
 		return true
+	}
+	if client == "" {
+		client = "unknown"
 	}
 	m := hmac.New(sha256.New, s.Secret)
 	m.Write([]byte("transfer-miss|" + client))
 	k, err := redisx.PlatformKey("xfer-miss", hex.EncodeToString(m.Sum(nil))[:24], time.Now().UTC().Format("200601021504"))
 	if err != nil {
-		return true
+		return false
 	}
 	n, err := s.Redis.Incr(ctx, k).Result()
 	if err != nil {
-		return true
+		s.log().Warn("transfer miss counter unavailable; refusing", "error", err.Error())
+		return false
 	}
 	if n == 1 {
 		s.Redis.Expire(ctx, k, 2*time.Minute)
@@ -286,6 +293,24 @@ func (s *Service) AcceptTransfer(ctx context.Context, b checkout.Buyer, token, c
 	if err != nil {
 		return nil, err
 	}
+	// Review 31: the recipient's cap per person applies (one at the cap is refused).
+	if s.Caps != nil {
+		var event string
+		if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "select event_id::text from sales.ticket_transfers where id = $1", id).Scan(&event)
+		}); err != nil {
+			return nil, err
+		}
+		if live, err := s.Snaps.Load(ctx, event); err == nil && live != nil {
+			maxAcct := 0
+			if live.Rules.MaxPerAccount != nil {
+				maxAcct = *live.Rules.MaxPerAccount
+			}
+			if _, _, _, err := s.Caps.CapForOne(ctx, org, event, b, maxAcct); err != nil {
+				return nil, err
+			}
+		}
+	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		peek, err := loadTransferTx(ctx, tx, id, false)
 		if err != nil {
@@ -321,6 +346,9 @@ func (s *Service) AcceptTransfer(ctx context.Context, b checkout.Buyer, token, c
 		if t.HolderID != x.sender || t.Generation != x.gen || t.State != tickets.Valid {
 			return problem(http.StatusGone, CodeXferEnded, "This transfer has ended.")
 		}
+		if err := transferLimitTx(ctx, tx, t.ID); err != nil {
+			return err
+		}
 		var admitted bool
 		if err := tx.QueryRow(ctx, "select exists (select 1 from sales.ticket_scans where ticket_id = $1 and result = 'admitted')", t.ID).Scan(&admitted); err != nil {
 			return err
@@ -345,4 +373,22 @@ func (s *Service) AcceptTransfer(ctx context.Context, b checkout.Buyer, token, c
 	acceptedC.Inc()
 	s.log().Info("transfer accepted", "organiser", org, "transfer", id)
 	return s.ViewTransfer(ctx, token, client, b.ID)
+}
+
+// MaxTransfers is how many times one ticket may be transferred (review 31: a ticket passed round a
+// ring of accounts is a resale outside the face-value market).
+const MaxTransfers = 3
+
+// CodeXferLimit refuses a transfer of a ticket already transferred MaxTransfers times.
+const CodeXferLimit = "EPS-TRANSFER-LIMIT"
+
+func transferLimitTx(ctx context.Context, tx pgx.Tx, ticketID string) error {
+	var n int
+	if err := tx.QueryRow(ctx, "select count(*) from sales.ticket_transfers where ticket_id = $1 and state = 'accepted'", ticketID).Scan(&n); err != nil {
+		return err
+	}
+	if n >= MaxTransfers {
+		return problem(http.StatusConflict, CodeXferLimit, "This ticket has been transferred the most times allowed.").With("max", MaxTransfers)
+	}
+	return nil
 }

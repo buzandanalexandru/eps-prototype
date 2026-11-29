@@ -205,6 +205,7 @@ func BlockedProblem(reason string) *apperr.Problem {
 		"transfer_pending": "This ticket has a transfer waiting to be accepted.",
 		"upgrade_pending":  "This ticket has an upgrade in progress.",
 		"squad_cover":      "A friend from your squad may still claim this ticket.",
+		"currency":         "This ticket was bought in another currency.",
 	}
 	m := msgs[reason]
 	if m == "" {
