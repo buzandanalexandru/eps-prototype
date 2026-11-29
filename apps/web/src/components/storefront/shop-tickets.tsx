@@ -181,6 +181,14 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                   </select>
                 </label>
               )}
+              {a?.lotteryId && (
+                <p className="text-sm" data-testid="lottery-held" data-lottery={a.lotteryId}>
+                  <span className="font-semibold">{labels.lotteryShopNote}</span> ·{" "}
+                  <a className="underline" href={`${base}/lottery?id=${a.lotteryId}`} data-testid="lottery-link">
+                    {labels.lotteryShopRegister}
+                  </a>
+                </p>
+              )}
               {event.sale?.resale && p.type !== "add_on" && (
                 <ResaleOffers event={event} product={p} instance={inst} soldOut={status === "sold_out"} labels={labels} locale={locale} base={base} />
               )}
@@ -198,7 +206,7 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                   type="button"
                   className={stepBtn}
                   aria-label={fill(labels.addOne, { product: name })}
-                  disabled={paused || (blocked !== null && blocked !== "limit" && blocked !== "account_limit")}
+                  disabled={paused || !!a?.lotteryId || (blocked !== null && blocked !== "limit" && blocked !== "account_limit")}
                   onClick={() => {
                     if (blocked === "limit" || blocked === "account_limit") setLimitHit(p.id);
                     else {

@@ -98,7 +98,7 @@ export function TicketResale(props: { event: TripEvent; item: TicketItem; locale
           {r.canList ? (
             <>
               <p className="text-sm">{t("lead", { face: money(item.faceMinor ?? r.maxPriceMinor) })}</p>
-              {r.closesAt && <p className="text-xs text-muted-foreground">{t("closesAt", { date: fmtDate(r.closesAt, locale, tz) })}</p>}
+              {r.closesAt && <p className="text-xs text-muted-foreground" data-testid="resale-closes">{t("closesAt", { date: fmtDate(r.closesAt, locale, tz, true) })}</p>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btn2} onClick={() => setMode(mode === "sell" ? "none" : "sell")} data-testid="sell">
                   {t("sell")}

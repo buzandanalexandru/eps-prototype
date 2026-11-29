@@ -31,6 +31,9 @@ import {
   removeUpgradeAction,
 } from "../../actions";
 import { toLocalInput } from "@/lib/catalogue/time";
+import { organiserCore } from "@/lib/checkout/studio-core";
+import type { components } from "@/lib/core/schema";
+import { formatMoney, type Currency } from "@/lib/pricing/money";
 
 export const metadata = { title: "Event" };
 
@@ -54,6 +57,11 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const owner = s.active.role === "owner";
   const defaultOffset = nextYearOffset(ev.starts_at, ev.timezone);
   const many = g.days.length > 14;
+  // Review 15: the event's resale, transfer, waitlist and upgrade figures (when resale or upgrades are on).
+  const stats =
+    ev.resale_enabled || (Array.isArray(ev.upgrade_paths) && ev.upgrade_paths.length > 0)
+      ? await organiserCore<components["schemas"]["ResaleStats"]>("GET", `/v1/organiser/events/${id}/resale-stats`)
+      : null;
   return (
     <section className="space-y-6">
       <EventNav g={g} current="details" />
@@ -254,6 +262,39 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           <Hint>{t("resalePublishHint")}</Hint>
         </ActionForm>
       </Card>
+
+      {stats && (
+        <Card id="resale-stats">
+          <h2 className="font-semibold">{t("statsTitle")}</h2>
+          {stats.ok ? (
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3" data-testid="resale-stats">
+              {(
+                [
+                  ["statsListed", String(stats.data.listed)],
+                  ["statsSold", String(stats.data.sold)],
+                  ["statsPayouts", formatMoney(stats.data.payoutsMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                  ["statsFees", formatMoney(stats.data.feesMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                  ["statsTransfers", `${stats.data.transfers} (+${stats.data.pendingTransfers})`],
+                  ["statsWaiting", String(stats.data.waiting)],
+                  ["statsAllocated", String(stats.data.allocated)],
+                  ["statsFailedCaptures", String(stats.data.failedCaptures)],
+                  ["statsUpgrades", String(stats.data.upgrades)],
+                  ["statsUpgradeRevenue", formatMoney(stats.data.upgradeRevenueMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                ] as const
+              ).map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-muted-foreground">{t(k)}</dt>
+                  <dd className="font-semibold" data-testid={k}>
+                    {v}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <Hint>{t("statsUnavailable")}</Hint>
+          )}
+        </Card>
+      )}
 
       <Card id="upgrades">
         <h2 className="font-semibold">{t("upgradesTitle")}</h2>

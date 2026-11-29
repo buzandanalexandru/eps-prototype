@@ -118,6 +118,8 @@ export const nibiru: SampleOrganiser = {
         { key: "vip-platform", name: "VIP platform", capacity: 2000, scope: "event" },
         { key: "ultra-vip", name: "Ultra VIP", capacity: 300, scope: "event" },
         { key: "camping", name: "Camping", capacity: 3000, scope: "event" },
+        // Step 9 review 14: one sample unit, so the waitlist can be shown once it is sold.
+        { key: "sample-last", name: "Sample: last ticket", capacity: 1, scope: "event" },
       ],
       products: [
         {
@@ -142,6 +144,14 @@ export const nibiru: SampleOrganiser = {
           pools: ["camping"],
           // ASSUMPTION: camping price (empty for 2027 in the teardown).
           ladder: { mode: "by_date", steps: [{ priceMinor: 19900 }] },
+        },
+        {
+          // Sample data (step 9 review 14): a pass of one unit, labelled as a sample, so a demo can
+          // sell it out and show the waitlist that resale fills.
+          ...pass("sample-last", "Exemplu: ultimul bilet (1 disponibil)", "Sample: last ticket (1 available)", "Arena", 69900, [], ["sample-last"], 7),
+          named: false,
+          maxPerOrder: 1,
+          plan: undefined,
         },
       ],
     },

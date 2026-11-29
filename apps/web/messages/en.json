@@ -120,6 +120,11 @@
     "too_large": "This number is too large.",
     "date_invalid": "Enter a valid date.",
     "time_invalid": "Enter a valid time (HH:MM).",
+    "resale_close_range": "Resale closes between 60 minutes and 7 days before the start.",
+    "upgrade_duplicate": "This upgrade path already exists.",
+    "upgrade_product_invalid": "Choose a product of this event.",
+    "upgrade_same_product": "An upgrade must lead to a different product.",
+    "upgrade_too_many": "An event holds at most 20 upgrade paths.",
     "number_invalid": "Enter a whole number.",
     "must_be_positive": "Must be 1 or more.",
     "must_not_be_negative": "Cannot be negative.",
@@ -430,6 +435,18 @@
     "resaleOff": "Off.",
     "resaleEnabled": "Resale and transfers on",
     "resaleOpensAt": "Opens (event time, empty: at once)",
+    "statsTitle": "Resale and upgrades",
+    "statsListed": "Listed now",
+    "statsSold": "Sold",
+    "statsPayouts": "Paid out to sellers",
+    "statsFees": "Resale fees",
+    "statsTransfers": "Transfers (pending)",
+    "statsWaiting": "On waitlists",
+    "statsAllocated": "Given from waitlists",
+    "statsFailedCaptures": "Failed captures",
+    "statsUpgrades": "Upgrades",
+    "statsUpgradeRevenue": "Upgrade revenue",
+    "statsUnavailable": "The figures are unavailable right now.",
     "resaleCloseMinutes": "Closes minutes before the start",
     "resaleFee": "Resale fee per ticket (taken from the seller's payout)",
     "saveResale": "Save resale",
@@ -1184,7 +1201,7 @@
     "accountLink": "Orders and instalments",
     "stateListed": "Listed for resale",
     "movedTitle": "Sold and transferred",
-    "movedSold": "Sold at face value: {payout} paid to your EPS Wallet",
+    "movedSold": "Sold for {price} through official resale: {payout} paid to your EPS Wallet",
     "movedTransferred": "Transferred to a friend"
   },
   "ticket": {
@@ -1358,7 +1375,7 @@
   "resale": {
     "title": "Can't go?",
     "lead": "Resell it at no more than its face value ({face}), or give it to a friend for free.",
-    "closesAt": "Resale and transfers close on {date}.",
+    "closesAt": "Resale and transfers close on {date}. If your ticket is unsold by then, it becomes usable again.",
     "sell": "Sell at face value",
     "transfer": "Transfer to a friend",
     "price": "Your price ({currency})",
@@ -1398,6 +1415,7 @@
       "squad_cover": "A friend from your squad may still claim this ticket.",
       "listed": "This ticket is listed for resale.",
       "guest": "Sign in to resell or transfer.",
+      "currency": "This ticket was bought in another currency.",
       "other": "This ticket cannot be resold or transferred now."
     },
     "errors": {
@@ -1406,6 +1424,10 @@
       "EPS-RESALE-CLOSED": "Resale and transfers have closed for this event.",
       "EPS-RESALE-INSTALMENTS": "Finish your instalments to resell this ticket.",
       "EPS-UPGRADE-SOLD-OUT": "The upgrade has just sold out.",
+      "EPS-TRANSFER-LIMIT": "This ticket has been transferred the most times allowed.",
+      "EPS-UPGRADE-LOTTERY": "This product is sold by lottery.",
+      "EPS-UPGRADE-CLOSED": "Upgrades have closed for this event.",
+      "EPS-CAP-REACHED": "You have reached the most tickets per person for this event.",
       "other": "Something went wrong ({code}). Try again."
     }
   },
@@ -1423,6 +1445,9 @@
     "invalidLead": "This transfer link does not exist or was changed.",
     "unavailable": "Could not reach the platform. Try again.",
     "errors": {
+      "EPS-TRANSFER-LIMIT": "This ticket has been transferred the most times allowed.",
+      "EPS-CAP-REACHED": "You already have the most tickets per person for this event.",
+      "EPS-RATE-LIMITED": "Too many attempts. Wait a minute.",
       "EPS-TRANSFER-ACCEPTED": "This ticket has already been accepted.",
       "EPS-TRANSFER-ENDED": "This transfer has ended.",
       "EPS-TRANSFER-EMAIL": "This transfer is for another email address. Sign in with the address it was sent to.",
@@ -1434,7 +1459,7 @@
   "lottery": {
     "lead": "A lottery sells a product by registration and a verifiable draw instead of a race: the seed's SHA-256 is published when you create it, the seed and the order after the draw. While a lottery is on, its product is sold only to winners with their access code.",
     "error": "Could not do that ({code}).",
-    "added": "{n} more registrants got a code.",
+    "added": "{n, plural, one {# more registrant got a code.} other {# more registrants got a code.}}",
     "publishFirst": "Publish the event first.",
     "create": "New lottery",
     "name": "Name",
@@ -1454,12 +1479,16 @@
     "state_drawn": "Drawn",
     "state_ended": "Ended",
     "window": "registration {from} – {to}",
-    "counts": "{tickets} tickets · at most {max} per person · {registrations} registrations",
+    "counts": "{tickets, plural, one {# ticket} other {# tickets}} · at most {max} per person · {registrations, plural, one {# registration} other {# registrations}}",
     "commitment": "Commitment: {hash}",
-    "seed": "Seed: {seed} · {winners} winners",
+    "seed": "Seed: {seed} · {winners, plural, one {# winner} other {# winners}}",
     "openPage": "Open the lottery page",
     "draw": "Draw",
     "drawNext": "Draw next (unused codes)",
-    "end": "End and return to normal sale"
+    "end": "End and return to normal sale",
+    "codes": "Codes used: {redeemed} · expired unused: {expired}",
+    "drawNextUseful": "Some codes ran out unused: Draw next gives their tickets to the next registrants.",
+    "sealed": "Registration list sealed: {hash}",
+    "sealing": "Sealing the registration list (a few seconds after registration closes)…"
   }
 }

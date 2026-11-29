@@ -23,6 +23,7 @@ const answer = z.object({
         allInMinor: z.int().min(0),
         remaining: z.int().min(0).optional(),
         allHeld: z.boolean().optional(),
+        lotteryId: z.uuid().optional(),
       }),
     )
     .max(500),

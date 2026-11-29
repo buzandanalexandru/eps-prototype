@@ -105,7 +105,7 @@ export function TripWallet({ initial, looks, locale, unreachable }: { initial: T
                 </p>
                 <p>
                   {m.reason === "sold" && m.payoutMinor != null
-                    ? t("movedSold", { payout: formatMoney(m.payoutMinor, m.currency as Currency, locale) })
+                    ? t("movedSold", { price: formatMoney(m.priceMinor ?? m.payoutMinor, m.currency as Currency, locale), payout: formatMoney(m.payoutMinor, m.currency as Currency, locale) })
                     : t("movedTransferred")}
                 </p>
               </li>

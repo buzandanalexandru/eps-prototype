@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { ShopEvent, ShopProduct } from "@/lib/storefront/catalogue";
 import { fill, type ShopLabels } from "@/lib/storefront/labels";
 import type { Locale } from "@/lib/storefront/schema";
-import { money, shopDate } from "./all-in-price";
+import { money, shopDateTime } from "./all-in-price";
+import { problemText } from "./lottery";
 import { shopApi } from "./shop-api";
 
 export type ResaleListing = { id: string; productId: string; instance?: string; priceMinor: number; faceMinor: number };
@@ -15,8 +16,9 @@ type Entry = { id: string; state: string; position: number; authorisedMinor: num
 
 const btn = "inline-flex min-h-11 items-center justify-center rounded-[var(--eps-radius)] px-4 py-2 text-sm font-semibold disabled:opacity-50";
 
-// One fetch per event at a time (several product cards share it); the CDN keeps the answer 2
-// seconds, so the cards refresh every 5 seconds while the page is visible.
+// One fetch per event at a time (several product cards share it). A card refreshes only while its
+// product is sold out or has resale tickets (review 18), every 15 seconds at first and backing off
+// to 60 while nothing changes; a second look 4 seconds after the first covers the CDN's copy.
 const inflight = new Map<string, Promise<ResaleListing[]>>();
 export function resaleListings(eventId: string): Promise<ResaleListing[]> {
   let p = inflight.get(eventId);
@@ -41,17 +43,31 @@ export function ResaleOffers({ event, product, instance, soldOut, labels, locale
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => {
-      if (document.visibilityState === "visible") void resaleListings(event.id).then((l) => live && setListings(l));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 15_000;
+    let last = "";
+    const relevant = (l: ResaleListing[]) => l.filter((x) => x.productId === product.id && (!instance || !x.instance || x.instance === instance));
+    const load = async (n: number) => {
+      if (!live) return;
+      if (document.visibilityState === "visible") {
+        const l = await resaleListings(event.id);
+        if (!live) return;
+        setListings(l);
+        const mine = relevant(l);
+        const key = mine.map((x) => x.id).join(",");
+        delay = key !== last ? 15_000 : Math.min(60_000, delay * 2);
+        last = key;
+        // Keep looking only while it matters to this card.
+        if (n > 1 && !soldOut && mine.length === 0) return;
+      }
+      timer = setTimeout(() => void load(n + 1), n === 0 ? 4_000 : delay);
     };
-    const first = setTimeout(load, 0);
-    const every = setInterval(load, 5000);
+    timer = setTimeout(() => void load(0), 0);
     return () => {
       live = false;
-      clearTimeout(first);
-      clearInterval(every);
+      if (timer) clearTimeout(timer);
     };
-  }, [event.id]);
+  }, [event.id, product.id, instance, soldOut]);
   const mine = (listings ?? []).filter((l) => l.productId === product.id && (!instance || !l.instance || l.instance === instance));
   // A product still on sale shows resale tickets only when there are some; a sold-out one says so.
   if (!soldOut && mine.length === 0) return null;
@@ -105,7 +121,7 @@ export function ResaleOffers({ event, product, instance, soldOut, labels, locale
       )}
       {error && (
         <p role="alert" className="text-sm font-semibold" data-testid="resale-buy-error">
-          {error === "EPS-RESALE-GONE" ? labels.resaleGone : error === "EPS-RESALE-OWN" ? labels.resaleOwn : `${labels.errorCode}: ${error}`}
+          {error === "EPS-RESALE-OWN" ? labels.resaleOwn : problemText(error, labels)}
         </p>
       )}
     </div>
@@ -127,6 +143,20 @@ export function Waitlist({ event, product, instance, priceMinor, labels, locale 
     return () => clearTimeout(t);
   }, [load]);
   const active = entry && (entry.state === "waiting" || entry.state === "allocating");
+  // Review 14: while the fan waits (or a ticket is being given), the panel refreshes every 20 s.
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [active, load]);
+  // The window a fan agrees to: a week, never past resale's close.
+  const [windowEnd] = useState(() => {
+    const week = Date.now() + 7 * 24 * 3600_000;
+    const close = event.sale?.resale?.closesAt ? Date.parse(event.sale.resale.closesAt) : NaN;
+    return new Date(Number.isFinite(close) && close < week ? close : week).toISOString();
+  });
   const join = async (outcome: "approve" | "decline") => {
     setBusy(true);
     setError(null);
@@ -149,7 +179,9 @@ export function Waitlist({ event, product, instance, priceMinor, labels, locale 
           <p className="text-sm" data-testid="waitlist-position">
             {entry!.state === "allocating" ? labels.waitlistAllocating : fill(labels.waitlistPosition, { n: entry!.position })}
           </p>
-          <p className="text-xs">{fill(labels.waitlistHeld, { amount: money(entry!.authorisedMinor, event.currency, locale), date: shopDate(entry!.windowEndsAt, locale, event.timezone) })}</p>
+          <p className="text-xs" data-testid="waitlist-held">
+            {fill(labels.waitlistHeld, { amount: money(entry!.authorisedMinor, event.currency, locale), date: shopDateTime(entry!.windowEndsAt, locale, event.timezone) })}
+          </p>
           {entry!.state === "waiting" && (
             <button
               type="button"
@@ -185,7 +217,9 @@ export function Waitlist({ event, product, instance, priceMinor, labels, locale 
             </button>
           ) : (
             <div className="space-y-2" data-testid="waitlist-consent">
-              <p className="text-xs">{fill(labels.waitlistConsent, { amount: money(priceMinor, event.currency, locale) })}</p>
+              <p className="text-xs" data-testid="waitlist-terms">
+                {fill(labels.waitlistConsent, { amount: money(priceMinor, event.currency, locale), date: shopDateTime(windowEnd, locale, event.timezone) })}
+              </p>
               <p className="text-xs font-semibold">{labels.simulatedCard}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} onClick={() => void join("approve")} data-testid="waitlist-approve">
@@ -201,7 +235,7 @@ export function Waitlist({ event, product, instance, priceMinor, labels, locale 
       )}
       {error && (
         <p role="alert" className="text-sm font-semibold" data-testid="waitlist-error">
-          {error === "EPS-WAITLIST-AUTH-DECLINED" ? labels.waitlistDeclined : error === "EPS-WAITLIST-NOT-SOLD-OUT" ? labels.waitlistNotSoldOut : `${labels.errorCode}: ${error}`}
+          {error === "EPS-WAITLIST-AUTH-DECLINED" ? labels.waitlistDeclined : error === "EPS-WAITLIST-NOT-SOLD-OUT" ? labels.waitlistNotSoldOut : problemText(error, labels)}
         </p>
       )}
     </div>

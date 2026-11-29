@@ -120,6 +120,11 @@
     "too_large": "Numărul este prea mare.",
     "date_invalid": "Introdu o dată validă.",
     "time_invalid": "Introdu o oră validă (HH:MM).",
+    "resale_close_range": "Revânzarea se închide între 60 de minute și 7 zile înainte de început.",
+    "upgrade_duplicate": "Această cale de upgrade există deja.",
+    "upgrade_product_invalid": "Alege un produs al acestui eveniment.",
+    "upgrade_same_product": "Un upgrade trebuie să ducă la alt produs.",
+    "upgrade_too_many": "Un eveniment are cel mult 20 de căi de upgrade.",
     "number_invalid": "Introdu un număr întreg.",
     "must_be_positive": "Trebuie să fie cel puțin 1.",
     "must_not_be_negative": "Nu poate fi negativ.",
@@ -430,6 +435,18 @@
     "resaleOff": "Inactivă.",
     "resaleEnabled": "Revânzare și transferuri active",
     "resaleOpensAt": "Se deschide (ora evenimentului, gol: imediat)",
+    "statsTitle": "Revânzare și upgrade-uri",
+    "statsListed": "Listate acum",
+    "statsSold": "Vândute",
+    "statsPayouts": "Plătit vânzătorilor",
+    "statsFees": "Taxe de revânzare",
+    "statsTransfers": "Transferuri (în așteptare)",
+    "statsWaiting": "Pe listele de așteptare",
+    "statsAllocated": "Date din listele de așteptare",
+    "statsFailedCaptures": "Încasări eșuate",
+    "statsUpgrades": "Upgrade-uri",
+    "statsUpgradeRevenue": "Venit din upgrade-uri",
+    "statsUnavailable": "Cifrele nu sunt disponibile acum.",
     "resaleCloseMinutes": "Se închide cu atâtea minute înainte de început",
     "resaleFee": "Taxa de revânzare pe bilet (din banii vânzătorului)",
     "saveResale": "Salvează revânzarea",
@@ -1184,7 +1201,7 @@
     "accountLink": "Comenzi și rate",
     "stateListed": "Scos la revânzare",
     "movedTitle": "Vândute și transferate",
-    "movedSold": "Vândut la valoarea nominală: {payout} în portofelul tău EPS",
+    "movedSold": "Vândut cu {price} prin revânzarea oficială: {payout} în portofelul tău EPS",
     "movedTransferred": "Transferat unui prieten"
   },
   "ticket": {
@@ -1358,7 +1375,7 @@
   "resale": {
     "title": "Nu mai poți ajunge?",
     "lead": "Revinde-l la cel mult valoarea nominală ({face}) sau dă-l gratuit unui prieten.",
-    "closesAt": "Revânzarea și transferurile se închid pe {date}.",
+    "closesAt": "Revânzarea și transferurile se închid pe {date}. Dacă biletul nu s-a vândut până atunci, îl poți folosi din nou.",
     "sell": "Vinde la valoarea nominală",
     "transfer": "Transferă unui prieten",
     "price": "Prețul tău ({currency})",
@@ -1398,6 +1415,7 @@
       "squad_cover": "Un prieten din grupul tău poate încă revendica acest bilet.",
       "listed": "Acest bilet este scos la revânzare.",
       "guest": "Autentifică-te ca să revinzi sau să transferi.",
+      "currency": "Acest bilet a fost cumpărat în altă monedă.",
       "other": "Acest bilet nu poate fi revândut sau transferat acum."
     },
     "errors": {
@@ -1406,6 +1424,10 @@
       "EPS-RESALE-CLOSED": "Revânzarea și transferurile s-au închis pentru acest eveniment.",
       "EPS-RESALE-INSTALMENTS": "Achită toate ratele ca să poți revinde acest bilet.",
       "EPS-UPGRADE-SOLD-OUT": "Upgrade-ul tocmai s-a epuizat.",
+      "EPS-TRANSFER-LIMIT": "Acest bilet a fost transferat de numărul maxim de ori.",
+      "EPS-UPGRADE-LOTTERY": "Acest produs se vinde prin loterie.",
+      "EPS-UPGRADE-CLOSED": "Upgrade-urile s-au închis pentru acest eveniment.",
+      "EPS-CAP-REACHED": "Ai ajuns la numărul maxim de bilete de persoană pentru acest eveniment.",
       "other": "Ceva nu a mers ({code}). Încearcă din nou."
     }
   },
@@ -1423,6 +1445,9 @@
     "invalidLead": "Acest link de transfer nu există sau a fost schimbat.",
     "unavailable": "Nu am putut contacta platforma. Încearcă din nou.",
     "errors": {
+      "EPS-TRANSFER-LIMIT": "Acest bilet a fost transferat de numărul maxim de ori.",
+      "EPS-CAP-REACHED": "Ai deja numărul maxim de bilete de persoană pentru acest eveniment.",
+      "EPS-RATE-LIMITED": "Prea multe încercări. Așteaptă un minut.",
       "EPS-TRANSFER-ACCEPTED": "Acest bilet a fost deja acceptat.",
       "EPS-TRANSFER-ENDED": "Acest transfer s-a încheiat.",
       "EPS-TRANSFER-EMAIL": "Acest transfer este pentru altă adresă de e-mail. Autentifică-te cu adresa la care a fost trimis.",
@@ -1434,7 +1459,7 @@
   "lottery": {
     "lead": "O loterie vinde un produs prin înscriere și tragere la sorți verificabilă, nu prin cursă: SHA-256 al seed-ului e publicat la creare, seed-ul și ordinea după tragere. Cât loteria e activă, produsul se vinde doar câștigătorilor, cu codul de acces.",
     "error": "Nu s-a putut ({code}).",
-    "added": "Încă {n} persoane înscrise au primit un cod.",
+    "added": "{n, plural, one {Încă # persoană înscrisă a primit un cod.} few {Încă # persoane înscrise au primit un cod.} other {Încă # de persoane înscrise au primit un cod.}}",
     "publishFirst": "Publică întâi evenimentul.",
     "create": "Loterie nouă",
     "name": "Nume",
@@ -1454,12 +1479,16 @@
     "state_drawn": "Trasă la sorți",
     "state_ended": "Încheiată",
     "window": "înscrieri {from} – {to}",
-    "counts": "{tickets} bilete · cel mult {max} de persoană · {registrations} înscrieri",
+    "counts": "{tickets, plural, one {# bilet} few {# bilete} other {# de bilete}} · cel mult {max} de persoană · {registrations, plural, one {# înscriere} few {# înscrieri} other {# de înscrieri}}",
     "commitment": "Angajament: {hash}",
-    "seed": "Seed: {seed} · {winners} câștigători",
+    "seed": "Seed: {seed} · {winners, plural, one {# câștigător} few {# câștigători} other {# de câștigători}}",
     "openPage": "Deschide pagina loteriei",
     "draw": "Trage la sorți",
     "drawNext": "Trage următorii (coduri nefolosite)",
-    "end": "Încheie și revino la vânzarea normală"
+    "end": "Încheie și revino la vânzarea normală",
+    "codes": "Coduri folosite: {redeemed} · expirate nefolosite: {expired}",
+    "drawNextUseful": "Unele coduri au expirat nefolosite: „Trage următorii” dă biletele lor următorilor înscriși.",
+    "sealed": "Lista înscrierilor sigilată: {hash}",
+    "sealing": "Se sigilează lista înscrierilor (la câteva secunde după închiderea înscrierilor)…"
   }
 }

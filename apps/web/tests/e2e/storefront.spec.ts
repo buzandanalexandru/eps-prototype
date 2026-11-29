@@ -49,7 +49,7 @@ test("the event page shows dates, venue, line-up and tickets from the live snaps
   await expect(page.locator("[data-eps-type=lineup]")).toContainText("Nova Drift");
   await expect(page.locator("[data-eps-type=lineup]")).not.toContainText("(artist de exemplu)");
   await expect(page.getByTestId("sample-artist").first()).toHaveText("sample artist");
-  await expect(page.getByTestId("ticket-card")).toHaveCount(6);
+  await expect(page.getByTestId("ticket-card")).toHaveCount(7); // with the sample one-unit pass (step 9 review 14)
   await expect(page.getByTestId("shop-tickets")).toHaveAttribute("data-availability", "ok");
   const primary = await page.getByTestId("storefront").evaluate((el) => getComputedStyle(el).getPropertyValue("--eps-l-primary").trim());
   expect(primary).toMatch(/^#[0-9a-f]{6}$/i);

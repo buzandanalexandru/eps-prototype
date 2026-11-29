@@ -113,7 +113,24 @@ export default async function LotteryPage({ params, searchParams }: { params: Pr
                 </p>
                 <p className="text-sm">{t("counts", { tickets: l.tickets, max: l.maxPerPerson, registrations: l.registrations })}</p>
                 <p className="text-xs break-all">{t("commitment", { hash: l.commitment })}</p>
+                {l.registrationsHash ? (
+                  <p className="text-xs break-all" data-testid="lottery-sealed">
+                    {t("sealed", { hash: l.registrationsHash })}
+                  </p>
+                ) : (
+                  l.state === "closed" && <p className="text-xs">{t("sealing")}</p>
+                )}
                 {l.seed && <p className="text-xs break-all">{t("seed", { seed: l.seed, winners: l.winners ?? 0 })}</p>}
+                {l.state === "drawn" && (
+                  <p className="text-sm" data-testid="lottery-codes">
+                    {t("codes", { redeemed: l.redeemed, expired: l.expired })}
+                  </p>
+                )}
+                {l.state === "drawn" && l.expired > 0 && (
+                  <p className="text-sm font-semibold" data-testid="lottery-draw-next-useful">
+                    {t("drawNextUseful")}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2 pt-2">
                   {g.brand.slug && (
                     <a className="text-sm font-semibold underline" href={`/s/${g.brand.slug}/${locale === "en" ? "en" : "ro"}/lottery?id=${l.id}`} data-testid="lottery-open-page">
