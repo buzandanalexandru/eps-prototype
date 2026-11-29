@@ -161,9 +161,9 @@ A transfer link's token MUST be unguessable (128 bits, stored only as its hash),
 Test: services/internal/resale/transfer_test.go
 
 #### Scenario: Guessing links
-- **WHEN** a client tries more than 20 unknown transfer tokens in a minute
-- **THEN** further attempts are refused for a while
-Test: services/internal/resale/transfer_test.go
+- **WHEN** a client, signed in or not, tries more than 20 unknown transfer tokens in a minute
+- **THEN** further attempts are refused for a while, and refused too when the counter cannot be read
+Test: services/internal/resale/transfer_test.go, services/internal/resale/resale_review_test.go
 
 ### Requirement: Resale tickets on the storefront
 The storefront SHALL show, for each product with listings on offer, the resale tickets with their price and face value, labelled as official face-value resale, in Romanian and English; a sold-out product says when there are none.
@@ -171,7 +171,7 @@ The storefront SHALL show, for each product with listings on offer, the resale t
 #### Scenario: Sold-out product with listings
 - **WHEN** a fan opens a sold-out product that has 3 listings
 - **THEN** a resale section shows the 3 tickets with "Face value" next to each price
-Test: apps/web/tests/e2e/resale.spec.ts
+Test: services/internal/resale/resale_review_test.go, apps/web/tests/e2e/resale.spec.ts
 
 ### Requirement: Resale data stays with its organiser and its person
 Listings, transfers, waitlist places and lottery registrations SHALL be organiser data that another organiser can never read. Erasing a person MUST remove their id from their listings, transfers, waitlist places and registrations without touching other people's tickets.
@@ -185,3 +185,27 @@ Test: services/internal/resale/isolation_test.go
 - **WHEN** a seller whose ticket was resold asks for their data to be erased
 - **THEN** the listing keeps its amounts and payout entry without the seller's id, and the buyer's ticket is unchanged
 Test: services/internal/resale/isolation_test.go
+
+### Requirement: Listings close when resale closes
+When resale closes or is switched off, a listing MUST no longer be shown, bought or paid for: a payment that arrives after the close MUST be refunded with the ticket left with its seller, and the worker MUST withdraw the event's open listings (reason resale_closed) and make each ticket usable again for its seller, unless a buyer's live order still holds it.
+
+#### Scenario: Resale closes with a ticket listed
+- **WHEN** resale closes while a ticket is listed and a buyer's hold on it is paid after the close
+- **THEN** the payment is refunded, the listing is withdrawn as resale_closed and the ticket is valid again for its seller with a lifted row for the door
+Test: services/internal/resale/resale_review_test.go
+
+### Requirement: Resale orders are paid in one payment
+A resale order SHALL be paid in full in one payment: no instalment plan is offered or accepted, and a payment that does not cover the listing price MUST be refunded without moving the ticket.
+
+#### Scenario: An instalment deposit for a resale order
+- **WHEN** a resale order's payment is an instalment deposit or less than the price
+- **THEN** it is refunded and the ticket stays with its seller
+Test: services/internal/resale/resale_review_test.go
+
+### Requirement: Transfers are bounded
+Accepting a transfer MUST respect the recipient's cap per person (a recipient already at it is refused), and one ticket MAY be transferred at most 3 times.
+
+#### Scenario: A fourth transfer
+- **WHEN** the holder of a ticket already transferred 3 times tries to transfer it again
+- **THEN** the transfer is refused
+Test: services/internal/resale/resale_review_test.go

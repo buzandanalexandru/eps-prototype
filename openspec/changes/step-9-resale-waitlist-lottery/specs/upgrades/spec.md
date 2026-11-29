@@ -36,3 +36,16 @@ Test: services/internal/upgrade/upgrade_test.go
 - **WHEN** a ticket is on an unfinished instalment plan, listed for resale, suspended or already admitted
 - **THEN** no Upgrade action is shown and the API refuses the upgrade
 Test: services/internal/upgrade/upgrade_test.go
+
+### Requirement: Upgrades follow the sale's gates
+An upgrade MUST NOT be offered or started into a product a lottery holds, outside the target's sales window, or after upgrades close (when resale closes, else 2 hours before the start), and MUST be paid in one payment. A chained upgrade MUST give back the unit the ticket held last, and each unit's return MUST be recorded in the paid transaction and retried until done.
+
+#### Scenario: An upgrade into a lottery product
+- **WHEN** a GA holder tries to upgrade to a product an open lottery holds
+- **THEN** no Upgrade action is shown and the API refuses it
+Test: services/internal/upgrade/upgrade_review_test.go
+
+#### Scenario: GA to VIP and back
+- **WHEN** a ticket is upgraded GA to VIP and then VIP to GA
+- **THEN** the VIP unit is given back from the first upgrade order, and both returns are recorded as done
+Test: services/internal/upgrade/upgrade_review_test.go

@@ -34,8 +34,13 @@ Test: services/internal/waitlist/allocate_test.go
 
 #### Scenario: Capture fails for the first person
 - **WHEN** the first fan's capture fails
-- **THEN** that fan is removed with a notice and the second fan gets the ticket
+- **THEN** that fan is removed with a notice (their place reads failed, capture_failed) and the second fan gets the ticket
 Test: services/internal/waitlist/allocate_test.go
+
+#### Scenario: Three listings, three fans
+- **WHEN** three tickets of a sold-out product are listed while three fans wait
+- **THEN** each fan gets one, in their order, and none reaches the shop
+Test: services/internal/waitlist/waitlist_review_test.go
 
 ### Requirement: The waitlist takes only what the fan agreed to
 While the waitlist has first call, the listing MUST be hidden from the shop and nobody else can buy it. A capture MUST never exceed the amount authorised and MUST never happen after the window the fan agreed to; when nobody waiting can take the ticket, the listing goes on the shop.
@@ -52,3 +57,16 @@ A fan SHALL be able to leave a waitlist at any time before being allocated; the 
 - **WHEN** a fan leaves the waitlist
 - **THEN** they are removed, the authorisation is voided, and everyone behind them moves up one place
 Test: services/internal/waitlist/join_test.go
+
+### Requirement: One allocation per listing, and places kept on errors not the fan's own
+A listing SHALL be claimed for one waiting fan at a time under its row lock; while a fan is being allocated a listing, no other allocator MUST give it to someone else or put it on the shop. A provider outage, resale switched off or closed, or any other error that is not the fan's own MUST put the fan back in their place; only the fan's cap or a definite decline at capture ends it.
+
+#### Scenario: Two allocators at once
+- **WHEN** two allocators run for the same listing while two fans wait
+- **THEN** the first fan gets the ticket and the second is still waiting
+Test: services/internal/waitlist/waitlist_review_test.go
+
+#### Scenario: The provider is down at capture
+- **WHEN** the provider answers unavailable at capture, or resale is switched off while fans wait
+- **THEN** the fans keep their places and nothing is captured
+Test: services/internal/waitlist/waitlist_review_test.go

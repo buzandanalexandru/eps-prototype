@@ -11,8 +11,8 @@ An organiser SHALL be able to create a lottery sale moment for a product of an e
 
 #### Scenario: Create a lottery
 - **WHEN** the organiser creates a lottery for 1,000 GA passes, maximum 2 per person, with registration open for 7 days
-- **THEN** the lottery page shows the window, says registration does not guarantee a ticket, and shows the seed commitment
-Test: apps/web/tests/e2e/lottery.spec.ts
+- **THEN** the lottery page shows the window, says registration does not guarantee a ticket, and shows the seed commitment; the draw gives exactly 1,000 passes, at most 2 per person
+Test: apps/web/tests/e2e/lottery.spec.ts, services/internal/lottery/draw_test.go
 
 #### Scenario: The commitment matches the seed
 - **WHEN** a lottery is created
@@ -20,17 +20,22 @@ Test: apps/web/tests/e2e/lottery.spec.ts
 Test: services/internal/lottery/register_test.go
 
 #### Scenario: The product is not on normal sale
-- **WHEN** someone tries to buy a product a lottery holds without a code
-- **THEN** the hold is refused as sold by lottery
-Test: services/internal/lottery/register_test.go
+- **WHEN** someone tries to buy a product a lottery holds without a code, through a squad or as an upgrade
+- **THEN** the hold is refused as sold by lottery, and the shop's card says "Sold by lottery" with a link to the lottery
+Test: services/internal/lottery/register_test.go, services/internal/lottery/lottery_review_test.go
+
+#### Scenario: One live lottery per product and day
+- **WHEN** an organiser creates a second lottery for a product and day a live lottery already holds
+- **THEN** it is refused; after the first ends, a new one works and its winners buy
+Test: services/internal/lottery/lottery_review_test.go
 
 ### Requirement: One registration per person
 A signed-in fan with a verified email SHALL be able to register once per lottery (one per account and one per email), for up to the maximum per registrant and within their cap per person, only during the registration window.
 
 #### Scenario: Register twice
-- **WHEN** a fan who has registered tries to register again, or with another account that has the same verified email
+- **WHEN** a fan who has registered tries to register again, or with another account that has the same verified email (whatever its +tag or Gmail dots)
 - **THEN** the second registration is refused and the first one is shown
-Test: services/internal/lottery/register_test.go
+Test: services/internal/lottery/register_test.go, services/internal/lottery/lottery_review_test.go
 
 #### Scenario: Window closed
 - **WHEN** a fan tries to register after the window has closed
@@ -43,12 +48,22 @@ Test: services/internal/lottery/register_test.go
 Test: services/internal/lottery/register_test.go
 
 ### Requirement: Verifiable draw run once
-After registration closes, the organiser SHALL run the draw once. Each registration's rank MUST be HMAC-SHA256 keyed by the committed seed over its registration id, ascending, with registrations flagged as likely bots (more than 3 from one client address) ranked after all others; winners are taken in that order until the tickets are allocated. The seed and the ordered list MUST be published so anyone can recompute the result. Running the draw again MUST return the same result.
+After registration closes, the list MUST be sealed (its hash published) before the organiser runs the draw once. Each rank MUST be HMAC-SHA256 keyed by the committed seed over the registration's entry (SHA-256 of the lottery and the account id), ascending, with every registration from a client address with more than 3 ranked last; winners are taken in order. The seed and the list MUST be published, a page at a time, to recompute; a second run returns the same result.
 
 #### Scenario: Draw allocates winners
-- **WHEN** 5,000 fans registered for 1,000 passes and the organiser presses Draw
-- **THEN** winners are taken in rank order until 1,000 passes are allocated, and the seed, which matches the commitment, is published with the order
+- **WHEN** 100,000 fans registered for 1,000 passes and the organiser presses Draw
+- **THEN** winners are taken in rank order until 1,000 passes are allocated, and the seed, which matches the commitment, is published with the order a page at a time
 Test: services/internal/lottery/draw_test.go
+
+#### Scenario: The sealed list
+- **WHEN** registration has closed and the list is sealed
+- **THEN** its hash is published before the draw, and the published order hashes to it
+Test: services/internal/lottery/draw_test.go
+
+#### Scenario: A fan's own entry
+- **WHEN** a registered fan opens the lottery page
+- **THEN** they see their public entry, and after the draw their position
+Test: services/internal/lottery/lottery_review_test.go
 
 #### Scenario: Recompute the draw
 - **WHEN** the published seed and registration IDs are run through the published ranking
