@@ -89,6 +89,7 @@ type MovedTicket struct {
 	Reason      string        `json:"reason"`
 	At          time.Time     `json:"at"`
 	PayoutMinor *int64        `json:"payoutMinor,omitempty"`
+	PriceMinor  *int64        `json:"priceMinor,omitempty"`
 	Currency    string        `json:"currency"`
 }
 

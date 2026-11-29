@@ -71,6 +71,10 @@ describe("Codes are verified offline", () => {
     expect(await checkScan(code({ window: W, gen: 1 }), st, NOW)).toMatchObject({ ok: false, reason: "replaced" });
     expect(await checkScan(code({ window: W, gen: 2 }), st, NOW)).toMatchObject({ ok: true });
   });
+  it("A resold ticket's old code, minutes old, says replaced, not expired (step 9 review 4)", async () => {
+    applyFeed(st, [{ seq: 1, kind: "revoked", ticketId: TICKET, generation: 2, data: { reason: "resold" }, at: "" }]);
+    expect(await checkScan(code({ window: W - 8, gen: 1 }), st, NOW)).toMatchObject({ ok: false, reason: "replaced" });
+  });
   it("Suspended ticket, and its lifting", async () => {
     applyFeed(st, [{ seq: 1, kind: "suspended", ticketId: TICKET, generation: 1, data: { reason: "instalment" }, at: "" }]);
     expect(await checkScan(code({ window: W }), st, NOW)).toMatchObject({ ok: false, reason: "suspended" });

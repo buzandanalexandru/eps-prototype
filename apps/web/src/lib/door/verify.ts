@@ -47,8 +47,9 @@ export function correctedNow(state: Pick<DoorState, "offsetMs">, deviceNow: numb
 }
 
 /**
- * Decides a scan offline: the signature with the key of its key id, the event, the time window
- * (the current window and one either side, by the corrected clock), revocations, suspensions and
+ * Decides a scan offline: the signature with the key of its key id, the event, cancellation and
+ * revocations, the time window (the current window and one either side, by the corrected clock),
+ * suspensions and
  * whether this device (or a synced one) already admitted the ticket.
  */
 export async function checkScan(code: string, state: DoorState, deviceNow: number, opts: { fallbackOnly?: boolean } = {}): Promise<ScanResult> {
@@ -56,16 +57,18 @@ export async function checkScan(code: string, state: DoorState, deviceNow: numbe
   if (!v.ok) return { ok: false, reason: "invalid" };
   const t = v.token;
   if (t.eventId !== state.eventId) return { ok: false, reason: "other_event", token: t };
-  const w = windowOf(correctedNow(state, deviceNow));
-  if (t.window < w - 1) return { ok: false, reason: "expired", token: t };
-  if (t.window > w + 1) return { ok: false, reason: "not_yet", token: t };
   const info = state.tickets.get(t.ticketId);
   const rev = state.revoked.get(t.ticketId);
+  // Cancellation and an older generation come before the time window (step 9 review 4): a resold
+  // ticket's old code says "replaced" however old it is, never just "expired".
   if (info?.state === "cancelled" || (rev && (rev.reason === "cancelled" || rev.reason === "erased" || rev.reason.startsWith("order_")))) {
     return { ok: false, reason: "cancelled", token: t };
   }
   const minGen = Math.max(rev?.minGen ?? 1, info?.gen ?? 1);
   if (t.generation < minGen) return { ok: false, reason: "replaced", token: t };
+  const w = windowOf(correctedNow(state, deviceNow));
+  if (t.window < w - 1) return { ok: false, reason: "expired", token: t };
+  if (t.window > w + 1) return { ok: false, reason: "not_yet", token: t };
   if (state.suspended.has(t.ticketId) || info?.state === "suspended") return { ok: false, reason: "suspended", token: t };
   // A ticket for one day (a day ticket, a slot or a picked day): that local date, or its night until
   // 06:00 the next morning (review D-g).
