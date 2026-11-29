@@ -39,6 +39,7 @@ func (r raw) VisitGetLotteryResponse(w http.ResponseWriter) error           { re
 func (r raw) VisitRegisterLotteryResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r raw) VisitBuyLotteryResponse(w http.ResponseWriter) error           { return r.write(w) }
 func (r raw) VisitGetLotteryOrderResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r raw) VisitGetResaleStatsResponse(w http.ResponseWriter) error       { return r.write(w) }
 func (r raw) VisitListLotteriesResponse(w http.ResponseWriter) error        { return r.write(w) }
 func (r raw) VisitCreateLotteryResponse(w http.ResponseWriter) error        { return r.write(w) }
 func (r raw) VisitDrawLotteryResponse(w http.ResponseWriter) error          { return r.write(w) }
@@ -501,4 +502,19 @@ func (s *Server) EndLottery(ctx context.Context, req api.EndLotteryRequestObject
 		return s.fail(ctx, err), nil
 	}
 	return okRaw(l), nil
+}
+
+func (s *Server) GetResaleStats(ctx context.Context, req api.GetResaleStatsRequestObject) (api.GetResaleStatsResponseObject, error) {
+	if r, ok := s.lotteryReady(ctx); !ok {
+		return r, nil
+	}
+	org, r, ok := organiserRole(ctx, "owner", "admin", "finance")
+	if !ok {
+		return r, nil
+	}
+	st, err := s.Resale.Resale.StatsFor(ctx, org, req.EventId.String())
+	if err != nil {
+		return s.fail(ctx, err), nil
+	}
+	return okRaw(st), nil
 }

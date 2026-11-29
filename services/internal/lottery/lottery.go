@@ -961,3 +961,27 @@ func (s *Service) HeldBy(ctx context.Context, org, eventID, productID, instance 
 	}
 	return id, err
 }
+
+// HeldProducts names the open or drawn lottery holding each product of an event (availability:
+// the shop links the product to its lottery).
+func (s *Service) HeldProducts(ctx context.Context, org, eventID string) (map[string]string, error) {
+	out := map[string]string{}
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "select product_id::text, id::text from sales.lottery_moments where event_id = $1 and state <> 'ended' order by created_at", eventID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p, id string
+			if err := rows.Scan(&p, &id); err != nil {
+				return err
+			}
+			if _, ok := out[p]; !ok {
+				out[p] = id
+			}
+		}
+		return rows.Err()
+	})
+	return out, err
+}

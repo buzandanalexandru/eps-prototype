@@ -1903,6 +1903,22 @@ paths:
                 $ref: "#/components/schemas/LotteryOrder"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/resale-stats:
+    get:
+      operationId: getResaleStats
+      summary: An event's resale, transfer, waitlist and upgrade figures (owner, admin, finance)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResaleStats"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/organiser/events/{eventId}/lotteries:
     get:
       operationId: listLotteries
@@ -2379,6 +2395,41 @@ components:
         eventId:
           type: string
           format: uuid
+    ResaleStats:
+      type: object
+      required: [listed, sold, payoutsMinor, feesMinor, transfers, pendingTransfers, waiting, allocated, failedCaptures, upgrades, upgradeRevenueMinor, currency]
+      properties:
+        listed:
+          type: integer
+          description: Listings on offer now.
+        sold:
+          type: integer
+        payoutsMinor:
+          type: integer
+          format: int64
+          description: Paid out to sellers' EPS Wallets (price minus fee).
+        feesMinor:
+          type: integer
+          format: int64
+        transfers:
+          type: integer
+          description: Transfers accepted.
+        pendingTransfers:
+          type: integer
+        waiting:
+          type: integer
+          description: Fans on a waitlist now.
+        allocated:
+          type: integer
+        failedCaptures:
+          type: integer
+        upgrades:
+          type: integer
+        upgradeRevenueMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
     LotteryRegistration:
       type: object
       required: [id, entry, qty, codeUsed]
@@ -3596,6 +3647,9 @@ components:
         allHeld:
           type: boolean
           description: Sold out for now, but held rather than sold (step 5) - some may come back.
+        lotteryId:
+          type: string
+          description: The lottery holding this product (step 9) - sold only to its winners; the shop links to it.
     Availability:
       type: object
       required: [eventId, version, generatedAt, products, instances]

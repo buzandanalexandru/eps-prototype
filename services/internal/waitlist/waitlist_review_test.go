@@ -145,3 +145,53 @@ func TestReviewResaleOffKillsWaitlist(t *testing.T) {
 		}
 	}
 }
+
+// Review 32: three listings of a sold-out product with three fans waiting go to the fans in their
+// order, one each, and none reaches the shop.
+func TestReviewThreeListingsThreeFans(t *testing.T) {
+	r := resaletest.New(t, 3, 100)
+	type held struct {
+		b  checkout.Buyer
+		id string
+	}
+	var sellers []held
+	for i := 0; i < 3; i++ {
+		b, tk := r.Ticket(t)
+		sellers = append(sellers, held{b, tk.ID})
+	}
+	var fans []checkout.Buyer
+	for i := 0; i < 3; i++ {
+		f := salestest.Buyer()
+		join(t, r, f, "approve")
+		fans = append(fans, f)
+	}
+	for _, s := range sellers {
+		if _, err := r.Resale.List(bg, resaletest.Holder(s.b), s.id, 28000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Waitlist.Tick(bg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, pub, _ := r.Resale.Public(bg, r.Sale.Event); len(pub) != 0 {
+		t.Fatalf("on the shop: %v", pub)
+	}
+	got := map[string]bool{}
+	for i, s := range sellers {
+		h := r.Load(t, s.id).HolderID
+		got[h] = true
+		if h == s.b.ID {
+			t.Fatalf("listing %d still the seller's", i)
+		}
+	}
+	for i, f := range fans {
+		if !got[f.ID] {
+			t.Fatalf("fan %d got no ticket", i)
+		}
+		if e := mine(t, r, f); e.State != "allocated" {
+			t.Fatalf("fan %d: %s", i, e.State)
+		}
+	}
+}

@@ -19,6 +19,11 @@ export function shopDate(iso: string, locale: Locale, timeZone: string): string 
   return new Intl.DateTimeFormat(intl(locale), { timeZone, day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 }
 
+/** A date with its time (step 9 review 17: lottery windows, code expiry, waitlist windows). */
+export function shopDateTime(iso: string, locale: Locale, timeZone: string): string {
+  return new Intl.DateTimeFormat(intl(locale), { timeZone, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}
+
 export function AllInPrice(props: {
   allInMinor: number;
   fanFeeMinor: number;

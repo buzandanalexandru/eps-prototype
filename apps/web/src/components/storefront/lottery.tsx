@@ -4,10 +4,10 @@
 // code and "Buy with my code" (the normal checkout), or that they were not drawn; and the published
 // seed with the order anyone can recompute.
 import { useCallback, useEffect, useState } from "react";
-import { fill, type ShopLabels } from "@/lib/storefront/labels";
+import { fill, tickets, type ShopLabels } from "@/lib/storefront/labels";
 import type { Locale } from "@/lib/storefront/schema";
 import type { components } from "@/lib/core/schema";
-import { shopDate } from "./all-in-price";
+import { shopDateTime } from "./all-in-price";
 import { newKey, shopApi } from "./shop-api";
 
 type L = components["schemas"]["Lottery"];
@@ -15,7 +15,7 @@ type L = components["schemas"]["Lottery"];
 const card = "space-y-2 rounded-[var(--eps-radius)] border border-[color-mix(in_srgb,var(--eps-on-surface)_15%,transparent)] p-4";
 const btn = "inline-flex min-h-11 items-center justify-center rounded-[var(--eps-radius)] bg-[var(--eps-primary)] px-5 py-2 text-sm font-semibold text-[var(--eps-on-primary)] disabled:opacity-50";
 
-export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: Locale; base: string }) {
+export function Lottery({ labels, locale, base, orderBase }: { labels: ShopLabels; locale: Locale; base: string; orderBase: string }) {
   const [id, setId] = useState<string | null>(null);
   const [l, setL] = useState<L | null | undefined>(undefined);
   const [qty, setQty] = useState(1);
@@ -64,16 +64,21 @@ export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: 
       <div className={card}>
         <p className="text-sm">{labels.lotteryLead}</p>
         <p className="text-sm" data-testid="lottery-window">
-          {fill(labels.lotteryWindow, { from: shopDate(l.opensAt, locale, tz), to: shopDate(l.closesAt, locale, tz) })}
+          {fill(labels.lotteryWindow, { from: shopDateTime(l.opensAt, locale, tz), to: shopDateTime(l.closesAt, locale, tz) })}
         </p>
-        <p className="text-sm">{fill(labels.lotteryTickets, { n: l.tickets, max: l.maxPerPerson })}</p>
+        <p className="text-sm">{fill(labels.lotteryTickets, { tickets: tickets(l.tickets, locale), max: l.maxPerPerson })}</p>
         <p className="text-xs break-all" data-testid="lottery-commitment">
           {fill(labels.lotteryCommitment, { hash: l.commitment })}
         </p>
+        {l.registrationsHash && (
+          <p className="text-xs break-all" data-testid="lottery-sealed">
+            {fill(labels.lotterySealed, { hash: l.registrationsHash })}
+          </p>
+        )}
         {l.seed && (
           <p className="text-xs break-all" data-testid="lottery-seed">
             {fill(labels.lotterySeed, { seed: l.seed })}{" "}
-            <a className="underline" href={`/api/shop/lotteries/${l.id}/order`}>
+            <a className="underline" href={`${orderBase}${l.id}/order?page=1`} data-testid="lottery-verify">
               {labels.lotteryVerify}
             </a>
           </p>
@@ -82,10 +87,16 @@ export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: 
       <div className={card} data-testid="lottery-me">
         {l.state === "upcoming" && <p>{labels.lotteryUpcoming}</p>}
         {l.state === "ended" && <p>{labels.lotteryEnded}</p>}
-        {l.state === "closed" && <p>{mine ? fill(labels.lotteryRegistered, { n: mine.qty }) : labels.lotteryClosed}</p>}
+        {l.state === "closed" && <p>{mine ? fill(labels.lotteryRegistered, { tickets: tickets(mine.qty, locale) }) : labels.lotteryClosed}</p>}
+        {mine && (
+          <p className="text-xs break-all" data-testid="lottery-entry">
+            {fill(labels.lotteryEntry, { entry: mine.entry })}
+            {mine.position ? ` · ${fill(labels.lotteryPosition, { n: mine.position })}` : ""}
+          </p>
+        )}
         {l.state === "open" &&
           (mine ? (
-            <p data-testid="lottery-registered">{fill(labels.lotteryRegistered, { n: mine.qty })}</p>
+            <p data-testid="lottery-registered">{fill(labels.lotteryRegistered, { tickets: tickets(mine.qty, locale) })}</p>
           ) : (
             <form
               className="flex flex-wrap items-end gap-3"
@@ -126,7 +137,7 @@ export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: 
                 <p>{labels.lotteryUsed}</p>
               ) : mine.code ? (
                 <>
-                  <p className="font-semibold">{fill(labels.lotteryWon, { n: mine.qty, date: mine.codeExpiresAt ? shopDate(mine.codeExpiresAt, locale, tz) : "" })}</p>
+                  <p className="font-semibold">{fill(labels.lotteryWon, { tickets: tickets(mine.qty, locale), date: mine.codeExpiresAt ? shopDateTime(mine.codeExpiresAt, locale, tz) : "" })}</p>
                   <p className="text-sm">
                     {labels.lotteryCode}:{" "}
                     <code className="tracking-wider" data-testid="lottery-code">
@@ -148,7 +159,7 @@ export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: 
                         return;
                       }
                       setBusy(false);
-                      setMsg(`${labels.errorCode}: ${a.problem.code}`);
+                      setMsg(problemText(a.problem.code, labels));
                     }}
                   >
                     {labels.lotteryBuy}
@@ -170,4 +181,23 @@ export function Lottery({ labels, locale, base }: { labels: ShopLabels; locale: 
       </div>
     </div>
   );
+}
+
+/** Readable copy for the lottery's and checkout's step 9 error codes (review 13). */
+export function problemText(code: string, labels: ShopLabels): string {
+  switch (code) {
+    case "EPS-LOTTERY-CODE-REQUIRED":
+      return labels.lotteryCodeRequired;
+    case "EPS-LOTTERY-CODE-INVALID":
+      return labels.lotteryCodeInvalid;
+    case "EPS-LOTTERY-CODE-IN-USE":
+      return labels.lotteryCodeInUse;
+    case "EPS-NOT-PAID-IN-FULL":
+      return labels.notPaidInFull;
+    case "EPS-RESALE-CLOSED":
+      return labels.resaleClosed;
+    case "EPS-RESALE-GONE":
+      return labels.resaleGone;
+  }
+  return `${labels.errorCode}: ${code}`;
 }
