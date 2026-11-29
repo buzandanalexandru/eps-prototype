@@ -32,12 +32,12 @@
 ## 6. Ship (CLAUDE.md loop)
 
 - [x] 6.1 Run the step's Go tests and web tests, then the full suite once; verify all pass locally.
-- [ ] 6.2 Open a PR from `step-8-squad-buy` to `main`; verify CI is green and the Vercel, Neon and DOKS previews are deployed.
-- [ ] 6.3 Run the three adversarial reviewers in parallel (correctness: seat races, deadline versus in-flight payments, late webhooks, hold hand-overs, sweep idempotency; security and data: link guessing, cap gaming, refunds and ledger integrity, organiser isolation, what the leader can see; spec and scale: every scenario tested, stock held by squads during a 100k on-sale, expiry load); verify each report is in the PR.
-- [ ] 6.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
-- [ ] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: the full squad of four, each friend naming their ticket (the door's admission of a live code and refusal of a screenshot is `door-scanning.spec.ts` in the same run); plus API checks of squad endpoints against the deployed Go core; verify the run passes and its report is linked in the PR.
-- [ ] 6.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
-- [ ] 6.7 Run the Playwright smoke test against production (switch squad buy on for the sample event and publish, start a squad of two, the friend pays from the link, both tickets in their wallets); verify it passes.
+- [x] 6.2 Open a PR from `step-8-squad-buy` to `main`; verify CI is green and the Vercel, Neon and DOKS previews are deployed.
+- [x] 6.3 Run the three adversarial reviewers in parallel (correctness: seat races, deadline versus in-flight payments, late webhooks, hold hand-overs, sweep idempotency; security and data: link guessing, cap gaming, refunds and ledger integrity, organiser isolation, what the leader can see; spec and scale: every scenario tested, stock held by squads during a 100k on-sale, expiry load); verify each report is in the PR.
+- [x] 6.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
+- [x] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: the full squad of four, each friend naming their ticket (the door's admission of a live code and refusal of a screenshot is `door-scanning.spec.ts` in the same run); plus API checks of squad endpoints against the deployed Go core; verify the run passes and its report is linked in the PR.
+- [x] 6.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
+- [x] 6.7 Run the Playwright smoke test against production (switch squad buy on for the sample event and publish, start a squad of two, the friend pays from the link, both tickets in their wallets); verify it passes.
 
 ## Workflow follow-up
 
