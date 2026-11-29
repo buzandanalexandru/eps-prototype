@@ -19,7 +19,7 @@ type SquadSeat = components["schemas"]["SquadSeat"];
 type Created = components["schemas"]["SquadCreated"];
 type Joined = components["schemas"]["SquadJoined"];
 type L10n = { ro: string; en: string };
-type EventNames = Record<string, { name: L10n; products: Record<string, L10n> }>;
+type EventNames = Record<string, { name: L10n; products: Record<string, L10n>; squadWindow?: number }>;
 type Props = { labels: ShopLabels; locale: Locale; base: string; events: EventNames };
 
 const btn = "inline-flex min-h-11 items-center justify-center rounded-[var(--eps-radius)] px-5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
@@ -29,8 +29,14 @@ const box = "rounded-[var(--eps-radius)] border border-[color-mix(in_srgb,var(--
 const input = "min-h-11 w-full rounded-[var(--eps-radius)] border border-[color-mix(in_srgb,var(--eps-on-surface)_30%,transparent)] bg-[var(--eps-surface)] px-3 py-2";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
+const LINK_KEY = "eps-squad-link";
 
 const tx = (v: L10n | undefined, l: Locale) => (v ? (v[l] || v[l === "ro" ? "en" : "ro"] || "").trim() : "");
+
+function windowText(minutes: number, labels: ShopLabels): string {
+  if (minutes % 60 === 0) return fill(minutes === 60 ? labels.squadHour : labels.squadHours, { n: minutes / 60 });
+  return fill(labels.squadMinutes, { n: minutes });
+}
 
 function clock(s: number): string {
   const h = Math.floor(s / 3600);
@@ -78,7 +84,22 @@ function modeOf(sp: URLSearchParams): Mode {
   const id = sp.get("id");
   if (id && UUID.test(id)) return { kind: "squad", id };
   const token = sp.get("join");
-  if (token && TOKEN.test(token)) return { kind: "join", token };
+  if (token && TOKEN.test(token)) {
+    // The link's token leaves the address once read (step 8 review sec L2); a reload or a language
+    // switch in this tab finds it again.
+    try {
+      sessionStorage.setItem(LINK_KEY, token);
+      window.history.replaceState(null, "", `${window.location.pathname}?invite=1`);
+    } catch {}
+    return { kind: "join", token };
+  }
+  if (sp.get("invite") === "1") {
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(LINK_KEY);
+    } catch {}
+    if (saved && TOKEN.test(saved)) return { kind: "join", token: saved };
+  }
   const event = sp.get("event") ?? "";
   const product = sp.get("product") ?? "";
   const v = Number(sp.get("v"));
@@ -94,8 +115,10 @@ function modeOf(sp: URLSearchParams): Mode {
 export function Squad({ labels, locale, base, events }: Props) {
   const [mode, setMode] = useState<Mode | null>(null);
   useEffect(() => {
-    keepQueryOnLanguageLinks();
-    queueMicrotask(() => setMode(modeOf(new URLSearchParams(window.location.search))));
+    queueMicrotask(() => {
+      setMode(modeOf(new URLSearchParams(window.location.search)));
+      keepQueryOnLanguageLinks();
+    });
   }, []);
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-8" data-testid="squad-page" data-ready={mode ? "1" : undefined}>
@@ -180,6 +203,9 @@ function Start({ mode, labels, locale, base, events }: { mode: Extract<Mode, { k
           </p>
         )}
         <p className="mt-2 text-sm">{fill(labels.squadStartLead, { n: size })}</p>
+        <p className="mt-2 text-sm" data-testid="squad-start-rules">
+          {fill(labels.squadStartRules, { time: windowText(ev?.squadWindow ?? 30, labels) })}
+        </p>
       </div>
       <form
         className="space-y-3"
@@ -228,22 +254,48 @@ function Start({ mode, labels, locale, base, events }: { mode: Extract<Mode, { k
 
 // -------------------------------------------------------------------------------- shared parts
 
-function useSquad(path: string, every = 3000) {
+/** How often a squad page asks the core (review D-f): every 3 s while the squad can change; every
+ * 12 s once the caller's own seat is settled; never while the tab is hidden or the squad ended. A
+ * poll sends the version it holds and an unchanged squad answers 304 with nothing to send. */
+export function pollDelay(view: SquadView | null, hidden: boolean): number | null {
+  if (hidden) return null;
+  if (view && view.state !== "forming" && view.state !== "active") return null;
+  if (!view) return 3000;
+  const mine = view.seat ? view.seat.mine && (view.seat.status === "paid" || view.seat.status === "claimed") : view.role === "member" && view.seats.some((x) => x.you && x.status === "paid");
+  return mine ? 12_000 : 3000;
+}
+
+function useSquad(path: string) {
   const [view, setView] = useState<SquadView | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [skew, setSkew] = useState(0);
-  const load = useCallback(async () => {
-    const r = await shopApi<SquadView>(path);
-    if (r.ok) {
-      setView(r.data);
-      setSkew(Date.parse(r.data.serverTime) - Date.now());
-      setProblem(null);
-    } else if (r.status !== 0) setProblem(r.problem);
-  }, [path]);
-  const ended = !!view && view.state !== "forming" && view.state !== "active";
+  const [hidden, setHidden] = useState(false);
+  const version = useRef<string | null>(null);
+  const load = useCallback(
+    async (fresh = false) => {
+      const v = !fresh && version.current ? `?v=${encodeURIComponent(version.current)}` : "";
+      const r = await shopApi<SquadView>(`${path}${v}`);
+      if (r.status === 304) return;
+      if (r.ok) {
+        version.current = r.data.version;
+        setView(r.data);
+        setSkew(Date.parse(r.data.serverTime) - Date.now());
+        setProblem(null);
+      } else if (r.status !== 0) setProblem(r.problem);
+    },
+    [path],
+  );
+  const every = pollDelay(view, hidden);
   useEffect(() => {
-    queueMicrotask(() => void load());
-    if (ended) return;
+    const onVis = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  useEffect(() => {
+    queueMicrotask(() => void load(true));
+  }, [load]);
+  useEffect(() => {
+    if (!every) return;
     const t = setInterval(() => void load(), every);
     const onFocus = () => void load();
     window.addEventListener("focus", onFocus);
@@ -251,8 +303,9 @@ function useSquad(path: string, every = 3000) {
       clearInterval(t);
       window.removeEventListener("focus", onFocus);
     };
-  }, [load, every, ended]);
-  return { view, setView, problem, skew, load };
+  }, [load, every]);
+  const reload = useCallback(() => load(true), [load]);
+  return { view, setView, problem, skew, load: reload };
 }
 
 function Summary({ view, labels, locale, skew }: { view: SquadView; labels: ShopLabels; locale: Locale; skew: number }) {
@@ -276,8 +329,13 @@ function Summary({ view, labels, locale, skew }: { view: SquadView; labels: Shop
         <p className="text-lg font-semibold" data-testid="squad-progress">
           {fill(labels.squadProgress, { paid: view.paid, size: view.size })}
         </p>
-        <p data-testid="squad-state">{(labels[`squadState_${view.state}` as keyof ShopLabels] as string) ?? view.state}</p>
-        {live && (
+        <p data-testid="squad-state">
+          {view.state === "forming" && view.role !== "leader"
+            ? fill(labels.squadState_forming_friend, { leader: view.leaderName })
+            : ((labels[`squadState_${view.state}` as keyof ShopLabels] as string) ?? view.state)}
+        </p>
+        {/* A forming squad's clock is the leader's checkout: friends do not see it (review D-e). */}
+        {live && (view.state === "active" || view.role === "leader") && (
           <p role="timer" data-testid="squad-timer" data-seconds={left}>
             {fill(labels.squadTimeLeft, { time: clock(left) })}
           </p>
@@ -323,6 +381,18 @@ function CopyLink({ url, labels, testId, shareText }: { url: string; labels: Sho
   );
 }
 
+/** A seat's status in words, for the viewer (review D-e): the leader's own seat and cover, and why
+ * a released seat was released. */
+function seatLabel(s: SquadSeat, view: SquadView, labels: ShopLabels): string {
+  if (s.no === 1 && (s.status === "paid" || s.status === "open" || s.status === "paying")) {
+    return view.role === "leader" ? (s.status === "paid" ? labels.seat_yours_paid : labels.seat_yours_unpaid) : s.status === "paid" ? labels.seat_paid : fill(labels.seat_leader_unpaid, { leader: view.leaderName });
+  }
+  if (s.status === "released") {
+    return s.releasedBy === "leader" ? labels.seat_released_leader : s.releasedBy === "squad" ? labels.seat_released_squad : labels.seat_released_deadline;
+  }
+  return (labels[`seat_${s.status}` as keyof ShopLabels] as string) ?? s.status;
+}
+
 // -------------------------------------------------------------------------------- the leader's (and members') page
 
 function Board({ id, labels, locale, base }: { id: string; labels: ShopLabels; locale: Locale; base: string }) {
@@ -345,7 +415,7 @@ function Board({ id, labels, locale, base }: { id: string; labels: ShopLabels; l
     );
   }
   const leader = view.role === "leader";
-  const act = async (seat: number, what: "link" | "release" | "cover") => {
+  const act = async (seat: number, what: "link" | "release" | "cover" | "give") => {
     setBusy(true);
     setAction(null);
     if (what === "cover") {
@@ -394,15 +464,34 @@ function Board({ id, labels, locale, base }: { id: string; labels: ShopLabels; l
                   {s.no === 1 && leader ? ` · ${labels.squadYou}` : s.displayName ? ` · ${s.displayName}` : s.you ? ` · ${labels.squadYou}` : ""}
                 </p>
                 <p className="text-sm" data-testid="squad-seat-status">
-                  {(labels[`seat_${s.status}` as keyof ShopLabels] as string) ?? s.status}
+                  {seatLabel(s, view, labels)}
                 </p>
               </div>
+              {leader && s.status === "covering" && s.orderId && (
+                <div className="space-y-1" data-testid={`squad-covering-${s.no}`}>
+                  <p className="text-sm">{labels.squadCoverLead}</p>
+                  <a href={`${base}/checkout?order=${s.orderId}`} className={primary} data-testid={`squad-continue-cover-${s.no}`}>
+                    {labels.squadContinuePay}
+                  </a>
+                </div>
+              )}
+              {leader && s.status === "covered" && s.claimRequest && (
+                <div className="space-y-1" data-testid={`squad-claim-request-${s.no}`}>
+                  <p className="text-sm font-semibold">{fill(labels.squadClaimRequest, { name: s.claimRequest })}</p>
+                  <button type="button" className={primary} disabled={busy} onClick={() => void act(s.no, "give")} data-testid={`squad-give-${s.no}`}>
+                    {fill(labels.squadGive, { name: s.claimRequest })}
+                  </button>
+                </div>
+              )}
               {leader && url && view.state === "active" && s.status !== "covered" && <CopyLink url={url} labels={labels} testId={`squad-link-${s.no}`} shareText={shareText} />}
               {leader && url && view.state === "forming" && <CopyLink url={url} labels={labels} testId={`squad-link-${s.no}`} shareText={shareText} />}
               {leader && url && s.status === "covered" && (
                 <div className="space-y-1">
                   <p className="text-sm">{labels.squadClaimLinkLead}</p>
                   <CopyLink url={url} labels={labels} testId={`squad-link-${s.no}`} shareText={shareText} />
+                  <button type="button" className={secondary} disabled={busy} onClick={() => void act(s.no, "link")} data-testid={`squad-replace-${s.no}`}>
+                    {labels.squadReplaceLink}
+                  </button>
                 </div>
               )}
               {canManage && (
@@ -422,9 +511,12 @@ function Board({ id, labels, locale, base }: { id: string; labels: ShopLabels; l
                     {labels.squadRelease}
                   </button>
                   {view.state === "active" && s.status === "open" && (
-                    <button type="button" className={secondary} disabled={busy} onClick={() => void act(s.no, "cover")} data-testid={`squad-cover-${s.no}`} title={labels.squadCoverLead}>
-                      {labels.squadCover}
-                    </button>
+                    <div className="w-full space-y-1">
+                      <button type="button" className={secondary} disabled={busy} onClick={() => void act(s.no, "cover")} data-testid={`squad-cover-${s.no}`}>
+                        {labels.squadCover}
+                      </button>
+                      <p className="text-xs">{labels.squadCoverLead}</p>
+                    </div>
                   )}
                 </div>
               )}
@@ -447,6 +539,7 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
   const [action, setAction] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const claimName = useRef<HTMLInputElement>(null);
   if (!view) {
     return problem ? (
       <div className="space-y-3">
@@ -466,15 +559,15 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
     );
   }
   const seat = view.seat!;
-  const join = async () => {
+  const join = async (again = false) => {
     const name = (nameRef.current?.value ?? "").trim();
-    if (!name) {
+    if (!name && !again) {
       nameRef.current?.focus();
       return;
     }
     setBusy(true);
     setAction(null);
-    const r = await shopApi<Joined>(`squad-links/${token}/join`, { method: "POST", body: { displayName: name } });
+    const r = await shopApi<Joined>(`squad-links/${token}/join`, { method: "POST", body: name ? { displayName: name } : {} });
     if (r.ok) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`${base}/checkout?order=${r.data.orderId}`);
@@ -487,7 +580,8 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
   const claim = async () => {
     setBusy(true);
     setAction(null);
-    const r = await shopApi<SquadView>(`squad-links/${token}/claim`, { method: "POST" });
+    const displayName = (claimName.current?.value ?? "").trim();
+    const r = await shopApi<{ squad: SquadView; pending: boolean }>(`squad-links/${token}/claim`, { method: "POST", body: displayName ? { displayName } : {} });
     if (!r.ok && (r.problem.code === "EPS-SIGN-IN-REQUIRED" || r.status === 401)) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`/sign-in?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
@@ -513,6 +607,11 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
         </div>
       )}
       {!seat.leader && view.state === "forming" && <p data-testid="squad-forming-friend">{fill(labels.squadFormingFriend, { leader: view.leaderName })}</p>}
+      {!seat.leader && (view.state === "forming" || view.state === "active") && (
+        <p className="text-sm" data-testid="squad-deadline-rule">
+          {labels.squadDeadlineRule}
+        </p>
+      )}
       {seat.canJoin && !seat.mine && (
         <form
           className="space-y-3"
@@ -534,9 +633,13 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
         </form>
       )}
       {seat.mine && (seat.status === "joined" || seat.status === "open" || seat.status === "paying") && order && (
-        <a href={order} className={primary} data-testid="squad-continue-pay">
-          {labels.squadContinuePay}
-        </a>
+        <div className="space-y-1">
+          {seat.status === "joined" && <p className="text-sm">{labels.squadPayWithin}</p>}
+          {/* Back to one's own seat through the link: the time to pay starts again if nobody took it. */}
+          <button type="button" className={primary} disabled={busy} onClick={() => (seat.status === "paying" ? window.location.assign(order) : void join(true))} data-testid="squad-continue-pay">
+            {labels.squadContinuePay}
+          </button>
+        </div>
       )}
       {!seat.mine && (seat.status === "joined" || seat.status === "paying") && (
         <p className="font-semibold" data-testid="squad-taken">
@@ -553,14 +656,29 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
           )}
         </div>
       )}
-      {seat.canClaim && (
+      {seat.canClaim && !seat.claimPending && (
         <div className={`${box} space-y-2`} data-testid="squad-claim">
           <p>{fill(labels.squadCoveredFriend, { leader: view.leaderName })}</p>
+          {view.account ? (
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">{labels.squadJoinName}</span>
+              <input ref={claimName} name="claimName" className={input} maxLength={40} autoComplete="given-name" data-testid="squad-claim-name" />
+              <span className="block text-xs">{fill(labels.squadJoinNameHint, { leader: view.leaderName })}</span>
+            </label>
+          ) : (
+            <p className="text-xs" data-testid="squad-claim-sign-in">
+              {labels.squadClaimSignIn}
+            </p>
+          )}
           <button type="button" className={primary} disabled={busy} onClick={() => void claim()} data-testid="squad-claim-button">
             {labels.squadClaim}
           </button>
-          <p className="text-xs">{labels.squadClaimSignIn}</p>
         </div>
+      )}
+      {seat.claimPending && (
+        <p className={`${box} font-semibold`} data-testid="squad-claim-pending">
+          {fill(labels.squadClaimPending, { leader: view.leaderName })}
+        </p>
       )}
       {seat.status === "claimed" && seat.mine && (
         <div className={`${box} space-y-2`} data-testid="squad-claimed">
@@ -571,8 +689,10 @@ function Invite({ token, labels, locale, base }: { token: string; labels: ShopLa
         </div>
       )}
       {seat.status === "released" && (
-        <div className="space-y-1" data-testid="squad-released">
-          <p className="font-semibold">{labels.squadReleased}</p>
+        <div className="space-y-1" data-testid="squad-released" data-reason={seat.releasedBy}>
+          <p className="font-semibold">
+            {seat.releasedBy === "leader" ? fill(labels.squadReleasedLeader, { leader: view.leaderName }) : seat.releasedBy === "squad" ? fill(labels.squadReleasedSquad, { leader: view.leaderName }) : labels.squadReleased}
+          </p>
           {seat.refunded && <p data-testid="squad-refunded">{labels.squadRefunded}</p>}
         </div>
       )}

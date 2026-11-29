@@ -67,6 +67,8 @@ type View struct {
 	// Version changes whenever anything a page shows changed (review D-f); a poll that sends it
 	// back gets "not modified".
 	Version string `json:"version"`
+	// Account (link views): the caller is signed in, so a claim needs no sign-in.
+	Account bool `json:"account,omitempty"`
 
 	org string
 }
@@ -334,5 +336,6 @@ func (s *Service) linkViewTx(ctx context.Context, tx pgx.Tx, sq *Squad, no int, 
 		}
 	}
 	v.Seat = ls
+	v.Account = b.Kind == "account"
 	return v
 }

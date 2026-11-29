@@ -85,6 +85,8 @@ export function proxy(req: NextRequest) {
   const res = rewritten ? NextResponse.rewrite(new URL(`${rewritten}${search}`, req.url), { request: { headers } }) : NextResponse.next({ request: { headers } });
   for (const [k, v] of Object.entries(baseHeaders(frame))) res.headers.set(k, v);
   if (csp) res.headers.set("Content-Security-Policy", csp);
+  // Squad seat links carry their token in the address (step 8 review sec L2): never in a Referer.
+  if (/^(\/s\/[^/]+)?\/(ro|en)\/squad\/?$/.test(pathname)) res.headers.set("Referrer-Policy", "no-referrer");
   if (pathname.startsWith("/p/") || pathname.startsWith("/t/")) {
     res.headers.set("Cache-Control", "private, no-store");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");

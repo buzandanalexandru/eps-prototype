@@ -2056,8 +2056,8 @@ export interface components {
             locale?: "ro" | "en";
         };
         JoinSquadRequest: {
-            /** @description The first name or initials the leader sees. */
-            displayName: string;
+            /** @description The first name or initials the leader sees (not needed to come back to one's own seat). */
+            displayName?: string;
         };
         SquadSeat: {
             no: number;
@@ -2125,6 +2125,8 @@ export interface components {
             seat?: components["schemas"]["SquadLinkSeat"];
             instalments: boolean;
             version: string;
+            /** @description Link views; the caller is signed in. */
+            account?: boolean;
         };
         ClaimSquadRequest: {
             displayName?: string;
@@ -2183,6 +2185,14 @@ export interface components {
              * @description The squad this order is a seat of (step 8).
              */
             squadId?: string;
+            /**
+             * Format: date-time
+             * @description A friend's joined seat is theirs to pay until then (step 8 review D-e).
+             */
+            squadLockUntil?: string;
+            /** @description The leader's payment of a friend's seat. */
+            squadCover?: boolean;
+            squadSeatNo?: number;
             /** @description A one-time code must be entered before payment (risk-based OTP, step 5). */
             otpRequired?: boolean;
             /** Format: date-time */

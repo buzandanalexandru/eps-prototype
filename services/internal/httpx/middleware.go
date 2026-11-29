@@ -89,7 +89,7 @@ func WithRecover(log *slog.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if v := recover(); v != nil {
-					log.Error("panic", "panic", v, "path", r.URL.Path, "requestId", RequestID(r.Context()))
+					log.Error("panic", "panic", v, "path", LogPath(r.URL.Path), "requestId", RequestID(r.Context()))
 					WriteProblem(w, r, http.StatusInternalServerError, "internal", "")
 				}
 			}()
