@@ -79,8 +79,10 @@ func (s *Service) settleTx(ctx context.Context, tx pgx.Tx, sq *Squad, a *after) 
 				return err
 			}
 			a.extend, a.deadline = ext, deadline
-			for _, st := range sq.Seats[1:] {
-				a.extendEntries = append(a.extendEntries, st.HoldRef)
+			// Only seats still held move their cap entries (review D-b): a seat released while forming
+			// must not count against the leader again.
+			for _, e := range ext {
+				a.extendEntries = append(a.extendEntries, e.HoldRef)
 			}
 			if _, err := tx.Exec(ctx, `update sales.squads set state = 'active', deadline = $2, check_at = $2, activated_at = now() where id = $1`, sq.ID, deadline); err != nil {
 				return err
@@ -242,15 +244,16 @@ func (s *Service) afterSettle(ctx context.Context, org, id string, a *after) {
 	ev := a.event
 	until := a.deadline.Add(checkout.AttemptLimit + checkout.HoldGrace)
 	for _, ident := range a.leaderIDs {
-		for _, e := range a.dropEntries {
-			_ = s.Caps.Drop(ctx, org, ev, ident, e)
-		}
 		// The seats keep counting against the leader until the squad deadline (they were counted
-		// at creation; the extension only moves their end).
+		// at creation; the extension only moves their end). Drops come after (review D-b), so a seat
+		// both extended and resolved in one settle ends without an entry.
 		for _, e := range a.extendEntries {
 			if _, _, err := s.Caps.Hold(ctx, org, ev, ident, e, 1, 1<<30, 0, until); err != nil {
 				s.log().Warn("squad: leader cap entry not extended", "squad", id, "error", err.Error())
 			}
+		}
+		for _, e := range a.dropEntries {
+			_ = s.Caps.Drop(ctx, org, ev, ident, e)
 		}
 	}
 }
