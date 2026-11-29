@@ -2,8 +2,8 @@ package wire
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"log/slog"
 	"os"

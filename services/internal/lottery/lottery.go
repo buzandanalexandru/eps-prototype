@@ -136,16 +136,16 @@ type Lottery struct {
 	SealedAt          *time.Time `json:"sealedAt,omitempty"`
 	// Redeemed and Expired count winners' codes used for a paid order, and codes that ran out
 	// unused (the organiser's view: Draw next is useful when Expired > 0).
-	Redeemed int `json:"redeemed"`
-	Expired  int `json:"expired"`
-	DrawnAt       *time.Time    `json:"drawnAt,omitempty"`
-	Seed          *string       `json:"seed,omitempty"`
-	Winners       *int          `json:"winners,omitempty"`
-	Mine          *Registration `json:"mine,omitempty"`
-	ServerTime    time.Time     `json:"serverTime"`
-	Currency      string        `json:"currency"`
-	PriceMinor    int64         `json:"priceMinor"`
-	EventVersion  int           `json:"eventVersion"`
+	Redeemed     int           `json:"redeemed"`
+	Expired      int           `json:"expired"`
+	DrawnAt      *time.Time    `json:"drawnAt,omitempty"`
+	Seed         *string       `json:"seed,omitempty"`
+	Winners      *int          `json:"winners,omitempty"`
+	Mine         *Registration `json:"mine,omitempty"`
+	ServerTime   time.Time     `json:"serverTime"`
+	Currency     string        `json:"currency"`
+	PriceMinor   int64         `json:"priceMinor"`
+	EventVersion int           `json:"eventVersion"`
 }
 
 // Registration is a fan's own registration (only they see it, with their code while it is valid).
