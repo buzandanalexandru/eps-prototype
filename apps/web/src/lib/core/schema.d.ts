@@ -1268,10 +1268,545 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/tickets/{ticketId}/resale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List a ticket for face-value resale (step 9)
+         * @description The price is 1 to the ticket's face value and above the published resale fee; the server
+         *     enforces it (422 EPS-RESALE-PRICE with maxMinor). Refused while resale is off or closed, on an
+         *     unfinished instalment plan (EPS-RESALE-INSTALMENTS), or for a ticket that is admitted,
+         *     suspended, listed, in a transfer or an upgrade (EPS-RESALE-BLOCKED with the reason). The
+         *     ticket is paused while listed (no codes, the door refuses it).
+         */
+        post: operations["listMyTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/tickets/{ticketId}/resale/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a ticket's listing while no buyer holds it (step 9) */
+        post: operations["delistMyTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/tickets/{ticketId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a free transfer of a ticket to a friend by link or email (step 9)
+         * @description The link's token is in the answer once; only its SHA-256 is stored.
+         */
+        post: operations["transferMyTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/tickets/{ticketId}/transfer/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a pending transfer (its link stops working) */
+        post: operations["cancelMyTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/tickets/{ticketId}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an upgrade of a ticket (holds one unit of the target product) (step 9)
+         * @description Price is the target's current all-in price minus the ticket's face value (never below zero)
+         *     plus the published fee. Answers the upgrade order, which the holder pays on the normal
+         *     checkout page; a sold-out target is 409 EPS-UPGRADE-SOLD-OUT before any charge.
+         */
+        post: operations["upgradeMyTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ticket-transfers/{transferToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a transfer link offers (event and product only; no one's personal data) */
+        get: operations["getTicketTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ticket-transfers/{transferToken}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a transfer (signed in); the ticket is reissued to the caller
+         * @description Opened again after it was accepted, 410 EPS-TRANSFER-ACCEPTED.
+         */
+        post: operations["acceptTicketTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/resale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An event's face-value resale tickets on offer now (public, no personal data) */
+        get: operations["getResaleListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/resale/{listingId}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hold a resale ticket for the signed-in buyer as a resale order (step 9)
+         * @description Of two buyers racing for one listing, one gets the hold; the other 409 EPS-RESALE-GONE.
+         */
+        post: operations["holdResaleListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's place on a product's waitlist (null when none) */
+        get: operations["getMyWaitlist"];
+        put?: never;
+        /** Join a sold-out product's waitlist with a simulated pre-authorisation (step 9) */
+        post: operations["joinWaitlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/waitlist/{entryId}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a waitlist (the pre-authorisation is voided) */
+        post: operations["leaveWaitlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/lotteries/{lotteryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A lottery's public page, with the caller's registration when signed in (step 9) */
+        get: operations["getLottery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/lotteries/{lotteryId}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register once per person (account and verified email) during the window */
+        post: operations["registerLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/lotteries/{lotteryId}/buy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A winner holds their tickets with their single-use access code */
+        post: operations["buyLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/lotteries/{lotteryId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The draw's published order (registration ids, flags and ranks) after the draw */
+        get: operations["getLotteryOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/lotteries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An event's lotteries (owner, admin) */
+        get: operations["listLotteries"];
+        put?: never;
+        /** Create a lottery sale moment (owner, admin); its seed commitment is published at once */
+        post: operations["createLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/lotteries/{lotteryId}/draw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the draw once after registration closed; a second press returns the stored result */
+        post: operations["drawLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/lotteries/{lotteryId}/draw-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the tickets of expired, unused codes to the next registrants in the published order */
+        post: operations["drawNextLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/lotteries/{lotteryId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a lottery (its product goes back on normal sale) */
+        post: operations["endLottery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ListTicketRequest: {
+            /** Format: int64 */
+            priceMinor: number;
+        };
+        TransferRequest: {
+            /** @description Optional; when given, only an account with this verified email can accept. */
+            email?: string;
+        };
+        TransferCreated: {
+            id: string;
+            ticketId: string;
+            state: string;
+            /** Format: date-time */
+            expiresAt: string;
+            recipientHint?: string;
+            /** @description The link's token (shown once). */
+            token: string;
+        };
+        TransferView: {
+            /** @enum {string} */
+            state: "pending" | "accepted" | "cancelled" | "expired";
+            eventId: string;
+            organiserId: string;
+            brandId: string;
+            eventName: components["schemas"]["L10n"];
+            productName: components["schemas"]["L10n"];
+            startsAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            forEmail: boolean;
+            /** @description The accepted ticket, for the account that accepted it. */
+            ticketId?: string;
+        };
+        UpgradeRequest: {
+            /** Format: uuid */
+            toProductId: string;
+            /** @enum {string} */
+            locale?: "ro" | "en";
+        };
+        OrderRef: {
+            orderId: string;
+            eventId: string;
+            organiserId: string;
+        };
+        ResaleHoldRequest: {
+            /** Format: uuid */
+            eventId: string;
+            /** @enum {string} */
+            locale?: "ro" | "en";
+        };
+        ResaleListings: {
+            eventId: string;
+            version: number;
+            currency: string;
+            feeLabel?: string;
+            listings: {
+                id: string;
+                productId: string;
+                instance?: string;
+                /** Format: int64 */
+                priceMinor: number;
+                /** Format: int64 */
+                faceMinor: number;
+            }[];
+        };
+        WaitlistEntry: {
+            id: string;
+            eventId: string;
+            productId: string;
+            instance?: string;
+            /** @enum {string} */
+            state: "waiting" | "allocating" | "allocated" | "left" | "expired" | "failed" | "ended";
+            position: number;
+            /** Format: int64 */
+            authorisedMinor: number;
+            currency: string;
+            /** Format: date-time */
+            windowEndsAt: string;
+            reason?: string;
+            orderId?: string;
+            ticketId?: string;
+        };
+        WaitlistAnswer: {
+            entry: components["schemas"]["WaitlistEntry"] | null;
+        };
+        WaitlistJoinRequest: {
+            /** Format: uuid */
+            eventId: string;
+            /** Format: uuid */
+            productId: string;
+            instance?: string;
+            /**
+             * @description The simulated card's answer (no card data).
+             * @enum {string}
+             */
+            outcome?: "approve" | "decline" | "capture_fails";
+        };
+        WaitlistLeaveRequest: {
+            /** Format: uuid */
+            eventId: string;
+        };
+        LotteryRegistration: {
+            id: string;
+            qty: number;
+            position?: number;
+            won?: boolean;
+            /** @description The winner's access code, only to them while it is valid and unused. */
+            code?: string;
+            /** Format: date-time */
+            codeExpiresAt?: string;
+            codeUsed: boolean;
+            orderId?: string;
+        };
+        Lottery: {
+            id: string;
+            organiserId: string;
+            eventId: string;
+            productId: string;
+            instance?: string;
+            productName: components["schemas"]["L10n"];
+            eventName: components["schemas"]["L10n"];
+            brandId: string;
+            name: string;
+            /** Format: date-time */
+            opensAt: string;
+            /** Format: date-time */
+            closesAt: string;
+            tickets: number;
+            maxPerPerson: number;
+            purchaseHours: number;
+            /** @description SHA-256 of the draw's seed (hex), published from creation. */
+            commitment: string;
+            /** @enum {string} */
+            state: "upcoming" | "open" | "closed" | "drawn" | "ended";
+            registrations: number;
+            /** Format: date-time */
+            drawnAt?: string;
+            /** @description The seed (hex), published after the draw. */
+            seed?: string;
+            winners?: number;
+            mine?: components["schemas"]["LotteryRegistration"];
+            /** Format: date-time */
+            serverTime: string;
+            currency: string;
+            /** Format: int64 */
+            priceMinor: number;
+            eventVersion: number;
+        };
+        LotteryList: {
+            lotteries: components["schemas"]["Lottery"][];
+        };
+        LotteryDrawNext: {
+            lottery: components["schemas"]["Lottery"];
+            added: number;
+        };
+        LotteryOrder: {
+            lotteryId: string;
+            seed: string;
+            commitment: string;
+            /** @description How each rank is computed (HMAC-SHA256 keyed by the seed over the registration id; flagged registrations after all others). */
+            ranking: string;
+            entries: {
+                id: string;
+                flagged: boolean;
+                rank: string;
+            }[];
+        };
+        LotteryRegisterRequest: {
+            qty: number;
+        };
+        LotteryBuyRequest: {
+            code: string;
+            qty: number;
+            /** @enum {string} */
+            locale?: "ro" | "en";
+        };
+        CreateLotteryRequest: {
+            /** Format: uuid */
+            productId: string;
+            instance?: string;
+            name: string;
+            /** Format: date-time */
+            opensAt: string;
+            /** Format: date-time */
+            closesAt: string;
+            tickets: number;
+            maxPerPerson: number;
+            purchaseHours?: number;
+        };
         TicketKeys: {
             /** Format: date-time */
             serverTime: string;
@@ -1323,6 +1858,45 @@ export interface components {
             /** Format: int64 */
             lateCheckinFeeMinor?: number;
             pickDays?: string[];
+            /**
+             * Format: int64
+             * @description The ticket's face value (step 9): the all-in amount paid for it plus any upgrade difference.
+             */
+            faceMinor?: number;
+            resale?: {
+                canList: boolean;
+                blocked?: string;
+                /** Format: date-time */
+                closesAt?: string;
+                /** Format: int64 */
+                feeMinor: number;
+                /** Format: int64 */
+                maxPriceMinor: number;
+                listing?: {
+                    id: string;
+                    /** Format: int64 */
+                    priceMinor: number;
+                    /** Format: int64 */
+                    feeMinor: number;
+                    /** Format: int64 */
+                    payoutMinor: number;
+                    held: boolean;
+                };
+            };
+            transfer?: {
+                id: string;
+                /** Format: date-time */
+                expiresAt: string;
+                recipientHint?: string;
+            };
+            upgrades?: {
+                toProductId: string;
+                name: components["schemas"]["L10n"];
+                /** Format: int64 */
+                priceMinor: number;
+                /** Format: int64 */
+                feeMinor: number;
+            }[];
             overdue?: {
                 /** Format: int64 */
                 amountMinor: number;
@@ -1356,6 +1930,20 @@ export interface components {
             /** Format: date-time */
             serverTime: string;
             events: components["schemas"]["TripEvent"][];
+            /** @description Tickets that left the holder (sold through resale, or transferred), newest first (step 9). */
+            moved?: {
+                ticketId: string;
+                eventId: string;
+                eventName: components["schemas"]["L10n"];
+                productName: components["schemas"]["L10n"];
+                /** @enum {string} */
+                reason: "sold" | "transferred";
+                /** Format: date-time */
+                at: string;
+                /** Format: int64 */
+                payoutMinor?: number;
+                currency: string;
+            }[];
         };
         TicketCodes: {
             /** Format: date-time */
@@ -2147,6 +2735,13 @@ export interface components {
             squad: components["schemas"]["SquadView"];
         };
         OrderView: {
+            /**
+             * @description What the order buys (step 9) - new tickets, a face-value resale ticket, or an upgrade of a ticket.
+             * @enum {string}
+             */
+            kind?: "sale" | "resale" | "upgrade";
+            /** @description The ticket a resale or upgrade order is for. */
+            ticketId?: string;
             /** @description A rehearsal order (step 6, simulated fans; kept out of reports). */
             rehearsal?: boolean;
             /** Format: uuid */
@@ -2250,6 +2845,10 @@ export interface components {
         };
     };
     parameters: {
+        ListingId: string;
+        LotteryId: string;
+        EntryId: string;
+        TransferToken: string;
         TicketId: string;
         /** @description The door device's token from registration, renewed by every sync (review D-d). */
         DoorDeviceToken: string;
@@ -4124,6 +4723,527 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DoorScansResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMyTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description The ticket in its event, with its listing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripEvent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    delistMyTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket in its event, valid again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripEvent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    transferMyTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending transfer with its token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelMyTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket in its event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripEvent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    upgradeMyTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description The upgrade order (held). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRef"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTicketTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transferToken: components["parameters"]["TransferToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transfer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    acceptTicketTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transferToken: components["parameters"]["TransferToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accepted transfer, with the new ticket's id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferView"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getResaleListings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listings, cheapest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResaleListings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    holdResaleListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["parameters"]["ListingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResaleHoldRequest"];
+            };
+        };
+        responses: {
+            /** @description The resale order (held). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRef"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMyWaitlist: {
+        parameters: {
+            query: {
+                eventId: string;
+                productId: string;
+                instance?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    joinWaitlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaitlistJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description The place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    leaveWaitlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: components["parameters"]["EntryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaitlistLeaveRequest"];
+            };
+        };
+        responses: {
+            /** @description The place, left. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lottery. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lottery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    registerLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LotteryRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description The lottery with the registration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lottery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    buyLottery: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LotteryBuyRequest"];
+            };
+        };
+        responses: {
+            /** @description The order (held). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRef"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLotteryOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotteryOrder"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLotteries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lotteries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotteryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLotteryRequest"];
+            };
+        };
+        responses: {
+            /** @description The lottery. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lottery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    drawLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lottery, drawn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lottery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    drawNextLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lottery and how many new winners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotteryDrawNext"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endLottery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotteryId: components["parameters"]["LotteryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lottery, ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lottery"];
                 };
             };
             default: components["responses"]["Problem"];

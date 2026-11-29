@@ -44,6 +44,8 @@ import {
   setProductPools,
   setRules,
   setSquad,
+  setResale,
+  setUpgrades,
 } from "@/lib/catalogue/domain";
 import { copyAsEdition } from "@/lib/catalogue/editions";
 import { PRODUCT_TYPES, type ProductType } from "@/lib/catalogue/schema";
@@ -332,6 +334,48 @@ export async function setRulesAction(eventId: string, prev: FormState, fd: FormD
 
 export async function setSquadAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
   return act(async (s, c) => setSquad(c, eventId, { enabled: fd.get("squadEnabled") === "on", windowMinutes: str(fd, "squadWindow") || "30" }));
+}
+
+/** Major units typed in Studio (15 or 15,50) to minor units ("" stays empty for the schema). */
+function minorOf(v: string): string {
+  const s = v.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return v.trim() === "" ? "0" : "x";
+  const [a, b = ""] = s.split(".");
+  return String(Number(a) * 100 + Number((b + "00").slice(0, 2)));
+}
+
+/** Step 9: the resale policy (opening in the event's time zone, closing minutes before the start, fee). */
+export async function setResaleAction(eventId: string, tz: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return act(async (s, c) => {
+    const raw = str(fd, "resaleOpensAt");
+    const opens = raw ? zonedToUtc(raw, tz) : null;
+    await setResale(c, eventId, {
+      enabled: fd.get("resaleEnabled") === "on",
+      opensAt: raw ? (opens ? opens.toISOString() : "invalid") : undefined,
+      closeMinutes: str(fd, "resaleCloseMinutes") || "120",
+      feeMinor: minorOf(str(fd, "resaleFee")),
+    });
+  });
+}
+
+/** Step 9: add an upgrade path (from, to, fee) to the event's list (read again under the lock). */
+export async function addUpgradeAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return act(async (s, c) => {
+    const ev = await getEvent(c, eventId);
+    if (!ev) throw new DomainError("not_found");
+    const list = [...(ev.upgrade_paths ?? [])];
+    list.push({ fromProductId: str(fd, "upgradeFrom"), toProductId: str(fd, "upgradeTo"), feeMinor: Number(minorOf(str(fd, "upgradeFee"))) });
+    await setUpgrades(c, eventId, list);
+  });
+}
+
+/** Step 9: remove an upgrade path. */
+export async function removeUpgradeAction(eventId: string, from: string, to: string): Promise<FormState> {
+  return act(async (s, c) => {
+    const ev = await getEvent(c, eventId);
+    if (!ev) throw new DomainError("not_found");
+    await setUpgrades(c, eventId, (ev.upgrade_paths ?? []).filter((p) => !(p.fromProductId === from && p.toProductId === to)));
+  });
 }
 
 export async function copyEditionAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {

@@ -59,9 +59,10 @@ func (s *Service) now() time.Time {
 }
 
 var (
-	syncC      = metrics.NewCounter("eps_door_syncs_total", "Door sync calls served.")
-	scansC     = metrics.NewCounter("eps_door_scans_total", "Scans uploaded by door devices (new ones).")
-	conflictsC = metrics.NewCounter("eps_door_conflicts_total", "Duplicate entries recorded as conflicts.")
+	syncC          = metrics.NewCounter("eps_door_syncs_total", "Door sync calls served.")
+	scansC         = metrics.NewCounter("eps_door_scans_total", "Scans uploaded by door devices (new ones).")
+	conflictsC     = metrics.NewCounter("eps_door_conflicts_total", "Duplicate entries recorded as conflicts.")
+	listingsClosed = metrics.NewCounter("eps_resale_listings_closed_by_entry_total", "Resale listings closed because the ticket was admitted before it was listed.")
 )
 
 // Staff is the caller as the door sees it.

@@ -478,8 +478,8 @@ func (a *Aggregator) facts(ctx context.Context, f *Frame, org, event string) err
 	return db.WithTx(ctx, a.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select count(*), coalesce(sum(o.total_minor), 0),
 			coalesce((select sum(l.qty) from sales.order_lines l join sales.orders x on x.organiser_id = l.organiser_id and x.id = l.order_id
-			          where x.event_id = $1 and x.state in ('paid', 'issued')), 0)
-			from sales.orders o where o.event_id = $1 and o.state in ('paid', 'issued')`, event).Scan(&f.Sales.PaidOrders, &f.Sales.RevenueMinor, &f.Sales.Sold); err != nil {
+			          where x.event_id = $1 and x.state in ('paid', 'issued') and x.kind = 'sale'), 0)
+			from sales.orders o where o.event_id = $1 and o.state in ('paid', 'issued') and o.kind = 'sale'`, event).Scan(&f.Sales.PaidOrders, &f.Sales.RevenueMinor, &f.Sales.Sold); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `select count(*), coalesce(extract(epoch from now() - min(paid_at)), 0) from sales.orders

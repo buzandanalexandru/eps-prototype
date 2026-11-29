@@ -35,6 +35,61 @@ type Item struct {
 	LateFeeMinor  *int64     `json:"lateCheckinFeeMinor,omitempty"`
 	PickDays      []string   `json:"pickDays,omitempty"`
 	Overdue       *Overdue   `json:"overdue,omitempty"`
+	// Step 9: the ticket's face value, what the holder may do with it (resale, transfer, upgrade)
+	// and a listing or transfer in progress.
+	FaceMinor int64         `json:"faceMinor"`
+	Resale    *ItemResale   `json:"resale,omitempty"`
+	Transfer  *ItemTransfer `json:"transfer,omitempty"`
+	Upgrades  []ItemUpgrade `json:"upgrades,omitempty"`
+}
+
+// ItemResale is resale on one ticket: whether it can be listed or transferred now (and why not),
+// the closing time, the published fee and the holder's listing.
+type ItemResale struct {
+	CanList  bool         `json:"canList"`
+	Blocked  string       `json:"blocked,omitempty"`
+	ClosesAt *time.Time   `json:"closesAt,omitempty"`
+	FeeMinor int64        `json:"feeMinor"`
+	MaxMinor int64        `json:"maxPriceMinor"`
+	Listing  *ItemListing `json:"listing,omitempty"`
+}
+
+// ItemListing is the holder's listing of a ticket.
+type ItemListing struct {
+	ID          string `json:"id"`
+	PriceMinor  int64  `json:"priceMinor"`
+	FeeMinor    int64  `json:"feeMinor"`
+	PayoutMinor int64  `json:"payoutMinor"`
+	// Held: a buyer is paying for it now (it cannot be delisted until that ends).
+	Held bool `json:"held"`
+}
+
+// ItemTransfer is a pending transfer of a ticket (its link is shown once, when made).
+type ItemTransfer struct {
+	ID        string    `json:"id"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Hint      *string   `json:"recipientHint,omitempty"`
+}
+
+// ItemUpgrade is one upgrade a ticket can take now, with its all-in price.
+type ItemUpgrade struct {
+	ToProductID string        `json:"toProductId"`
+	Name        snapshot.L10n `json:"name"`
+	PriceMinor  int64         `json:"priceMinor"`
+	FeeMinor    int64         `json:"feeMinor"`
+}
+
+// MovedTicket is a ticket that left the holder: sold through resale (with the payout) or
+// transferred to a friend.
+type MovedTicket struct {
+	TicketID    string        `json:"ticketId"`
+	EventID     string        `json:"eventId"`
+	EventName   snapshot.L10n `json:"eventName"`
+	ProductName snapshot.L10n `json:"productName"`
+	Reason      string        `json:"reason"`
+	At          time.Time     `json:"at"`
+	PayoutMinor *int64        `json:"payoutMinor,omitempty"`
+	Currency    string        `json:"currency"`
 }
 
 // Overdue is the instalment a suspended ticket waits for.
@@ -76,6 +131,8 @@ type PendingLine struct {
 type Trip struct {
 	ServerTime time.Time `json:"serverTime"`
 	Events     []*Event  `json:"events"`
+	// Step 9: tickets that left the holder (sold or transferred), newest first.
+	Moved []MovedTicket `json:"moved"`
 }
 
 func parseTime(v *string) *time.Time {
@@ -149,6 +206,12 @@ func (s *Service) itemOf(ctx context.Context, tx pgx.Tx, t *Ticket, snap *snapsh
 	if p.Type == "flex_day" && t.PickedDay == nil && t.State == Valid {
 		it.PickDays = configDays(p)
 	}
+	if s.Extras != nil && tx != nil {
+		s.Extras(ctx, tx, t, snap, it)
+	}
+	if t.State == Suspended && tx != nil && it.Resale != nil && it.Resale.Listing != nil {
+		return it // paused because it is listed, not for an instalment
+	}
 	if t.State == Suspended && tx != nil {
 		pl, ok := plans[t.OrderID]
 		if !ok {
@@ -221,7 +284,7 @@ func (s *Service) TripOf(ctx context.Context, h Holder) (*Trip, error) {
 	if err != nil {
 		return nil, err
 	}
-	trip := &Trip{ServerTime: s.now().UTC(), Events: []*Event{}}
+	trip := &Trip{ServerTime: s.now().UTC(), Events: []*Event{}, Moved: []MovedTicket{}}
 	byEvent := map[string]*Event{}
 	for org := range orgs {
 		if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
@@ -253,6 +316,13 @@ func (s *Service) TripOf(ctx context.Context, h Holder) (*Trip, error) {
 				snap, _ := s.Snaps.LoadVersion(ctx, p.eventID, p.version)
 				e.Pending = append(e.Pending, named(snap, p.Pending))
 			}
+			if s.Moved != nil {
+				moved, err := s.Moved(ctx, tx, h.ID)
+				if err != nil {
+					return err
+				}
+				trip.Moved = append(trip.Moved, moved...)
+			}
 			return nil
 		}); err != nil {
 			return nil, err
@@ -261,6 +331,7 @@ func (s *Service) TripOf(ctx context.Context, h Holder) (*Trip, error) {
 	for _, e := range byEvent {
 		trip.Events = append(trip.Events, e)
 	}
+	slices.SortFunc(trip.Moved, func(a, b MovedTicket) int { return b.At.Compare(a.At) })
 	slices.SortFunc(trip.Events, func(a, b *Event) int {
 		if c := strings.Compare(a.StartsAt, b.StartsAt); c != 0 {
 			return c

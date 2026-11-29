@@ -307,6 +307,61 @@
               "maximum": 2880
             }
           }
+        },
+        "resale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "closesAt",
+            "feeMinor"
+          ],
+          "description": "Face-value resale and transfers (step 9): present only when the organiser switched resale on. Listing and transfer are possible from opensAt (or at once) until closesAt; feeMinor is the published resale fee per ticket, taken from the seller's payout.",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "opensAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "closesAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "feeMinor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "upgrades": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Upgrade paths between the event's products (step 9): a ticket of fromProductId may become toProductId for the difference in all-in price plus feeMinor.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fromProductId",
+              "toProductId",
+              "feeMinor"
+            ],
+            "properties": {
+              "fromProductId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "toProductId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "feeMinor": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
         }
       }
     },

@@ -350,6 +350,11 @@ function OrderScreen(props: ScreenProps) {
         </span>
       </p>
       <Lines order={order} labels={labels} locale={locale} />
+      {(order.kind === "resale" || order.kind === "upgrade") && (
+        <p className={`${box} text-sm`} data-testid="order-kind-note" data-kind={order.kind}>
+          {order.kind === "resale" ? labels.resaleOrderNote : labels.upgradeOrderNote}
+        </p>
+      )}
       {order.squadId && (
         <div className={`${box} flex flex-wrap items-center justify-between gap-2`} data-testid="order-squad">
           <p className="text-sm">{order.squadCover ? labels.squadCoverNote : labels.squadNote}</p>

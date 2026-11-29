@@ -31,6 +31,8 @@ tags:
     description: Door devices, the door feed and scans (step 7).
   - name: squads
     description: Squad buy (step 8).
+  - name: resale
+    description: Face-value resale, transfers, waitlists, lotteries and upgrades (step 9).
 paths:
   /healthz:
     get:
@@ -1555,8 +1557,459 @@ paths:
                 $ref: "#/components/schemas/DoorScansResult"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/me/tickets/{ticketId}/resale:
+    post:
+      operationId: listMyTicket
+      summary: List a ticket for face-value resale (step 9)
+      description: |
+        The price is 1 to the ticket's face value and above the published resale fee; the server
+        enforces it (422 EPS-RESALE-PRICE with maxMinor). Refused while resale is off or closed, on an
+        unfinished instalment plan (EPS-RESALE-INSTALMENTS), or for a ticket that is admitted,
+        suspended, listed, in a transfer or an upgrade (EPS-RESALE-BLOCKED with the reason). The
+        ticket is paused while listed (no codes, the door refuses it).
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListTicketRequest"
+      responses:
+        "200":
+          description: The ticket in its event, with its listing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripEvent"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/tickets/{ticketId}/resale/withdraw:
+    post:
+      operationId: delistMyTicket
+      summary: Withdraw a ticket's listing while no buyer holds it (step 9)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      responses:
+        "200":
+          description: The ticket in its event, valid again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripEvent"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/tickets/{ticketId}/transfer:
+    post:
+      operationId: transferMyTicket
+      summary: Start a free transfer of a ticket to a friend by link or email (step 9)
+      description: The link's token is in the answer once; only its SHA-256 is stored.
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRequest"
+      responses:
+        "200":
+          description: The pending transfer with its token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferCreated"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/tickets/{ticketId}/transfer/cancel:
+    post:
+      operationId: cancelMyTransfer
+      summary: Cancel a pending transfer (its link stops working)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      responses:
+        "200":
+          description: The ticket in its event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripEvent"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/tickets/{ticketId}/upgrade:
+    post:
+      operationId: upgradeMyTicket
+      summary: Start an upgrade of a ticket (holds one unit of the target product) (step 9)
+      description: |
+        Price is the target's current all-in price minus the ticket's face value (never below zero)
+        plus the published fee. Answers the upgrade order, which the holder pays on the normal
+        checkout page; a sold-out target is 409 EPS-UPGRADE-SOLD-OUT before any charge.
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeRequest"
+      responses:
+        "201":
+          description: The upgrade order (held).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderRef"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ticket-transfers/{transferToken}:
+    get:
+      operationId: getTicketTransfer
+      summary: What a transfer link offers (event and product only; no one's personal data)
+      tags: [resale]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TransferToken"
+      responses:
+        "200":
+          description: The transfer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ticket-transfers/{transferToken}/accept:
+    post:
+      operationId: acceptTicketTransfer
+      summary: Accept a transfer (signed in); the ticket is reissued to the caller
+      description: Opened again after it was accepted, 410 EPS-TRANSFER-ACCEPTED.
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/TransferToken"
+      responses:
+        "200":
+          description: The accepted transfer, with the new ticket's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/public/events/{eventId}/resale:
+    get:
+      operationId: getResaleListings
+      summary: An event's face-value resale tickets on offer now (public, no personal data)
+      tags: [public]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The listings, cheapest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResaleListings"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/resale/{listingId}/hold:
+    post:
+      operationId: holdResaleListing
+      summary: Hold a resale ticket for the signed-in buyer as a resale order (step 9)
+      description: Of two buyers racing for one listing, one gets the hold; the other 409 EPS-RESALE-GONE.
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/ListingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResaleHoldRequest"
+      responses:
+        "201":
+          description: The resale order (held).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderRef"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/waitlist:
+    get:
+      operationId: getMyWaitlist
+      summary: The caller's place on a product's waitlist (null when none)
+      tags: [resale]
+      parameters:
+        - name: eventId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: instance
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 20
+      responses:
+        "200":
+          description: The place.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: joinWaitlist
+      summary: Join a sold-out product's waitlist with a simulated pre-authorisation (step 9)
+      tags: [resale]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaitlistJoinRequest"
+      responses:
+        "200":
+          description: The place.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/waitlist/{entryId}/leave:
+    post:
+      operationId: leaveWaitlist
+      summary: Leave a waitlist (the pre-authorisation is voided)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/EntryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaitlistLeaveRequest"
+      responses:
+        "200":
+          description: The place, left.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/lotteries/{lotteryId}:
+    get:
+      operationId: getLottery
+      summary: A lottery's public page, with the caller's registration when signed in (step 9)
+      tags: [resale]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      responses:
+        "200":
+          description: The lottery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lottery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/lotteries/{lotteryId}/register:
+    post:
+      operationId: registerLottery
+      summary: Register once per person (account and verified email) during the window
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotteryRegisterRequest"
+      responses:
+        "200":
+          description: The lottery with the registration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lottery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/lotteries/{lotteryId}/buy:
+    post:
+      operationId: buyLottery
+      summary: A winner holds their tickets with their single-use access code
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotteryBuyRequest"
+      responses:
+        "201":
+          description: The order (held).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderRef"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/lotteries/{lotteryId}/order:
+    get:
+      operationId: getLotteryOrder
+      summary: The draw's published order (registration ids, flags and ranks) after the draw
+      tags: [resale]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      responses:
+        "200":
+          description: The published order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotteryOrder"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/lotteries:
+    get:
+      operationId: listLotteries
+      summary: An event's lotteries (owner, admin)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The lotteries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotteryList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createLottery
+      summary: Create a lottery sale moment (owner, admin); its seed commitment is published at once
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLotteryRequest"
+      responses:
+        "201":
+          description: The lottery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lottery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/lotteries/{lotteryId}/draw:
+    post:
+      operationId: drawLottery
+      summary: Run the draw once after registration closed; a second press returns the stored result
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      responses:
+        "200":
+          description: The lottery, drawn.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lottery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/lotteries/{lotteryId}/draw-next:
+    post:
+      operationId: drawNextLottery
+      summary: Give the tickets of expired, unused codes to the next registrants in the published order
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      responses:
+        "200":
+          description: The lottery and how many new winners.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotteryDrawNext"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/lotteries/{lotteryId}/end:
+    post:
+      operationId: endLottery
+      summary: End a lottery (its product goes back on normal sale)
+      tags: [resale]
+      parameters:
+        - $ref: "#/components/parameters/LotteryId"
+      responses:
+        "200":
+          description: The lottery, ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lottery"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
+    ListingId:
+      name: listingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LotteryId:
+      name: lotteryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TransferToken:
+      name: transferToken
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 22
+        maxLength: 22
+        pattern: "^[A-Za-z0-9_-]+$"
     TicketId:
       name: ticketId
       in: path
@@ -1726,6 +2179,379 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    ListTicketRequest:
+      type: object
+      required: [priceMinor]
+      additionalProperties: false
+      properties:
+        priceMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+    TransferRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          description: Optional; when given, only an account with this verified email can accept.
+    TransferCreated:
+      type: object
+      required: [id, ticketId, state, expiresAt, token]
+      properties:
+        id:
+          type: string
+        ticketId:
+          type: string
+        state:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        recipientHint:
+          type: string
+        token:
+          type: string
+          description: The link's token (shown once).
+    TransferView:
+      type: object
+      required: [state, eventId, organiserId, brandId, eventName, productName, startsAt, expiresAt, forEmail]
+      properties:
+        state:
+          type: string
+          enum: [pending, accepted, cancelled, expired]
+        eventId:
+          type: string
+        organiserId:
+          type: string
+        brandId:
+          type: string
+        eventName:
+          $ref: "#/components/schemas/L10n"
+        productName:
+          $ref: "#/components/schemas/L10n"
+        startsAt:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        forEmail:
+          type: boolean
+        ticketId:
+          type: string
+          description: The accepted ticket, for the account that accepted it.
+    UpgradeRequest:
+      type: object
+      required: [toProductId]
+      additionalProperties: false
+      properties:
+        toProductId:
+          type: string
+          format: uuid
+        locale:
+          type: string
+          enum: [ro, en]
+    OrderRef:
+      type: object
+      required: [orderId, eventId, organiserId]
+      properties:
+        orderId:
+          type: string
+        eventId:
+          type: string
+        organiserId:
+          type: string
+    ResaleHoldRequest:
+      type: object
+      required: [eventId]
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        locale:
+          type: string
+          enum: [ro, en]
+    ResaleListings:
+      type: object
+      required: [eventId, version, currency, listings]
+      properties:
+        eventId:
+          type: string
+        version:
+          type: integer
+        currency:
+          type: string
+        feeLabel:
+          type: string
+        listings:
+          type: array
+          items:
+            type: object
+            required: [id, productId, priceMinor, faceMinor]
+            properties:
+              id:
+                type: string
+              productId:
+                type: string
+              instance:
+                type: string
+              priceMinor:
+                type: integer
+                format: int64
+              faceMinor:
+                type: integer
+                format: int64
+    WaitlistEntry:
+      type: object
+      required: [id, eventId, productId, state, position, authorisedMinor, currency, windowEndsAt]
+      properties:
+        id:
+          type: string
+        eventId:
+          type: string
+        productId:
+          type: string
+        instance:
+          type: string
+        state:
+          type: string
+          enum: [waiting, allocating, allocated, left, expired, failed, ended]
+        position:
+          type: integer
+        authorisedMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        windowEndsAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        orderId:
+          type: string
+        ticketId:
+          type: string
+    WaitlistAnswer:
+      type: object
+      required: [entry]
+      properties:
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/WaitlistEntry"
+            - type: "null"
+    WaitlistJoinRequest:
+      type: object
+      required: [eventId, productId]
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        instance:
+          type: string
+          maxLength: 20
+        outcome:
+          type: string
+          enum: [approve, decline, capture_fails]
+          description: The simulated card's answer (no card data).
+    WaitlistLeaveRequest:
+      type: object
+      required: [eventId]
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          format: uuid
+    LotteryRegistration:
+      type: object
+      required: [id, qty, codeUsed]
+      properties:
+        id:
+          type: string
+        qty:
+          type: integer
+        position:
+          type: integer
+        won:
+          type: boolean
+        code:
+          type: string
+          description: The winner's access code, only to them while it is valid and unused.
+        codeExpiresAt:
+          type: string
+          format: date-time
+        codeUsed:
+          type: boolean
+        orderId:
+          type: string
+    Lottery:
+      type: object
+      required: [id, organiserId, eventId, productId, productName, eventName, brandId, name, opensAt, closesAt, tickets, maxPerPerson, purchaseHours, commitment, state, registrations, serverTime, currency, priceMinor, eventVersion]
+      properties:
+        id:
+          type: string
+        organiserId:
+          type: string
+        eventId:
+          type: string
+        productId:
+          type: string
+        instance:
+          type: string
+        productName:
+          $ref: "#/components/schemas/L10n"
+        eventName:
+          $ref: "#/components/schemas/L10n"
+        brandId:
+          type: string
+        name:
+          type: string
+        opensAt:
+          type: string
+          format: date-time
+        closesAt:
+          type: string
+          format: date-time
+        tickets:
+          type: integer
+        maxPerPerson:
+          type: integer
+        purchaseHours:
+          type: integer
+        commitment:
+          type: string
+          description: SHA-256 of the draw's seed (hex), published from creation.
+        state:
+          type: string
+          enum: [upcoming, open, closed, drawn, ended]
+        registrations:
+          type: integer
+        drawnAt:
+          type: string
+          format: date-time
+        seed:
+          type: string
+          description: The seed (hex), published after the draw.
+        winners:
+          type: integer
+        mine:
+          $ref: "#/components/schemas/LotteryRegistration"
+        serverTime:
+          type: string
+          format: date-time
+        currency:
+          type: string
+        priceMinor:
+          type: integer
+          format: int64
+        eventVersion:
+          type: integer
+    LotteryList:
+      type: object
+      required: [lotteries]
+      properties:
+        lotteries:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lottery"
+    LotteryDrawNext:
+      type: object
+      required: [lottery, added]
+      properties:
+        lottery:
+          $ref: "#/components/schemas/Lottery"
+        added:
+          type: integer
+    LotteryOrder:
+      type: object
+      required: [lotteryId, seed, commitment, ranking, entries]
+      properties:
+        lotteryId:
+          type: string
+        seed:
+          type: string
+        commitment:
+          type: string
+        ranking:
+          type: string
+          description: How each rank is computed (HMAC-SHA256 keyed by the seed over the registration id; flagged registrations after all others).
+        entries:
+          type: array
+          items:
+            type: object
+            required: [id, flagged, rank]
+            properties:
+              id:
+                type: string
+              flagged:
+                type: boolean
+              rank:
+                type: string
+    LotteryRegisterRequest:
+      type: object
+      required: [qty]
+      additionalProperties: false
+      properties:
+        qty:
+          type: integer
+          minimum: 1
+          maximum: 10
+    LotteryBuyRequest:
+      type: object
+      required: [code, qty]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 10
+          maxLength: 40
+        qty:
+          type: integer
+          minimum: 1
+          maximum: 10
+        locale:
+          type: string
+          enum: [ro, en]
+    CreateLotteryRequest:
+      type: object
+      required: [productId, name, opensAt, closesAt, tickets, maxPerPerson]
+      additionalProperties: false
+      properties:
+        productId:
+          type: string
+          format: uuid
+        instance:
+          type: string
+          maxLength: 20
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        opensAt:
+          type: string
+          format: date-time
+        closesAt:
+          type: string
+          format: date-time
+        tickets:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        maxPerPerson:
+          type: integer
+          minimum: 1
+          maximum: 10
+        purchaseHours:
+          type: integer
+          minimum: 1
+          maximum: 336
     TicketKeys:
       type: object
       required: [keys, serverTime]
@@ -1825,6 +2651,71 @@ components:
           type: array
           items:
             type: string
+        faceMinor:
+          type: integer
+          format: int64
+          description: "The ticket's face value (step 9): the all-in amount paid for it plus any upgrade difference."
+        resale:
+          type: object
+          required: [canList, feeMinor, maxPriceMinor]
+          properties:
+            canList:
+              type: boolean
+            blocked:
+              type: string
+            closesAt:
+              type: string
+              format: date-time
+            feeMinor:
+              type: integer
+              format: int64
+            maxPriceMinor:
+              type: integer
+              format: int64
+            listing:
+              type: object
+              required: [id, priceMinor, feeMinor, payoutMinor, held]
+              properties:
+                id:
+                  type: string
+                priceMinor:
+                  type: integer
+                  format: int64
+                feeMinor:
+                  type: integer
+                  format: int64
+                payoutMinor:
+                  type: integer
+                  format: int64
+                held:
+                  type: boolean
+        transfer:
+          type: object
+          required: [id, expiresAt]
+          properties:
+            id:
+              type: string
+            expiresAt:
+              type: string
+              format: date-time
+            recipientHint:
+              type: string
+        upgrades:
+          type: array
+          items:
+            type: object
+            required: [toProductId, name, priceMinor, feeMinor]
+            properties:
+              toProductId:
+                type: string
+              name:
+                $ref: "#/components/schemas/L10n"
+              priceMinor:
+                type: integer
+                format: int64
+              feeMinor:
+                type: integer
+                format: int64
         overdue:
           type: object
           required: [amountMinor]
@@ -1894,6 +2785,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TripEvent"
+        moved:
+          type: array
+          description: Tickets that left the holder (sold through resale, or transferred), newest first (step 9).
+          items:
+            type: object
+            required: [ticketId, eventId, eventName, productName, reason, at, currency]
+            properties:
+              ticketId:
+                type: string
+              eventId:
+                type: string
+              eventName:
+                $ref: "#/components/schemas/L10n"
+              productName:
+                $ref: "#/components/schemas/L10n"
+              reason:
+                type: string
+                enum: [sold, transferred]
+              at:
+                type: string
+                format: date-time
+              payoutMinor:
+                type: integer
+                format: int64
+              currency:
+                type: string
     TicketCodes:
       type: object
       required: [serverTime, ticketId, generation, windowSeconds, codes]
@@ -3351,6 +4268,13 @@ components:
       type: object
       required: [id, organiserId, eventId, snapshotVersion, state, currency, totalMinor, lines, holdExpiresAt, serverTime, history, questions, canPay, access, savedCards, buyerKind, payPlan, detailsGiven, answers]
       properties:
+        kind:
+          type: string
+          enum: [sale, resale, upgrade]
+          description: What the order buys (step 9) - new tickets, a face-value resale ticket, or an upgrade of a ticket.
+        ticketId:
+          type: string
+          description: The ticket a resale or upgrade order is for.
         rehearsal:
           type: boolean
           description: A rehearsal order (step 6, simulated fans; kept out of reports).

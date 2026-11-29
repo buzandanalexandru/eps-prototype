@@ -51,7 +51,8 @@ export function actionsOf(e: TripEvent, i: TicketItem): NextAction[] {
   if (i.state === "cancelled") return [];
   const base = { ticketId: i.id, eventId: e.eventId, orderId: i.orderId };
   const out: NextAction[] = [];
-  if (i.state === "suspended" || i.overdue) out.push({ ...base, kind: "pay_overdue", deadline: i.overdue?.graceUntil ?? null });
+  // A ticket paused because it is listed for resale (step 9) has nothing overdue.
+  if ((i.state === "suspended" && !i.resale?.listing) || i.overdue) out.push({ ...base, kind: "pay_overdue", deadline: i.overdue?.graceUntil ?? null });
   if (i.named && i.needsName && !i.nameLocked) out.push({ ...base, kind: "name", deadline: i.personaliseBy ?? null });
   if (i.pickDays && i.pickDays.length > 0) out.push({ ...base, kind: "pick_day", deadline: e.startsAt });
   if (i.checkinBy && !i.checkedInAt) out.push({ ...base, kind: "check_in", deadline: i.checkinBy });

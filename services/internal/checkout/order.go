@@ -30,6 +30,13 @@ const (
 	Refunded      = "refunded"
 )
 
+// Order kinds (step 9): new tickets, a resale ticket from its holder, or an upgrade of a ticket.
+const (
+	KindSale    = "sale"
+	KindResale  = "resale"
+	KindUpgrade = "upgrade"
+)
+
 // LiveStates hold stock without being sold.
 var LiveStates = []string{Held, Paying, PaymentFailed}
 
@@ -136,9 +143,14 @@ type Order struct {
 	SimRunID  *string `json:"-"`
 	// Step 8: the squad this seat order belongs to (squad buy: a late success on a released seat
 	// is refunded, never re-taken).
-	SquadID *string        `json:"squadId,omitempty"`
-	Lines   []Line         `json:"lines"`
-	History []HistoryEntry `json:"history"`
+	SquadID *string `json:"squadId,omitempty"`
+	// Step 9: what the order buys (sale, resale or upgrade), the ticket a resale or upgrade order
+	// is for and the listing a resale order buys.
+	Kind      string         `json:"kind"`
+	TicketID  *string        `json:"ticketId,omitempty"`
+	ListingID *string        `json:"listingId,omitempty"`
+	Lines     []Line         `json:"lines"`
+	History   []HistoryEntry `json:"history"`
 }
 
 // SnapshotSource is the published sale terms (snapshot.Store).
@@ -164,6 +176,10 @@ type Service struct {
 	// SquadPaid settles a squad at once after one of its seat orders was paid (step 8; the worker's
 	// squad sweep is the backstop).
 	SquadPaid func(ctx context.Context, o *Order)
+	// Specials complete resale and upgrade orders (step 9) inside the paid transaction, by kind.
+	Specials map[string]Special
+	// Access checks a lottery's access code before a hold of a product a lottery holds (step 9).
+	Access AccessGate
 
 	rebuilds singleflight.Group
 }
@@ -203,14 +219,16 @@ func (s *Service) OrganiserOf(ctx context.Context, orderID string) (string, erro
 
 const orderCols = `id::text, organiser_id::text, event_id::text, snapshot_version, buyer_kind, buyer_id, buyer_email, buyer_name, locale, currency, state,
 	total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, pay_plan, answers, details_given, last_error_code, created_at, paid_at,
-	sale_id::text, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, otp_verified_at, rehearsal, sim_run_id::text, squad_id::text`
+	sale_id::text, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, otp_verified_at, rehearsal, sim_run_id::text, squad_id::text,
+	kind, ticket_id::text, listing_id::text`
 
 func scanOrder(row pgx.Row) (*Order, error) {
 	var o Order
 	var draws, answers []byte
 	err := row.Scan(&o.ID, &o.OrganiserID, &o.EventID, &o.SnapshotVersion, &o.BuyerKind, &o.BuyerID, &o.BuyerEmail, &o.BuyerName, &o.Locale, &o.Currency, &o.State,
 		&o.TotalMinor, &o.FaceMinor, &o.FanFeeMinor, &o.OrganiserNetMinor, &draws, &o.HoldExpiresAt, &o.HoldBaseExpiresAt, &o.HoldRef, &o.PayPlan, &answers, &o.DetailsGiven, &o.LastErrorCode, &o.CreatedAt, &o.PaidAt,
-		&o.SaleID, &o.PassQID, &o.CapIdentity, &o.CapPerPerson, &o.CapTickets, &o.OTPRequired, &o.OTPVerified, &o.Rehearsal, &o.SimRunID, &o.SquadID)
+		&o.SaleID, &o.PassQID, &o.CapIdentity, &o.CapPerPerson, &o.CapTickets, &o.OTPRequired, &o.OTPVerified, &o.Rehearsal, &o.SimRunID, &o.SquadID,
+		&o.Kind, &o.TicketID, &o.ListingID)
 	if err != nil {
 		return nil, err
 	}

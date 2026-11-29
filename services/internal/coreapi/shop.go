@@ -109,6 +109,8 @@ type raw struct {
 	problem bool
 	// retryAfter sets Retry-After (seconds) on a problem (EPS-BUSY: step 6).
 	retryAfter int
+	// cache replaces Cache-Control: no-store (a public answer the CDN may keep briefly).
+	cache string
 }
 
 func (r raw) write(w http.ResponseWriter) error {
@@ -121,7 +123,11 @@ func (r raw) write(w http.ResponseWriter) error {
 		ct = "application/problem+json"
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "no-store")
+	if r.cache != "" && !r.problem {
+		w.Header().Set("Cache-Control", r.cache)
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if r.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(r.retryAfter))
 	}

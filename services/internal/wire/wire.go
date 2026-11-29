@@ -86,6 +86,8 @@ func Build(pool *pgxpool.Pool, rdb *redis.Client, snaps *snapshot.Store, log *sl
 	}
 	hookBase := strings.TrimRight(env("CORE_INTERNAL_URL", "http://localhost:8080"), "/")
 	ps.WebhookURL = func(p string) string { return hookBase + "/v1/webhooks/psp/" + p }
+	// Step 9: resale and upgrade orders complete through their Special in every process.
+	specials(pool, co, snaps, log)
 	w := &wallet.Service{Pool: pool, Redis: rdb, Checkout: co, Payments: ps}
 	ps.Topups = w
 	hooks := &payments.Webhooks{Svc: ps, Log: log, Secrets: map[string][]byte{

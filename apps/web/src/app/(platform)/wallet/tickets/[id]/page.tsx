@@ -22,10 +22,12 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   const r = await fanCore<TripEvent>("GET", `/v1/me/tickets/${id}`);
   if (!r.ok && r.status === 404) notFound();
   if (!r.ok && r.status === 410) {
+    // Step 9: the seller of a resale ticket sees "Sold", a friend's sender "Transferred".
+    const reason = r.reason === "resold" ? "sold" : r.reason === "transferred" ? "transferred" : "";
     return (
-      <section className="space-y-3" data-testid="ticket-moved">
-        <h1 className="text-2xl font-bold">{t("moved")}</h1>
-        <p>{t("movedLead")}</p>
+      <section className="space-y-3" data-testid="ticket-moved" data-reason={reason}>
+        <h1 className="text-2xl font-bold">{reason === "sold" ? t("sold") : reason === "transferred" ? t("transferred") : t("moved")}</h1>
+        <p>{reason === "sold" ? t("soldLead") : reason === "transferred" ? t("transferredLead") : t("movedLead")}</p>
         <Link href="/wallet" className="font-semibold underline">
           {t("back")}
         </Link>

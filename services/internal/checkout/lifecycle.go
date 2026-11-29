@@ -406,7 +406,38 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 			out = Outcome{Refund: true}
 			return nil
 		}
-		holdRef, err := s.takeStock(ctx, o, ref)
+		// Step 9: a resale or upgrade order checks that its ticket (and listing) can still change,
+		// under their locks; when not, the payment is refunded and nothing else changes.
+		sp := s.Specials[o.Kind]
+		if o.Kind != "" && o.Kind != KindSale && sp == nil {
+			return errors.New("checkout: no completion for orders of kind " + o.Kind)
+		}
+		if sp != nil {
+			ok, code, err := sp.CheckTx(ctx, tx, o)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				_, moved, err := Transition(ctx, tx, orderID, Refunded, "paid, but the ticket could not change: "+code, ", last_error_code = $4", code)
+				if err != nil {
+					return err
+				}
+				if moved {
+					if err := emit(ctx, tx, o, "order.refunded", map[string]any{"reason": code}); err != nil {
+						return err
+					}
+				}
+				if len(o.Draws) > 0 && (o.State == Held || o.State == PaymentFailed || o.State == Paying) {
+					releaseRef = o.HoldRef
+				}
+				out = Outcome{Refund: true}
+				return nil
+			}
+		}
+		holdRef, err := o.HoldRef, error(nil)
+		if len(o.Draws) > 0 {
+			holdRef, err = s.takeStock(ctx, o, ref)
+		}
 		var short *ErrShort
 		if errors.As(err, &short) || errors.Is(err, ErrNoHold) {
 			soldOuts.Inc()
@@ -450,7 +481,14 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		if err := squadTouchTx(ctx, tx, o); err != nil {
 			return err
 		}
-		return emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason})
+		if err := emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason}); err != nil {
+			return err
+		}
+		if sp != nil {
+			o.State = Paid
+			return sp.ApplyTx(ctx, tx, o, ref)
+		}
+		return nil
 	})
 	if err != nil {
 		return Outcome{}, err
@@ -461,6 +499,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 	out.Order, err = s.GetIn(ctx, org, orderID)
 	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil {
 		CountPaid(out.Order)
+		if sp := s.Specials[out.Order.Kind]; sp != nil {
+			sp.After(context.WithoutCancel(ctx), out.Order)
+		}
 	}
 	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil && out.Order.SquadID != nil && s.SquadPaid != nil {
 		s.SquadPaid(context.WithoutCancel(ctx), out.Order)
@@ -488,6 +529,10 @@ func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason str
 	}
 	if o.State != Held && o.State != PaymentFailed {
 		return o, stateProblem(o.State)
+	}
+	if o.Kind != "" && o.Kind != KindSale {
+		// Step 9: resale and upgrade orders complete only through Complete (their Special).
+		return o, apperr.New(http.StatusUnprocessableEntity, apperr.PayMethod, "Pay this order by card, Apple Pay or Google Pay.", false)
 	}
 	if !o.HoldExpiresAt.After(s.now()) {
 		return o, apperr.New(http.StatusConflict, apperr.HoldExpired, "The hold ended and the tickets were released.", false)
@@ -522,6 +567,9 @@ func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason str
 // CountPaid counts a paid order and its tickets, once its transaction committed (step 6, D-5),
 // labelled rehearsal or not (review: a rehearsal never inflates the real figures).
 func CountPaid(o *Order) {
+	if o.Kind != "" && o.Kind != KindSale {
+		return // a resale or an upgrade sells no new ticket (step 9 counts them itself)
+	}
 	r := "false"
 	if o.Rehearsal {
 		r = "true"
@@ -627,7 +675,7 @@ func LegacyTicketsTx(ctx context.Context, tx pgx.Tx, eventID, buyerID, email, ex
 		exclude = "00000000-0000-0000-0000-000000000000"
 	}
 	err := tx.QueryRow(ctx, `select coalesce(sum(l.qty), 0) from sales.order_lines l join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
-		where o.event_id = $1 and o.state in ('paid', 'issued') and o.id <> $4::uuid and (o.buyer_id = $2 or ($3 <> '' and o.buyer_email = $3))
+		where o.event_id = $1 and o.state in ('paid', 'issued') and o.id <> $4::uuid and (o.buyer_id = $2 or ($3 <> '' and o.buyer_email = $3)) and o.kind <> 'upgrade'
 		and not exists (select 1 from sales.cap_ledger c where c.organiser_id = o.organiser_id and c.order_id = o.id)`, eventID, buyerID, strings.ToLower(strings.TrimSpace(email)), exclude).Scan(&n)
 	return n, err
 }
@@ -681,4 +729,5 @@ func (s *Service) LiveHoldRefs(ctx context.Context, org, eventID string, refs []
 
 // Issuable reports whether an order gets tickets: never a rehearsal order (step 6, review D-a). Step
 // 7's real issuer must keep this rule (its tests call Issuable).
-func Issuable(o *Order) bool { return o != nil && !o.Rehearsal }
+// Step 9: a resale or upgrade order changes an existing ticket (its Special) and issues none.
+func Issuable(o *Order) bool { return o != nil && !o.Rehearsal && (o.Kind == "" || o.Kind == KindSale) }

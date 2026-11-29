@@ -36,6 +36,22 @@ describe("shop proxy", () => {
     expect(allowedShopRoute("POST", "squad-links/AAAAAAAAAAAAAAAAAAAAAA/claim")).toBe(true);
     expect(allowedShopRoute("GET", "squad-links/short")).toBe(false);
     expect(allowedShopRoute("POST", "squad-links/AAAAAAAAAAAAAAAAAAAAAA/../x")).toBe(false);
+    // Step 9: resale holds, the waitlist and lotteries.
+    expect(allowedShopRoute("POST", `resale/${ID}/hold`)).toBe(true);
+    expect(allowedShopRoute("GET", `resale/${ID}/hold`)).toBe(false);
+    expect(allowedShopRoute("GET", "waitlist")).toBe(true);
+    expect(allowedShopRoute("POST", "waitlist")).toBe(true);
+    expect(allowedShopRoute("POST", `waitlist/${ID}/leave`)).toBe(true);
+    expect(allowedShopRoute("GET", `lotteries/${ID}`)).toBe(true);
+    expect(allowedShopRoute("POST", `lotteries/${ID}/register`)).toBe(true);
+    expect(allowedShopRoute("POST", `lotteries/${ID}/buy`)).toBe(true);
+    expect(allowedShopRoute("POST", `lotteries/${ID}/draw`)).toBe(false);
+  });
+
+  it("passes the waitlist's event, product and day only", () => {
+    expect(forwardQuery(new URLSearchParams({ eventId: ID, productId: ID, instance: "2027-07-15", other: "x" }))).toBe(`?eventId=${ID}&productId=${ID}&instance=2027-07-15`);
+    expect(forwardQuery(new URLSearchParams({ instance: "2027-07-15T14:00" }))).toBe("?instance=2027-07-15T14%3A00");
+    expect(forwardQuery(new URLSearchParams({ instance: "../../x" }))).toBe("");
   });
 
   it("passes the waiting room's pass, queue token and session, and the user agent", () => {

@@ -47,7 +47,8 @@ func (s *Service) Erase(ctx context.Context, p Person) (*Erased, error) {
 	email := strings.ToLower(strings.TrimSpace(p.Email))
 	var orgs []string
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, "", func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "select organiser_id::text from sales.person_organisers($1, $2)", p.Sub, email)
+		rows, err := tx.Query(ctx, `select organiser_id::text from sales.person_organisers($1, $2)
+			union select organiser_id::text from sales.person_resale_organisers($1)`, p.Sub, email)
 		if err != nil {
 			return err
 		}
@@ -182,6 +183,26 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 		}
 		out.Tickets += int(tag.RowsAffected())
 		if err := scrubFeedNamesTx(ctx, tx, org, ids); err != nil {
+			return err
+		}
+	}
+	// Step 9: the person's listings (withdrawn while still listed; a sold one keeps its amounts and
+	// payout entry), transfers (pending ones cancelled), waitlist places (ended; the simulated
+	// pre-authorisation runs out on its own) and lottery registrations (anonymised, so the published
+	// draw order stays verifiable), each without the person's id. Locked after the tickets.
+	for _, q := range []string{
+		`update sales.resale_listings set state = case when state = 'listed' then 'withdrawn' else state end,
+			end_reason = case when state = 'listed' then 'erased' else end_reason end, ended_at = coalesce(ended_at, now()), updated_at = now(),
+			seller_id = 'erased:' || id::text where seller_id = $1`,
+		`update sales.resale_listings set buyer_id = 'erased:' || id::text where buyer_id = $1`,
+		`update sales.ticket_transfers set state = case when state = 'pending' then 'cancelled' else state end, ended_at = coalesce(ended_at, now()),
+			sender_id = 'erased:' || id::text where sender_id = $1`,
+		`update sales.ticket_transfers set accepted_by = 'erased:' || id::text where accepted_by = $1`,
+		`update sales.waitlist_entries set state = case when state in ('waiting', 'allocating') then 'ended' else state end, reason = coalesce(reason, 'erased'),
+			fan_id = 'erased:' || id::text, cap_identity = null, ended_at = coalesce(ended_at, now()), updated_at = now() where fan_id = $1`,
+		`update sales.lottery_registrations set fan_id = 'erased:' || id::text, email_hash = 'erased:' || id::text, client_hash = null, code_hash = null where fan_id = $1`,
+	} {
+		if _, err := tx.Exec(ctx, q, sub); err != nil {
 			return err
 		}
 	}

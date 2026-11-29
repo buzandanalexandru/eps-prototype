@@ -96,6 +96,10 @@ export const nibiru: SampleOrganiser = {
       days: { from: "2027-07-15", to: "2027-07-18", opens: "17:00", closes: "03:00" },
       // ASSUMPTION: from 14, parental consent under 18, at most 6 per account.
       rules: { minAge: 14, consentUnderAge: 18, maxPerAccount: 6 },
+      // ASSUMPTION (step 9): face-value resale on until 2 hours before the start, a 15 RON fee;
+      // General Access to VIP for a 20 RON upgrade fee.
+      resale: { closeMinutes: 120, feeMinor: 1500 },
+      upgrades: [["ga", "vip", 2000]],
       // ASSUMPTION: the real line-up is not announced; placeholder sample artists, labelled as such
       // by the shop in its own language (sample: true).
       lineup: [

@@ -97,6 +97,26 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 			known[id] = t
 		}
 		rows.Close()
+		// 1b. Step 9: listings of these tickets, locked after the tickets (ticket, then listing). A
+		// listed ticket is paused; an entry scanned before it was listed (an offline door) still
+		// counts, and closes the listing.
+		listedAt := map[string]time.Time{}
+		listingOf := map[string]string{}
+		rows, err = tx.Query(ctx, "select ticket_id::text, id::text, created_at from sales.resale_listings where ticket_id = any($1::uuid[]) and state = 'listed' order by id for update", ticketIDs)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var tid, lid string
+			var at time.Time
+			if err := rows.Scan(&tid, &lid, &at); err != nil {
+				rows.Close()
+				return err
+			}
+			listedAt[tid], listingOf[tid] = at, lid
+		}
+		rows.Close()
+		var closeListings, lift []string
 		// 2. Scans uploaded before (read under the ticket locks, so a concurrent repeat waits).
 		ids := make([]string, 0, len(valid))
 		for _, sc := range valid {
@@ -178,7 +198,22 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 			}
 			gg := g
 			reason := ""
+			if la, listed := listedAt[sc.TicketID]; listed && t.state == tickets.Suspended && g >= t.gen {
+				if at.Before(la) {
+					// Admitted before it was listed: the listing closes and the ticket is valid again.
+					closeListings = append(closeListings, listingOf[sc.TicketID])
+					lift = append(lift, sc.TicketID)
+					delete(listedAt, sc.TicketID)
+					t.state = tickets.Valid
+					known[sc.TicketID] = t
+					lg := t.gen
+					feed = append(feed, tickets.FeedRow{Kind: "lifted", TicketID: sc.TicketID, Generation: &lg, Data: map[string]any{"reason": "admitted_before_listing"}})
+				} else {
+					reason = "listed"
+				}
+			}
 			switch {
+			case reason != "":
 			case t.state == tickets.Cancelled:
 				reason = "cancelled"
 			case t.state == tickets.Suspended:
@@ -239,6 +274,16 @@ func (s *Service) Upload(ctx context.Context, st Staff, eventID, deviceToken str
 				st.Org, eventID, deviceID, gate, ins.ids, ins.tickets, ins.gens, ins.ats, ins.results, ins.reasons); err != nil {
 				return err
 			}
+		}
+		if len(closeListings) > 0 {
+			if _, err := tx.Exec(ctx, `update sales.resale_listings set state = 'closed', end_reason = 'admitted', ended_at = now(), updated_at = now()
+				where id = any($1::uuid[]) and state = 'listed'`, closeListings); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "update sales.tickets set state = 'valid', updated_at = now() where id = any($1::uuid[]) and state = 'suspended'", lift); err != nil {
+				return err
+			}
+			listingsClosed.Add(int64(len(closeListings)))
 		}
 		if _, err := tickets.FeedManyTx(ctx, tx, st.Org, eventID, feed); err != nil {
 			return err

@@ -48,6 +48,8 @@ const (
 	CodeRateLimit  = "EPS-RATE-LIMITED"
 	CodeSignIn     = "EPS-TICKET-SIGN-IN"
 	CodeLiveOrder  = "EPS-ERASE-LIVE-ORDER"
+	// Step 9: a ticket listed for resale shows no code until it is delisted or sold.
+	CodeListed = "EPS-TICKET-LISTED"
 )
 
 // ErrConflict means a concurrent reissue changed the ticket first.
@@ -142,6 +144,12 @@ type Service struct {
 	Now            func() time.Time
 	// CodesPerMinute limits code requests per holder (0: 30).
 	CodesPerMinute int
+	// Step 9 (resale, transfers, upgrades): Extras adds a ticket's resale, transfer and upgrade
+	// state to the holder's item; Listed says whether a paused ticket is listed for resale; Moved
+	// lists what left the holder (sold or transferred) for the trip wallet.
+	Extras func(ctx context.Context, tx pgx.Tx, t *Ticket, snap *snapshot.Snapshot, it *Item)
+	Listed func(ctx context.Context, t *Ticket) bool
+	Moved  func(ctx context.Context, tx pgx.Tx, holder string) ([]MovedTicket, error)
 }
 
 func (s *Service) now() time.Time {
@@ -328,6 +336,14 @@ type Change struct {
 	PickedDay  string // a day pick ("" keeps it)
 	Cancel     bool
 	ClearName  bool
+	// Step 9: Revalidate makes a ticket paused while listed valid again (a resale sale), with a
+	// "lifted" feed row after the revocation; an upgrade changes the product, its pool instance
+	// ("" for none), the snapshot version it is read from and its face value.
+	Revalidate      bool
+	ProductID       string
+	InstanceID      *string
+	SnapshotVersion int
+	FaceMinor       *int64
 }
 
 // ReissueTx moves a ticket to its next generation in the caller's transaction (organiser scope) and
@@ -357,9 +373,27 @@ func ReissueTx(ctx context.Context, tx pgx.Tx, ticketID string, expect int, c Ch
 	if c.ClearName {
 		set += ", holder_name = null"
 	}
-	var org, event string
+	if c.Revalidate && !c.Cancel {
+		set += ", state = 'valid'"
+	}
+	if c.ProductID != "" {
+		args = append(args, c.ProductID)
+		set += ", product_id = $" + strconv.Itoa(len(args)) + "::uuid"
+		args = append(args, c.InstanceID)
+		set += ", instance_id = $" + strconv.Itoa(len(args))
+	}
+	if c.SnapshotVersion > 0 {
+		args = append(args, c.SnapshotVersion)
+		set += ", snapshot_version = $" + strconv.Itoa(len(args))
+	}
+	if c.FaceMinor != nil {
+		args = append(args, *c.FaceMinor)
+		set += ", face_minor = $" + strconv.Itoa(len(args))
+	}
+	var org, event, product string
+	var instance *string
 	var gen int
-	err := tx.QueryRow(ctx, "update sales.tickets set "+set+" where id = $1 and generation = $2 and state <> 'cancelled' returning organiser_id::text, event_id::text, generation", args...).Scan(&org, &event, &gen)
+	err := tx.QueryRow(ctx, "update sales.tickets set "+set+" where id = $1 and generation = $2 and state <> 'cancelled' returning organiser_id::text, event_id::text, generation, product_id::text, instance_id", args...).Scan(&org, &event, &gen, &product, &instance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrConflict
 	}
@@ -370,7 +404,21 @@ func ReissueTx(ctx context.Context, tx pgx.Tx, ticketID string, expect int, c Ch
 	if c.PickedDay != "" {
 		data["day"] = c.PickedDay
 	}
-	if _, err := FeedTx(ctx, tx, org, event, "revoked", ticketID, &gen, data); err != nil {
+	rows := []FeedRow{{Kind: "revoked", TicketID: ticketID, Generation: &gen, Data: data}}
+	if c.Revalidate && !c.Cancel {
+		rows = append(rows, FeedRow{Kind: "lifted", TicketID: ticketID, Generation: &gen, Data: map[string]any{"reason": c.Reason}})
+	}
+	if c.ProductID != "" {
+		// The door learns the new product (and day) of an upgraded ticket; never a name.
+		m := map[string]any{"product": product}
+		if instance != nil {
+			if d := DayOf(*instance); d != "" {
+				m["day"] = d
+			}
+		}
+		rows = append(rows, FeedRow{Kind: "manifest", TicketID: ticketID, Generation: &gen, Data: m})
+	}
+	if _, err := FeedManyTx(ctx, tx, org, event, rows); err != nil {
 		return 0, err
 	}
 	reissuedC.Inc()
@@ -441,7 +489,10 @@ func (s *Service) syncSuspensionTx(ctx context.Context, tx pgx.Tx, o *checkout.O
 	if _, err := lockTickets(ctx, tx, "order_id = $1", o.ID); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `update sales.tickets set state = $2, updated_at = now() where order_id = $1 and state = $3 returning id::text, generation`, o.ID, to, from)
+	// A ticket paused because it is listed for resale (step 9) is not the plan's to suspend or lift.
+	rows, err := tx.Query(ctx, `update sales.tickets set state = $2, updated_at = now() where order_id = $1 and state = $3
+		and not exists (select 1 from sales.resale_listings l where l.organiser_id = tickets.organiser_id and l.ticket_id = tickets.id and l.state = 'listed')
+		returning id::text, generation`, o.ID, to, from)
 	if err != nil {
 		return err
 	}
@@ -468,8 +519,13 @@ func (s *Service) syncSuspensionTx(ctx context.Context, tx pgx.Tx, o *checkout.O
 	return rows.Err()
 }
 
+// movedAway is the condition for a ticket that left its order's buyer through a resale or an
+// accepted transfer (step 9): its order's later events never cancel or move it.
+const movedAway = `(exists (select 1 from sales.resale_listings l where l.organiser_id = tickets.organiser_id and l.ticket_id = tickets.id and l.state = 'sold')
+	or exists (select 1 from sales.ticket_transfers x where x.organiser_id = tickets.organiser_id and x.ticket_id = tickets.id and x.state = 'accepted'))`
+
 func (s *Service) cancelOrderTx(ctx context.Context, tx pgx.Tx, o *checkout.Order, reason string) error {
-	list, err := lockTickets(ctx, tx, "order_id = $1 and state <> 'cancelled'", o.ID)
+	list, err := lockTickets(ctx, tx, "order_id = $1 and state <> 'cancelled' and not "+movedAway, o.ID)
 	if err != nil {
 		return err
 	}
@@ -490,7 +546,8 @@ func (s *Service) claimTx(ctx context.Context, tx pgx.Tx, o *checkout.Order) err
 	// A squad ticket a friend claimed from the leader (step 8) is theirs: a claim of the leader's
 	// guest orders never moves it back.
 	list, err := lockTickets(ctx, tx, `order_id = $1 and holder_kind = 'guest' and state <> 'cancelled'
-		and not exists (select 1 from sales.squad_seats s where s.organiser_id = tickets.organiser_id and s.claimed_ticket_id = tickets.id)`, o.ID)
+		and not exists (select 1 from sales.squad_seats s where s.organiser_id = tickets.organiser_id and s.claimed_ticket_id = tickets.id)
+		and not `+movedAway, o.ID)
 	if err != nil {
 		return err
 	}
@@ -717,7 +774,9 @@ func loadForHolder(ctx context.Context, tx pgx.Tx, ticketID string, h Holder, lo
 	}
 	if t.HolderID != h.ID {
 		if t.PrevHolderID != nil && *t.PrevHolderID == h.ID {
-			return nil, apperr.New(http.StatusGone, CodeMoved, "This ticket has moved to someone else.", false)
+			var reason string
+			_ = tx.QueryRow(ctx, `select coalesce(data->>'reason', '') from sales.door_feed where event_id = $1 and ticket_id = $2 and kind = 'revoked' order by seq desc limit 1`, t.EventID, t.ID).Scan(&reason)
+			return nil, apperr.New(http.StatusGone, CodeMoved, "This ticket has moved to someone else.", false).With("reason", reason)
 		}
 		return nil, notFound()
 	}
@@ -769,6 +828,9 @@ func (s *Service) CodesFor(ctx context.Context, h Holder, ticketID string) (*Cod
 func (s *Service) codesOf(ctx context.Context, t *Ticket) (*Codes, error) {
 	switch t.State {
 	case Suspended:
+		if s.Listed != nil && s.Listed(ctx, t) {
+			return nil, apperr.New(http.StatusConflict, CodeListed, "Listed for resale: delist it to show your code.", false)
+		}
 		return nil, apperr.New(http.StatusConflict, CodeSuspended, "Payment overdue: pay the instalment to show your code.", false)
 	case Cancelled:
 		return nil, apperr.New(http.StatusConflict, CodeCancelled, "This ticket was cancelled.", false)
@@ -839,4 +901,24 @@ func eventEnd(snap *snapshot.Snapshot) (time.Time, bool) {
 func eventStart(snap *snapshot.Snapshot) (time.Time, bool) {
 	t, err := time.Parse(time.RFC3339, snap.Event.StartsAt)
 	return t, err == nil
+}
+
+// LoadTx reads a ticket inside tx (organiser scope); lock takes its row lock (FOR UPDATE). Step 9's
+// resale, transfers and upgrades lock a ticket this way, after its order's row and before a
+// listing's (order, then ticket, then listing).
+func LoadTx(ctx context.Context, tx pgx.Tx, ticketID string, lock bool) (*Ticket, error) {
+	q := "select " + ticketCols + " from sales.tickets where id = $1"
+	if lock {
+		q += " for update"
+	}
+	t, err := scanTicket(tx.QueryRow(ctx, q, ticketID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound()
+	}
+	return t, err
+}
+
+// OrganiserOf finds the organiser of a ticket ("not found" for an unknown id).
+func (s *Service) OrganiserOf(ctx context.Context, ticketID string) (string, error) {
+	return s.organiserOf(ctx, ticketID)
 }

@@ -12,6 +12,7 @@ import { fmtDate, fmtDay } from "@/lib/trip/format";
 import type { TicketItem, TripEvent } from "@/lib/trip/timeline";
 import { call } from "./api";
 import { PassPreview, type PassLook } from "./pass-preview";
+import { TicketResale } from "./ticket-resale";
 
 type Code = { window: number; validAt: string; expiresAt: string; code: string };
 type Codes = { serverTime: string; codes: Code[]; generation: number };
@@ -153,7 +154,7 @@ export function LiveTicket(props: {
         </p>
       )}
 
-      {item.state === "suspended" && (
+      {item.state === "suspended" && !item.resale?.listing && (
         <div className="space-y-2 rounded-xl border border-amber-500 p-3" data-testid="ticket-overdue">
           <p className="font-semibold">{t("overdueTitle")}</p>
           {item.overdue && <p className="text-sm">{t("overdueLead", { amount: money(item.overdue.amountMinor) })}</p>}
@@ -283,6 +284,22 @@ export function LiveTicket(props: {
             </>
           )}
         </div>
+      )}
+
+      {mode === "account" && item.state !== "cancelled" && (
+        <TicketResale
+          event={event}
+          item={item}
+          locale={locale}
+          shopBase={shopBase}
+          onChange={(fresh) => {
+            if (fresh.generation !== item.generation || fresh.state !== item.state) {
+              setBuf(null);
+              lastTry.current = 0;
+            }
+            setItem(fresh);
+          }}
+        />
       )}
 
       {error && (

@@ -165,6 +165,13 @@ func (s *Service) create(ctx context.Context, b checkout.Buyer, req CreateReques
 		return nil, apperr.New(http.StatusUnprocessableEntity, apperr.PricesChanged, "Prices changed, please review.", true).
 			With("version", live.Version).With("totalMinor", line.UnitAllInMinor*int64(n)).With("currency", live.Currency)
 	}
+	// Step 9: a product a lottery holds is sold only to its winners, one by one with their code:
+	// never through a squad.
+	if s.Checkout.Access != nil {
+		if _, err := s.Checkout.Access.BeforeHold(ctx, org, req.EventID, b, map[string]int{req.ProductID: n}, ""); err != nil {
+			return nil, err
+		}
+	}
 	squadID := uuid.NewString()
 	orderIDs := make([]string, n)
 	for i := range orderIDs {

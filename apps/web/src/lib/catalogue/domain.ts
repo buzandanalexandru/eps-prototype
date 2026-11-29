@@ -37,6 +37,10 @@ import {
   type SquadInput,
   type VenueInput,
   squadSchema,
+  resaleSchema,
+  upgradesSchema,
+  type ResaleInput,
+  type UpgradesInput,
 } from "./schema";
 import { localDate } from "./time";
 
@@ -120,10 +124,18 @@ export type EventRow = {
   /** Step 8: squad buy on this event, and the window a started squad holds its seats (minutes). */
   squad_enabled: boolean;
   squad_window_minutes: number;
+  /** Step 9: the resale policy (on or off, opening, closing minutes before the start, fee) and upgrade paths. */
+  resale_enabled: boolean;
+  resale_opens_at: Date | null;
+  resale_close_minutes: number;
+  resale_fee_minor: string | number;
+  upgrade_paths: UpgradePathRow[];
 };
 
+export type UpgradePathRow = { fromProductId: string; toProductId: string; feeMinor: number };
+
 const EVENT_COLS =
-  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes, squad_enabled, squad_window_minutes";
+  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes, squad_enabled, squad_window_minutes, resale_enabled, resale_opens_at, resale_close_minutes, resale_fee_minor, upgrade_paths";
 
 export async function createEvent(c: ClientBase, raw: EventInput, fixedId?: string): Promise<EventRow> {
   const e = eventSchema.parse(raw);
@@ -199,6 +211,30 @@ export async function setSquad(c: ClientBase, eventId: string, raw: SquadInput):
   requireUuid(eventId);
   const r = squadSchema.parse(raw);
   const res = await c.query("update control.events set squad_enabled = $2, squad_window_minutes = $3, updated_at = now() where id = $1", [eventId, r.enabled, r.windowMinutes]);
+  if (!res.rowCount) throw new DomainError("not_found");
+}
+
+/** The resale policy (step 9): compiled into the next snapshot (rules.resale). */
+export async function setResale(c: ClientBase, eventId: string, raw: ResaleInput): Promise<void> {
+  requireUuid(eventId);
+  const r = resaleSchema.parse(raw);
+  const res = await c.query(
+    "update control.events set resale_enabled = $2, resale_opens_at = $3, resale_close_minutes = $4, resale_fee_minor = $5, updated_at = now() where id = $1",
+    [eventId, r.enabled, r.opensAt ?? null, r.closeMinutes, r.feeMinor],
+  );
+  if (!res.rowCount) throw new DomainError("not_found");
+}
+
+/** The upgrade paths (step 9): both products of the event, never an add-on, one path per pair. */
+export async function setUpgrades(c: ClientBase, eventId: string, raw: UpgradesInput): Promise<void> {
+  requireUuid(eventId);
+  const paths = upgradesSchema.parse(raw);
+  const ids = [...new Set(paths.flatMap((p) => [p.fromProductId, p.toProductId]))];
+  if (ids.length) {
+    const found = await c.query<{ id: string }>("select id::text from control.products where event_id = $1 and id = any($2::uuid[]) and type <> 'add_on'", [eventId, ids]);
+    if (found.rows.length !== ids.length) throw new DomainError("upgrade_product_invalid");
+  }
+  const res = await c.query("update control.events set upgrade_paths = $2::jsonb, updated_at = now() where id = $1", [eventId, JSON.stringify(paths)]);
   if (!res.rowCount) throw new DomainError("not_found");
 }
 

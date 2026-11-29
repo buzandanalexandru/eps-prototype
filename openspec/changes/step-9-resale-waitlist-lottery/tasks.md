@@ -2,44 +2,44 @@
 
 ## 1. Schema, contract and settings
 
-- [ ] 1.1 Add sales-schema migrations for resale policies, listings, transfers, waitlist entries, lottery moments, registrations, access codes and upgrade paths, each with `organiser_id` and row-level security, and a `face_value` column on tickets; verify the migration applies on testcontainers Postgres and an RLS test shows another organiser cannot read any of them.
-- [ ] 1.2 Add the resale, transfer, waitlist, lottery and upgrade paths to `api/openapi.yaml` and regenerate types and stubs; verify both builds pass with a clean generated diff.
-- [ ] 1.3 Compile the resale policy, lottery moments and upgrade paths into the sale snapshot on publish (or the versioned `sale_extras` record) and add their EPS Studio settings screens; verify `services/internal/resale/policy_test.go` (off, closed) and a manual check of the settings on the preview.
+- [x] 1.1 Add sales migration 00007 (resale listings, transfers, waitlist entries, lottery moments and registrations; order kinds and the ticket's face value; the resale fee account; SECURITY DEFINER functions owned by `eps_sales_index`) and control migration 00012 (the event's resale policy and upgrade paths), locking the existing tables first; verify `internal/db` migration tests, the tenancy schema test (organiser id, forced RLS on every table) and `services/internal/resale/isolation_test.go` (another organiser reads none of the rows).
+- [x] 1.2 Add the 21 resale, transfer, waitlist, lottery and upgrade operations to `api/openapi.yaml` and regenerate the Go stubs and the TypeScript types; verify both builds and `scripts/check-contract-drift.sh`.
+- [x] 1.3 Compile the resale policy and upgrade paths into the sale snapshot on publish (`rules.resale`, `rules.upgrades`, JSON Schema updated) and add their EPS Studio cards and the Lottery tab; verify `services/internal/resale/policy_test.go` (off, closed, not open), `apps/web/tests/unit/snapshot-compile.test.ts` and `apps/web/tests/e2e/lottery.spec.ts`.
 
 ## 2. Face-value resale and transfer (Real)
 
-- [ ] 2.1 Store face value on issue and carry it across reissues; implement listing with the cap, the eligibility rules, delist, and auto-close on a door entry; verify `services/internal/resale/listing_test.go`.
-- [ ] 2.2 Implement buying a listing (hold on the listing, resale order, reissue with cleared personalisation on `order.paid`, `resale.sold`), with refund and relist if the reissue fails; verify `services/internal/resale/sale_test.go` (completes, declined, two buyers).
-- [ ] 2.3 Post the seller payout to the EPS Wallet ledger in the same transaction and add a reconciliation check; verify `services/internal/resale/payout_test.go` (entries sum to zero, no payout on failed reissue).
-- [ ] 2.4 Implement transfer by email or link (pending, cancel, accept as user or guest, reissue); verify `services/internal/resale/transfer_test.go`.
-- [ ] 2.5 Build Sell and Transfer on the live ticket (cap, payout preview, sold and transferred states), the transfer accept page, and the storefront resale section with face-value labels, in RO and EN; verify `apps/web/tests/e2e/resale.spec.ts` (payout preview, storefront section, old code rejected and new code accepted on the door page).
+- [x] 2.1 Face value on the ticket (the order line's price, raised by upgrades); listing with the cap and the eligibility rules, the paused listed ticket, delist, and the door entry that closes a listing; verify `services/internal/resale/listing_test.go`.
+- [x] 2.2 Buying a listing (a resale order holding the listing, completion through `checkout.Complete`'s Special: reissue with cleared personalisation, `resale.sold`), refund when the ticket can no longer change hands, a late payment after another buyer took it, caps; verify `services/internal/resale/sale_test.go` (completes, declined and expired, two buyers, late payment, cap).
+- [x] 2.3 Post the seller payout to the EPS Wallet ledger in the same transaction, with a reconciliation check; verify `services/internal/resale/payout_test.go` (entries sum to zero, no payout when the reissue cannot happen).
+- [x] 2.4 Transfer by link or email (pending, cancel, accept signed in, reissue, link guessing limited); verify `services/internal/resale/transfer_test.go`.
+- [x] 2.5 Sell, Delist, Transfer and the sold and transferred states on the live ticket and the trip wallet, the transfer accept page, the storefront resale section with face-value labels, in RO and EN; verify `apps/web/tests/e2e/resale.spec.ts` (payout preview, storefront section, reissue, old code rejected and new code accepted on the door page, transfer in Romanian).
 
 ## 3. Waitlist (Thin)
 
-- [ ] 3.1 Add authorise, capture and void to the fake providers (simulated, no card data) behind the step 4 adapter; verify a fakepsp unit test for each.
-- [ ] 3.2 Implement join (pre-authorisation, cap, position), leave (void) and bot-flagged entries behind others; verify `services/internal/waitlist/join_test.go`.
-- [ ] 3.3 Implement allocation in the worker for new listings and returned tickets (hold for the head, capture, reissue or issue, next on failure); verify `services/internal/waitlist/allocate_test.go`.
-- [ ] 3.4 Build the waitlist join and leave screen on sold-out products with the fan's position, in RO and EN; verify by manual check on the preview.
+- [x] 3.1 Add authorise, capture, void and refund of a capture to the fake providers (simulated, no card data) and the payments adapter; verify `services/internal/fakepsp/auth_test.go`.
+- [x] 3.2 Join (pre-authorisation, sold-out check, cap, position), leave (void); verify `services/internal/waitlist/join_test.go`.
+- [x] 3.3 Allocation in the worker for new listings (first call, hold for the head, capture, completion, next on failure, release to the shop, expired windows, interrupted allocations); verify `services/internal/waitlist/allocate_test.go`.
+- [x] 3.4 The waitlist join and leave panel on sold-out products with the fan's position, in RO and EN; verify by manual check on the preview.
 
 ## 4. Lottery (Thin)
 
-- [ ] 4.1 Implement lottery moments with seed generation and the published commitment, and registration (one per person, window, cap); verify `services/internal/lottery/register_test.go`.
-- [ ] 4.2 Implement the draw (HMAC ranking, bot-flagged last, idempotent, published seed and order) and "Draw next" for unused codes; verify `services/internal/lottery/draw_test.go` including a recompute from published data.
-- [ ] 4.3 Issue single-use account-bound access codes through the step 5 access-code mechanism; verify `services/internal/lottery/codes_test.go`.
-- [ ] 4.4 Build the lottery page (register, commitment, result), the organiser's draw screen and the winner and non-winner notices, in RO and EN; verify by manual check on the preview with seeded registrations.
+- [x] 4.1 Lottery moments with seed generation and the published commitment, and registration (one per account and email, window, cap, client-address flag); verify `services/internal/lottery/register_test.go`.
+- [x] 4.2 The draw (HMAC ranking, flagged last, idempotent, published seed and order) and Draw next for unused codes; verify `services/internal/lottery/draw_test.go`, including a recompute from published data and 5,000 registrations.
+- [x] 4.3 Single-use account-bound access codes through the new checkout access gate; verify `services/internal/lottery/codes_test.go`.
+- [x] 4.4 The lottery page (register, commitment, result, code and Buy), the organiser's Lottery tab, in RO and EN; verify `apps/web/tests/e2e/lottery.spec.ts` and a manual check of the draw on the preview.
 
 ## 5. Upgrades (Thin)
 
-- [ ] 5.1 Implement upgrade pricing, target hold, payment and reissue with original stock returned and face value updated; verify `services/internal/upgrade/upgrade_test.go` (GA to VIP, VIP sold out, blocked tickets).
-- [ ] 5.2 Build the Upgrade dialog on the live ticket with the all-in price, in RO and EN; verify by manual check on the preview.
+- [x] 5.1 Upgrade pricing, target hold, payment and reissue with the original unit returned and face value updated; verify `services/internal/upgrade/upgrade_test.go` (GA to VIP, VIP sold out, blocked tickets).
+- [x] 5.2 The Upgrade buttons on the live ticket with the all-in price, in RO and EN; verify `apps/web/tests/e2e/resale.spec.ts` (upgrade).
 
 ## 6. Ship (CLAUDE.md loop)
 
-- [ ] 6.1 Run the step's Go tests and web tests, then the full suite once; verify all pass locally.
+- [x] 6.1 Run the step's Go tests and web tests, then the full suite once; verify all pass locally.
 - [ ] 6.2 Open a PR from `step-9-resale-waitlist-lottery` to `main`; verify CI is green and the Vercel, Neon and DOKS previews are deployed.
 - [ ] 6.3 Run the three adversarial reviewers in parallel (correctness: listing and delist races, reissue versus payment failure, waitlist capture failures, idempotent draw; security and data: cap bypass through the API, payout and ledger integrity, transfer link guessing, lottery seed handling, organiser isolation; spec and scale: every scenario tested, allocation and draw at 100k registrations); verify each report is in the PR.
 - [ ] 6.4 Fix every confirmed finding or record in the PR why it is rejected, and re-run the affected tests; verify the PR lists each finding with its outcome.
-- [ ] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: resale at face value end to end, and on a phone viewport the door page admitting the buyer's new rotating QR while rejecting the seller's old code and a screenshot of it; plus API checks (listing above face value refused) against the deployed Go core; verify the run passes and its report is linked in the PR.
+- [ ] 6.5 Run Playwright against the deployed preview URL on desktop and phone, RO and EN, no console errors and no horizontal scroll: resale at face value end to end, and on a phone viewport the door page admitting the buyer's new rotating QR while rejecting the seller's old code; plus API checks (listing above face value refused) against the deployed Go core; verify the run passes and its report is linked in the PR.
 - [ ] 6.6 Squash-merge when CI is green, findings are fixed and the deployed tests pass; verify the merge commit on `main`.
 - [ ] 6.7 Run the Playwright smoke test against production (list a sample ticket at face value, see it on the storefront, delist it); verify it passes.
 

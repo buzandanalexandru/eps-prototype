@@ -88,6 +88,29 @@ export const squadSchema = z.object({
 });
 export type SquadInput = z.input<typeof squadSchema>;
 
+/** The resale policy of an event (step 9, design D2): closing 0 to 7 days before the start, a fee per ticket. */
+export const resaleSchema = z.object({
+  enabled: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()),
+  opensAt: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.date({ error: "date_invalid" }).optional()),
+  closeMinutes: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(0, "resale_close_range").max(10080, "resale_close_range").default(120),
+  feeMinor: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(0, "number_invalid").max(100_000_000, "number_invalid").default(0),
+});
+export type ResaleInput = z.input<typeof resaleSchema>;
+
+/** Upgrade paths of an event (step 9, design D9): at most 20, distinct pairs of different products. */
+export const upgradesSchema = z
+  .array(
+    z.object({
+      fromProductId: z.uuid("upgrade_product_invalid"),
+      toProductId: z.uuid("upgrade_product_invalid"),
+      feeMinor: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(0, "number_invalid").max(100_000_000, "number_invalid"),
+    }),
+  )
+  .max(20, "upgrade_too_many")
+  .refine((ps) => ps.every((p) => p.fromProductId !== p.toProductId), { message: "upgrade_same_product" })
+  .refine((ps) => new Set(ps.map((p) => `${p.fromProductId}>${p.toProductId}`)).size === ps.length, { message: "upgrade_duplicate" });
+export type UpgradesInput = z.input<typeof upgradesSchema>;
+
 // ---------------------------------------------------------------- products
 
 const passConfig = z.object({ zone: z.string().trim().min(1, "required").max(60, "too_long"), days: z.array(date).min(1, "days_required") });
