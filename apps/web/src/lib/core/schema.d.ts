@@ -1706,7 +1706,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** An event's promoters with their codes, links, figures and commission (owner, admin, finance, staff) */
+        /** An event's promoters with their codes, links, figures and commission (owner, admin, finance) */
         get: operations["listPromoters"];
         put?: never;
         /** Add a promoter, influencer or partner to an event (owner, admin) */
@@ -1830,6 +1830,26 @@ export interface paths {
         get: operations["getPromoterStats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/marketing-consent/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw the signed-in fan's marketing consent at every organiser (step 10)
+         * @description Records each marketing consent of the fan's orders (account, and guest orders with the account's verified email) as withdrawn now; later audience exports leave the fan out.
+         */
+        post: operations["withdrawMarketingConsent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5785,6 +5805,8 @@ export interface operations {
         parameters: {
             query?: {
                 simulated?: boolean;
+                /** @description leaderboard reads only the totals and the promoters (the leaderboard's poll). */
+                view?: "full" | "leaderboard";
             };
             header?: never;
             path: {
@@ -6040,6 +6062,27 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The promoter's figures only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdrawMarketingConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many organisers' consents were withdrawn. */
             200: {
                 headers: {
                     [name: string]: unknown;

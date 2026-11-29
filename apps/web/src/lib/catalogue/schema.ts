@@ -116,8 +116,8 @@ export const RESERVED_SHOP_SLUGS = ["checkout", "e", "p", "assets", "api", "s", 
 
 /**
  * An event's extra shops (step 10, B11): a slug for /s/<brand>/<locale>/e/<event>/<slug>, a name,
- * the visible products it sells (all drawing on the event's pools) and whether only holders of an
- * access code for it may buy there.
+ * the visible products it sells (all drawing on the event's pools) or, for an access-only shop,
+ * none (it sells the hidden products its access codes unlock).
  */
 export const shopsSchema = z
   .array(
@@ -128,11 +128,15 @@ export const shopsSchema = z
         .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "shop_slug_invalid")
         .refine((v) => !RESERVED_SHOP_SLUGS.includes(v), { message: "shop_slug_reserved" }),
       name: z.object({ ro: z.string().trim().min(1, "shop_name_required").max(80), en: z.string().trim().min(1, "shop_name_required").max(80) }),
-      productIds: z.array(z.uuid("shop_product_invalid")).min(1, "shop_products_required").max(50),
+      productIds: z.array(z.uuid("shop_product_invalid")).max(50),
       accessCode: z.boolean(),
     }),
   )
   .max(10, "shop_too_many")
+  // Step 10 review: an access-only shop lists no public product (it sells the hidden products its
+  // access codes unlock, so no other shop sells them without a code); any other shop lists at least
+  // one visible product.
+  .refine((xs) => xs.every((x) => (x.accessCode ? x.productIds.length === 0 : x.productIds.length > 0)), { message: "shop_products_rule" })
   .refine((xs) => new Set(xs.map((x) => x.slug)).size === xs.length, { message: "shop_slug_duplicate" });
 export type ShopsInput = z.input<typeof shopsSchema>;
 export type ShopRow = z.output<typeof shopsSchema>[number];

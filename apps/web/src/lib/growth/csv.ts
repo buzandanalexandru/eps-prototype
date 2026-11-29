@@ -1,16 +1,19 @@
-// The audience CSV (step 10, audience spec): one row per buyer with their consent, safe to open in
-// a spreadsheet. A cell that starts with = + - @ (or a tab or carriage return) is prefixed with an
-// apostrophe so it is never run as a formula (CSV injection); cells with a comma, quote or line
-// break are quoted with quotes doubled.
+// The audience CSV (step 10, audience spec; review M10): one row per buyer with their consent, safe
+// to open in a spreadsheet. Every cell is quoted (quotes doubled), and any part of a cell that a
+// spreadsheet could read as a formula is neutralised with an apostrophe: the cell's start and the
+// start of every segment after a comma or a semicolon (a Romanian Excel splits on ";"), when it
+// starts with = + - @, a tab or a carriage return (CSV injection).
 import type { Buyer } from "./types";
 
 const FORMULA = /^[=+\-@\t\r]/;
 
 export function csvCell(v: string | number | boolean | null | undefined): string {
-  let s = v === null || v === undefined ? "" : String(v);
-  if (FORMULA.test(s)) s = `'${s}`;
-  if (/[",\r\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
-  return s;
+  const s = v === null || v === undefined ? "" : String(v);
+  const safe = s
+    .split(/([,;])/)
+    .map((part) => (part === "," || part === ";" ? part : FORMULA.test(part.replace(/^ +/, "")) ? part.replace(/^( *)/, "$1'") : part))
+    .join("");
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export const AUDIENCE_HEADER = ["email", "name", "account", "orders", "spent_ron", "spent_eur", "last_order_at", "marketing_consent", "consent_at", "consent_wording_ro", "consent_wording_en"];
@@ -37,5 +40,5 @@ export function audienceRow(b: Buyer): string {
 
 /** One export part: the header row and the buyers, CRLF line ends. */
 export function audienceCsv(buyers: Buyer[]): string {
-  return [AUDIENCE_HEADER.join(","), ...buyers.map(audienceRow)].join("\r\n") + "\r\n";
+  return [AUDIENCE_HEADER.map(csvCell).join(","), ...buyers.map(audienceRow)].join("\r\n") + "\r\n";
 }

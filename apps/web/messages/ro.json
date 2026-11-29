@@ -58,7 +58,7 @@
       "payments": "Plăți",
       "audience": "Public",
       "webhooks": "Webhookuri",
-      "payouts": "Plăți"
+      "payouts": "Încasări"
     },
     "events": {
       "new": "Eveniment nou",
@@ -205,9 +205,9 @@
     "shop_slug_reserved": "Această adresă este rezervată.",
     "shop_name_required": "Dă un nume magazinului.",
     "shop_product_invalid": "Alege produse vizibile ale acestui eveniment.",
-    "shop_products_required": "Alege cel puțin un produs.",
     "shop_too_many": "Un eveniment are cel mult 10 magazine suplimentare.",
-    "shop_slug_duplicate": "Alt magazin al acestui eveniment are această adresă."
+    "shop_slug_duplicate": "Alt magazin al acestui eveniment are această adresă.",
+    "shop_products_rule": "Un magazin doar cu cod de acces nu listează produse publice (codurile lui de acces deblochează produse ascunse); orice alt magazin listează cel puțin un produs."
   },
   "onboarding": {
     "step": "Pasul {n} din {of}",
@@ -1317,7 +1317,10 @@
     "deleteMember": "Faci parte din echipa unui organizator. Părăsește mai întâi echipa.",
     "deleteFailed": "Nu am putut șterge datele ({code}). Nu s-a schimbat nimic.",
     "deleted": "Datele tale au fost șterse.",
-    "unreachable": "Nu am putut contacta nucleul platformei. Încearcă din nou în câteva secunde."
+    "unreachable": "Nu am putut contacta nucleul platformei. Încearcă din nou în câteva secunde.",
+    "marketingLead": "Organizatorii de la care ai cumpărat îți pot trimite noutăți dacă ți-ai dat acordul de marketing la checkout. Îl poți retrage peste tot deodată.",
+    "marketingWithdraw": "Retrage-mi acordul de marketing",
+    "marketingWithdrawn": "{n, plural, =0 {Nu aveai niciun acord de marketing de retras.} one {Retras la # organizator.} few {Retras la # organizatori.} other {Retras la # de organizatori.}}"
   },
   "door": {
     "title": "Intrare",
@@ -1519,7 +1522,7 @@
     "shopNameEn": "Nume (engleză)",
     "shopProductsLegend": "Produsele vândute în acest magazin (doar produse vizibile)",
     "shopAccessCode": "Vinde doar cu cod de acces",
-    "shopAccessHint": "Creează codurile de acces ale magazinului în fila Promotori (tip: cod de acces, magazin: acesta). Pentru produse pe care nu le vede nimeni altcineva, păstrează-le ascunse și lasă un cod de acces să le deblocheze.",
+    "shopAccessHint": "Un magazin doar cu cod de acces nu listează produse publice: păstrează-i produsele ascunse și creează-i coduri de acces în fila Promotori (tip: cod de acces, magazin: acesta, deblocând acele produse). Niciun alt magazin nu le vinde fără cod.",
     "shopsPublish": "Magazinele devin active la următoarea publicare a magazinului brandului.",
     "toBuilder": "Deschide builderul pentru a publica",
     "remove": "Elimină",
@@ -1576,7 +1579,7 @@
     "accessUnlock": "deblochează {n, plural, one {# produs ascuns} few {# produse ascunse} other {# de produse ascunse}}",
     "percentOff": "{pct}% reducere",
     "amountOff": "{amount} reducere la fiecare bilet",
-    "uses": "{max, plural, =0 {folosit de {n} ori} other {folosit {n} din #}}",
+    "uses": "{max, plural, =0 {{n, plural, =0 {nefolosit încă} one {folosit o dată} few {folosit de # ori} other {folosit de # de ori}}} other {folosit {n} din {max}}}",
     "usesPlain": "{n, plural, one {folosit o dată} few {folosit de # ori} other {folosit de # de ori}}",
     "disabled": "oprit",
     "disable": "Oprește",
@@ -1633,7 +1636,7 @@
     "exported": "Partea {part}: {rows, plural, one {# cumpărător} few {# cumpărători} other {# de cumpărători}}.",
     "exportFailed": "Exportul nu a reușit ({code}).",
     "exportLog": "Exporturi recente",
-    "exportLogRow": "partea {part}, {rows, plural, one {# rând} few {# rânduri} other {# de rânduri}}, de către {role}",
+    "exportLogRow": "{first, select, yes {prima parte} other {partea următoare}}, {rows, plural, one {# rând} few {# rânduri} other {# de rânduri}}, de către {role}",
     "webhooksTitle": "Webhookuri",
     "webhooksLead": "Trimite sistemelor tale (CRM, contabilitate, control acces) o notificare semnată când comenzile tale sunt plătite, emise, expirate, rambursate sau anulate. Comenzile simulate nu se trimit niciodată.",
     "webhookSaved_test": "Evenimentul de test a fost pus în coadă: se trimite în câteva secunde.",
@@ -1669,7 +1672,7 @@
     "webhookRules": "Doar HTTPS; adresele private, loopback și link-local sunt refuzate, aici și înaintea fiecărei livrări. Orice răspuns 2xx în 5 secunde înseamnă livrat; altfel 6 încercări în total (după 30 s, 2 min, 10 min, 1 h, 6 h), apoi eșuat. Redirecționările nu sunt urmate. După 20 de eșecuri la rând, endpointul se oprește.",
     "verifyTitle": "Verifică o livrare",
     "verifyLead": "Fiecare POST are EPS-Webhook-Id (deduplică după el: livrarea este cel puțin o dată), EPS-Webhook-Timestamp și EPS-Signature. Corpul conține id-uri și sume ale comenzilor tale, niciodată datele personale ale unui cumpărător.",
-    "payoutsTitle": "Plăți către tine",
+    "payoutsTitle": "Încasări",
     "noRealPayments": "Simulat: nu se face nicio plată reală și nu se colectează date bancare sau de card. Sumele sunt cele pe care le-ar avea o plată reală.",
     "savedOwn": "Contul tău de comerciant este conectat (simulat).",
     "savedPlatform": "EPS este acum comerciantul vânzărilor tale (simulat).",
@@ -1687,7 +1690,7 @@
     "payoutScheduled": "programată",
     "payoutPaidSimulated": "plătită (simulat)",
     "noPayouts": "Încă nu există plăți: ele urmează vânzărilor plătite.",
-    "payoutsRule": "De luni până duminică, ora României; netul vânzărilor plătite, upgrade-urilor și taxelor de revânzare din săptămână, minus rambursările; repetițiile nu se numără niciodată. Plătită (simulat) în miercurea de după încheierea săptămânii.",
+    "payoutsRule": "De luni până duminică, ora României; netul vânzărilor plătite, upgrade-urilor și taxelor de revânzare din săptămână, minus rambursările; repetițiile nu se numără niciodată. Plătită (simulat) în miercurea de după încheierea săptămânii. O săptămână plătită nu se mai schimbă: schimbările ulterioare apar ca ajustare separată.",
     "simulatedProvider": "Furnizor simulat",
     "connectTitle": "Conectează {name} la un cont de comerciant",
     "connectLead": "Acest pas ține locul înscrierii la un furnizor de plăți. Nu cere nimic: nici cont bancar, nici card, nici acte de identitate, și creează o referință de cont simulată.",
@@ -1706,6 +1709,12 @@
     "marketplaceList": "Listează în marketplace",
     "marketplaceUnlist": "Scoate din marketplace",
     "questionMarketing": "Acest acord este acord de marketing (decide cine intră în exportul de public)",
-    "questionMarketingShort": "marketing"
+    "questionMarketingShort": "marketing",
+    "shopAccessProducts": "Vinde produsele ascunse pe care le deblochează codurile lui de acces.",
+    "shopProductsHint": "Lasă gol pentru un magazin doar cu cod de acces.",
+    "previousPage": "Pagina anterioară",
+    "payoutAdjusts": "Ajustare a săptămânii plătite din {week} (rambursări sau plăți întârziate după plată)",
+    "simRefs": "Linkurile urmărite prin care vin fanii (clasamentul promotorilor se mișcă odată cu rularea; cel mult 5)",
+    "simRefShare": "Proporția fanilor care vin prin linkuri (0–1)"
   }
 }

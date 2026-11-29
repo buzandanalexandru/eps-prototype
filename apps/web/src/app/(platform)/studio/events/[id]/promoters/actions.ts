@@ -84,12 +84,15 @@ export async function markPaidAction(eventId: string, promoterId: string) {
   done(eventId, r, { saved: "paid" });
 }
 
-export async function statsLinkAction(eventId: string, promoterId: string) {
+export type StatsLinkState = { token?: string; error?: string; at?: number };
+
+/** A new stats link: the token comes back in the action's answer once (never in an address). */
+export async function statsLinkAction(eventId: string, promoterId: string, _prev: StatsLinkState): Promise<StatsLinkState> { // eslint-disable-line @typescript-eslint/no-unused-vars
   await requireActive();
-  if (!UUID.test(promoterId)) back(eventId, { error: "not_found" });
+  if (!UUID.test(promoterId) || !UUID.test(eventId)) return { error: "not_found", at: Date.now() };
   const r = await organiserCore<{ token: string }>("POST", `/v1/organiser/events/${eventId}/promoters/${promoterId}/stats-link`);
-  if (r.ok && /^[A-Za-z0-9_-]{22}$/.test(r.data.token)) back(eventId, { saved: "stats", stats: r.data.token, p: promoterId });
-  done(eventId, r, { saved: "stats" });
+  if (r.ok && /^[A-Za-z0-9_-]{22}$/.test(r.data.token)) return { token: r.data.token, at: Date.now() };
+  return { error: r.ok ? "unexpected" : r.code, at: Date.now() };
 }
 
 export async function revokeStatsLinkAction(eventId: string, promoterId: string) {

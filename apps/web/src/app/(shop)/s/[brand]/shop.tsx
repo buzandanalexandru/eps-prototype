@@ -101,9 +101,8 @@ export function EventSummary({ ev, locale, labels }: { ev: ShopEvent; locale: Lo
         )}
         <div>
           <dt className="sr-only">{labels.priceLabel}</dt>
-          <dd className="font-semibold text-[var(--eps-primary)]">
-            <FromPrice event={ev} labels={labels} locale={locale} />
-          </dd>
+          {/* An access-only shop shows its prices only once its code is entered (step 10 review). */}
+          <dd className="font-semibold text-[var(--eps-primary)]">{!ev.channel?.accessCode && <FromPrice event={ev} labels={labels} locale={locale} />}</dd>
         </div>
       </dl>
     </div>

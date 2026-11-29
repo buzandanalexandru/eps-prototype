@@ -127,19 +127,28 @@ describeDb("sale snapshot compiler", () => {
   });
 
   // Step 10 (sales-channels): an event's extra shops are sale terms, published with the snapshot;
-  // a shop keeps only visible products (a hidden product's id is never published), and the public
-  // snapshot carries the shops (no access codes: those live in the sales schema).
+  // a shop keeps only visible products (a hidden product's id is never published), an access-only
+  // shop none, and the public snapshot carries the shops (no access codes: those live in the sales
+  // schema).
   it("extra shops are in the snapshot after a publish, with visible products only", async () => {
     const o = await shopOrganiser();
     await publish(o, 1);
     const v1 = await liveSnapshot(o, o.f.ev.id);
     expect(v1.rules.shops).toBeUndefined();
     const visible = v1.products.filter((p) => p.visible).map((p) => p.productId);
-    await tx(o.scope, (c) => setShops(c, o.f.ev.id, [{ slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: true }]));
+    await tx(o.scope, (c) =>
+      setShops(c, o.f.ev.id, [
+        { slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: false },
+        { slug: "partner", name: { ro: "Partener", en: "Partner" }, productIds: [], accessCode: true },
+      ]),
+    );
     expect((await liveSnapshot(o, o.f.ev.id)).rules.shops).toBeUndefined();
     await publish(o, 1);
     const v2 = await liveSnapshot(o, o.f.ev.id);
-    expect(v2.rules.shops).toEqual([{ slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: true }]);
+    expect(v2.rules.shops).toEqual([
+      { slug: "partner", name: { ro: "Partener", en: "Partner" }, productIds: [], accessCode: true },
+      { slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: false },
+    ]);
     const { _version: _v, ...doc } = v2; // eslint-disable-line @typescript-eslint/no-unused-vars
     expect(validateSnapshot(doc)).toBeNull();
     const pub = await asOwner(async (c) => {
@@ -148,13 +157,15 @@ describeDb("sale snapshot compiler", () => {
       await c.query("rollback");
       return r.document;
     });
-    expect(pub.rules.shops[0].slug).toBe("vip");
+    expect(pub.rules.shops.map((x: { slug: string }) => x.slug)).toEqual(["partner", "vip"]);
     // Refused: a reserved or duplicate address, an unknown or hidden product, no products.
     for (const bad of [
       [{ slug: "checkout", name: { ro: "X", en: "X" }, productIds: [visible[0]], accessCode: false }],
       [{ slug: "vip", name: { ro: "X", en: "X" }, productIds: [visible[0]], accessCode: false }, { slug: "vip", name: { ro: "Y", en: "Y" }, productIds: [visible[0]], accessCode: false }],
       [{ slug: "x", name: { ro: "X", en: "X" }, productIds: ["00000000-0000-4000-8000-000000000000"], accessCode: false }],
       [{ slug: "x", name: { ro: "X", en: "X" }, productIds: [], accessCode: false }],
+      // An access-only shop lists no public product (its codes unlock hidden ones).
+      [{ slug: "x", name: { ro: "X", en: "X" }, productIds: [visible[0]], accessCode: true }],
     ]) {
       await expect(tx(o.scope, (c) => setShops(c, o.f.ev.id, bad))).rejects.toThrow();
     }

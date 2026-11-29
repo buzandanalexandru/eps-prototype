@@ -49,6 +49,9 @@ export default async function SimulatorPage({ params, searchParams }: { params: 
   // the page says so and asks again until the core answers.
   const unreachable = !rh.ok ? rh.code : runs && !runs.ok ? runs.code : null;
   const admin = s.active.role === "owner" || s.active.role === "admin";
+  // Step 10: the event's promoters' tracked links, so a run's fans can arrive through them.
+  const promos = admin ? await organiserCore<{ promoters: { name: string; links: { slug: string; shop?: string }[] }[] }>("GET", `/v1/organiser/events/${sale.data.eventId}/promoters`) : null;
+  const refOptions = promos?.ok ? promos.data.promoters.flatMap((p) => p.links.map((l) => ({ slug: l.slug, label: `${p.name} · ${l.slug}${l.shop ? ` (${l.shop})` : ""}` }))).slice(0, 20) : [];
   const shopLocale = g.brand.languages.includes(locale as "ro" | "en") ? locale : (g.brand.languages[0] ?? "ro");
   const product = g.products.find((p) => p.visible && p.type === "pass") ?? g.products.find((p) => p.visible);
   const base = `/s/${g.brand.slug}/${shopLocale}`;
@@ -129,7 +132,7 @@ export default async function SimulatorPage({ params, searchParams }: { params: 
           </div>
         )}
       </Card>
-      {rehearsal && !unreachable && <SimulatorPanel sourceSaleId={saleId} rehearsalId={rehearsal.id} limits={limits} initial={latest ?? null} admin={admin} />}
+      {rehearsal && !unreachable && <SimulatorPanel sourceSaleId={saleId} rehearsalId={rehearsal.id} limits={limits} initial={latest ?? null} admin={admin} refs={refOptions} />}
       <Card>
         <section className="space-y-2 text-sm" data-testid="simulator-load">
           <h3 className="font-semibold">{t("loadTitle")}</h3>

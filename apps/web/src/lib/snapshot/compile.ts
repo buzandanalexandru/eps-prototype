@@ -136,7 +136,7 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
       productIds: sh.productIds.filter((id) => visibleSold.has(id)).sort(),
       accessCode: !!sh.accessCode,
     }))
-    .filter((sh) => sh.productIds.length > 0)
+    .filter((sh) => sh.productIds.length > 0 || sh.accessCode)
     .sort((a, b) => a.slug.localeCompare(b.slug));
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,

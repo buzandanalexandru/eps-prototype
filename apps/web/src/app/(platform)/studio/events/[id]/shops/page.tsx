@@ -52,7 +52,7 @@ export default async function ShopsPage({ params }: { params: Promise<{ id: stri
                     <code data-testid="shop-path">{path(sh.slug)}</code> <CopyButton value={path(sh.slug)} />
                   </p>
                   <p className="text-sm">
-                    {t("shopProducts", { n: sh.productIds.length })}:{" "}
+                    {sh.accessCode ? t("shopAccessProducts") : `${t("shopProducts", { n: sh.productIds.length })}: `}
                     {sh.productIds
                       .map((pid) => g.products.find((p) => p.id === pid))
                       .filter(Boolean)
@@ -97,6 +97,7 @@ export default async function ShopsPage({ params }: { params: Promise<{ id: stri
             </div>
             <fieldset className="space-y-1">
               <legend className="text-sm font-medium">{t("shopProductsLegend")}</legend>
+              <Hint>{t("shopProductsHint")}</Hint>
               {visible.map((p) => (
                 <Check key={p.id} name="shopProducts" value={p.id} label={lt(p.name, locale) || p.id} data-testid="shop-product" data-product={p.id} />
               ))}

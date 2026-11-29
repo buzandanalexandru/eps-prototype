@@ -14,7 +14,7 @@ import { parseItems } from "@/lib/storefront/picker";
 import { money, shopDate } from "./all-in-price";
 import { newKey, shopApi, type OrderView, type Problem } from "./shop-api";
 import { clearPass, passHeaders } from "./queue-client";
-import { refFor } from "@/lib/storefront/promo";
+import { handedCode, refFor } from "@/lib/storefront/promo";
 
 type Props = { labels: ShopLabels; locale: Locale; base: string };
 
@@ -141,7 +141,7 @@ export function Checkout({ labels, locale, base }: Props) {
       return;
     }
     // One key per hand-off: a reload or a double click on Continue holds once.
-    const handoff = `eps-hold:${event}:${v}:${sp.get("items")}:${sp.get("shop") ?? ""}:${sp.get("code") ?? ""}`;
+    const handoff = `eps-hold:${event}:${v}:${sp.get("items")}:${sp.get("shop") ?? ""}:${handedCode(event)}`;
     let key: string | null = null;
     try {
       key = sessionStorage.getItem(handoff);
@@ -160,7 +160,7 @@ export function Checkout({ labels, locale, base }: Props) {
     (async () => {
       // Step 10: the shop, the applied code and the kept tracked link go with the hold (the core checks them).
       const shopSlug = sp.get("shop") ?? "";
-      const code = (sp.get("code") ?? "").trim();
+      const code = handedCode(event);
       const ref = refFor(event);
       const body = {
         eventId: event,

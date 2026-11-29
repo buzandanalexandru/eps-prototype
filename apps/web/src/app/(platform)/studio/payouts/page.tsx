@@ -78,9 +78,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Sear
         {r && !r.ok && <p role="alert">{t("error", { code: r.code })}</p>}
         <ul className="space-y-1 text-sm" data-testid="payout-list">
           {payouts.map((p) => (
-            <li key={`${p.weekStart}-${p.currency}`} className="flex flex-wrap justify-between gap-2 border-t py-1" data-testid="payout-row" data-status={p.status}>
+            <li key={`${p.weekStart}-${p.currency}-${p.adjusts ?? ""}`} className="flex flex-wrap justify-between gap-2 border-t py-1" data-testid="payout-row" data-status={p.status}>
               <span>
-                {day(p.weekStart)} – {day(p.weekEnd)} · {dest(accountForWeek(changes, p.weekEnd, account))}
+                {p.adjusts ? t("payoutAdjusts", { week: day(p.adjusts) }) : `${day(p.weekStart)} – ${day(p.weekEnd)}`} · {dest(accountForWeek(changes, p.weekEnd, account))}
               </span>
               <span className="tabular-nums">
                 <strong>{formatMoney(p.netMinor, p.currency, locale)}</strong> · {t(p.status === "scheduled" ? "payoutScheduled" : "payoutPaidSimulated")}

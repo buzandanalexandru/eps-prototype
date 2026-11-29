@@ -388,7 +388,8 @@ export async function addShopAction(eventId: string, prev: FormState, fd: FormDa
     list.push({
       slug: str(fd, "shopSlug").toLowerCase(),
       name: { ro: str(fd, "shopNameRo"), en: str(fd, "shopNameEn") || str(fd, "shopNameRo") },
-      productIds: fd.getAll("shopProducts").map((v) => String(v)),
+      // An access-only shop sells only the hidden products its access codes unlock (step 10 review).
+      productIds: checked(fd, "shopAccessCode") ? [] : fd.getAll("shopProducts").map((v) => String(v)),
       accessCode: checked(fd, "shopAccessCode"),
     });
     await setShops(c, eventId, list);

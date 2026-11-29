@@ -16,7 +16,8 @@ import { CopyButton } from "@/components/studio/copy-button";
 import { Leaderboard } from "@/components/studio/sales-live";
 import { Card, Check, Hint, Input, Label, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { createCodeAction, createLinkAction, createPromoterAction, disableCodeAction, markPaidAction, revokeStatsLinkAction, statsLinkAction } from "./actions";
+import { createCodeAction, createLinkAction, createPromoterAction, disableCodeAction, markPaidAction, revokeStatsLinkAction } from "./actions";
+import { StatsLink } from "@/components/studio/stats-link";
 
 export const metadata = { title: "Promoters" };
 export const dynamic = "force-dynamic";
@@ -40,7 +41,8 @@ export default async function PromotersPage({ params, searchParams }: { params: 
   const role = s.active.role;
   const admin = role === "owner" || role === "admin";
   const finance = admin || role === "finance";
-  const allowed = finance || role === "staff";
+  // Staff never see the codes (step 10 review): the hub is for owners, admins and finance.
+  const allowed = finance;
   const sim = !!s.active.is_sample;
   const [list, sum] = allowed
     ? await Promise.all([
@@ -57,7 +59,6 @@ export default async function PromotersPage({ params, searchParams }: { params: 
   const lang = g.brand.languages.includes("ro") ? "ro" : g.brand.languages[0];
   const shops = g.event.shops ?? [];
   const linkOf = (slug: string, shop?: string) => `${proto}://${host}/s/${g.brand.slug}/${lang}/e/${g.event.slug}${shop ? `/${shop}` : ""}?ref=${slug}`;
-  const statsUrl = sp.stats && /^[A-Za-z0-9_-]{22}$/.test(sp.stats) ? `${proto}://${host}/promoter/${sp.stats}` : null;
   const money = (m: number) => formatMoney(m, cur, locale);
   const plain = codes.filter((c) => !c.promoterId);
   return (
@@ -74,14 +75,6 @@ export default async function PromotersPage({ params, searchParams }: { params: 
           {t("error", { code: sp.error })}
           {sp.field ? ` (${sp.field})` : ""}
         </p>
-      )}
-      {statsUrl && (
-        <Card>
-          <p className="text-sm font-semibold">{t("statsLinkOnce")}</p>
-          <p className="text-sm break-all">
-            <code data-testid="stats-url">{statsUrl}</code> <CopyButton value={statsUrl} />
-          </p>
-        </Card>
       )}
       {!allowed && <p role="alert">{t("roleRefused")}</p>}
       {list && !list.ok && <p role="alert">{t("error", { code: list.code })}</p>}
@@ -147,13 +140,7 @@ export default async function PromotersPage({ params, searchParams }: { params: 
                       </Button>
                     </form>
                   )}
-                  {admin && (
-                    <form action={statsLinkAction.bind(null, id, p.id)}>
-                      <Button type="submit" size="sm" variant="outline" data-testid="stats-link">
-                        {p.statsLink ? t("newStatsLink") : t("makeStatsLink")}
-                      </Button>
-                    </form>
-                  )}
+                  {admin && <StatsLink eventId={id} promoterId={p.id} hasLink={p.statsLink} origin={`${proto}://${host}`} />}
                   {admin && p.statsLink && (
                     <form action={revokeStatsLinkAction.bind(null, id, p.id)}>
                       <Button type="submit" size="sm" variant="outline" data-testid="revoke-stats">

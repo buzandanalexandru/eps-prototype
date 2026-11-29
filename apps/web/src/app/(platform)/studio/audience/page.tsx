@@ -15,7 +15,7 @@ export const metadata = { title: "Audience" };
 export const dynamic = "force-dynamic";
 
 type Search = Promise<Record<string, string | undefined>>;
-type Export = { actor: string; role: string; scope: string; page: number; rows: number; at: string };
+type Export = { actor: string; role: string; scope: string; kind: string; first: boolean; rows: number; at: string };
 
 export default async function AudiencePage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
@@ -24,7 +24,8 @@ export default async function AudiencePage({ searchParams }: { searchParams: Sea
   const locale = await getLocale();
   const role = s.active.role;
   const allowed = role === "owner" || role === "admin";
-  const scope = sp.scope === "all" ? "all" : "consenting";
+  // Every buyer is the owner's view only (step 10 review).
+  const scope = sp.scope === "all" && role === "owner" ? "all" : "consenting";
   const after = (sp.after ?? "").slice(0, 200);
   const q = new URLSearchParams({ scope, ...(after ? { after } : {}) });
   const [r, ex] = allowed
@@ -44,9 +45,11 @@ export default async function AudiencePage({ searchParams }: { searchParams: Sea
             <Link href="/studio/audience" aria-current={scope === "consenting" ? "page" : undefined} className={scope === "consenting" ? "font-semibold underline" : "hover:underline"} data-testid="scope-consenting">
               {t("scopeConsenting")}
             </Link>
-            <Link href="/studio/audience?scope=all" aria-current={scope === "all" ? "page" : undefined} className={scope === "all" ? "font-semibold underline" : "hover:underline"} data-testid="scope-all">
-              {t("scopeAll")}
-            </Link>
+            {role === "owner" && (
+              <Link href="/studio/audience?scope=all" aria-current={scope === "all" ? "page" : undefined} className={scope === "all" ? "font-semibold underline" : "hover:underline"} data-testid="scope-all">
+                {t("scopeAll")}
+              </Link>
+            )}
           </nav>
           <div className="overflow-x-auto rounded-md border">
             <table className="w-full min-w-[40rem] text-sm" data-testid="audience-table">
@@ -108,7 +111,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Sea
               <ul className="space-y-1 text-sm" data-testid="export-log">
                 {ex.data.exports.map((e, i) => (
                   <li key={i}>
-                    {fmtDate(e.at)} · {t(e.scope === "all" ? "scopeAll" : "scopeConsenting")} · {t("exportLogRow", { part: e.page, rows: e.rows, role: e.role })}
+                    {fmtDate(e.at)} · {t(e.scope === "all" ? "scopeAll" : "scopeConsenting")} · {t("exportLogRow", { first: e.first ? "yes" : "no", rows: e.rows, role: e.role })}
                   </li>
                 ))}
               </ul>

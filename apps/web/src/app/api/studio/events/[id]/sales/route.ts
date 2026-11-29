@@ -18,8 +18,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   } catch {
     return NextResponse.json({ code: "signed_out" }, { status: 401, headers });
   }
-  const sim = new URL(req.url).searchParams.get("simulated") === "1";
-  const r = await organiserCore<SalesSummary>("GET", `/v1/organiser/events/${id}/sales-summary${sim ? "?simulated=true" : ""}`);
+  const u = new URL(req.url).searchParams;
+  const q = new URLSearchParams();
+  if (u.get("simulated") === "1") q.set("simulated", "true");
+  // The leaderboard's poll reads only the totals and the promoters (step 10 review).
+  if (u.get("view") === "leaderboard") q.set("view", "leaderboard");
+  const r = await organiserCore<SalesSummary>("GET", `/v1/organiser/events/${id}/sales-summary${q.size ? `?${q}` : ""}`);
   if (!r.ok) return NextResponse.json({ code: r.code }, { status: r.status === 404 || r.status === 403 ? r.status : 503, headers });
   return NextResponse.json(r.data, { headers });
 }

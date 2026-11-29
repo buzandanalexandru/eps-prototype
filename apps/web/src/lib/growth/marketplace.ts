@@ -12,10 +12,15 @@ export type MarketplaceEntry = { eventId: string; brandSlug: string; brandName: 
 
 const DEPLOYMENT = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "local";
 
-export async function loadMarketplace(): Promise<MarketplaceEntry[]> {
+/** Events per marketplace page. */
+export const MARKETPLACE_PAGE = 30;
+
+export async function loadMarketplace(page: number): Promise<MarketplaceEntry[]> {
+  const p = Math.min(Math.max(Math.floor(page) || 1, 1), 300);
   const r = await withTx(getAppPool(), {}, (c) =>
     c.query<{ event_id: string; brand_slug: string; brand_name: string; organiser_name: string; is_sample: boolean; document: PublicSnapshot }>(
-      "select event_id::text, brand_slug, brand_name, organiser_name, is_sample, document from control.marketplace_events(200)",
+      "select event_id::text, brand_slug, brand_name, organiser_name, is_sample, document from control.marketplace_events($1, $2)",
+      [MARKETPLACE_PAGE + 1, (p - 1) * MARKETPLACE_PAGE],
     ),
   );
   return r.rows.map((x) => ({ eventId: x.event_id, brandSlug: x.brand_slug, brandName: x.brand_name, organiserName: x.organiser_name, isSample: x.is_sample, snapshot: x.document }));

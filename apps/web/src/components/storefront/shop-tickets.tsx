@@ -30,7 +30,7 @@ import type { Locale } from "@/lib/storefront/schema";
 import { AllInPrice, Money, PriceNotes, money, shopDate } from "./all-in-price";
 import { useAvailability, useNow } from "./availability";
 import { ResaleOffers, Waitlist } from "./resale-offers";
-import { rememberRef, unlockedProduct, type CodeCheck } from "@/lib/storefront/promo";
+import { handCode, rememberRef, unlockedProduct, type CodeCheck } from "@/lib/storefront/promo";
 import { shopApi } from "./shop-api";
 import { sessionSecret } from "./queue-client";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -137,7 +137,7 @@ export function ShopTickets({ event: shown, labels, locale, base, showPerks }: P
   }, [shown, applied]);
   const channel = shown.channel ?? null;
   const locked = !!channel?.accessCode && !(applied?.kind === "access" && applied.shop === channel.slug);
-  const ctx: PickerCtx = useMemo(() => ({ event, availability: availabilityFor(load, event, now), now, discounts: applied?.discounts }), [event, load, now, applied]);
+  const ctx: PickerCtx = useMemo(() => ({ event, availability: availabilityFor(load, event, now), now, prices: applied?.prices }), [event, load, now, applied]);
   const sum = total(lines, ctx);
   const missing = missingRequirements(lines, event);
   const paused = !ctx.availability;
@@ -213,7 +213,7 @@ export function ShopTickets({ event: shown, labels, locale, base, showPerks }: P
                 <PriceNotes
                   sale={sale}
                   stepIndex={price.stepIndex}
-                  instalments={instalmentsAt(sale, price.allInMinor, now, event.startsAt, event.timezone)}
+                  instalments={instalmentsAt(sale, price.allInMinor - off, now, event.startsAt, event.timezone)}
                   currency={event.currency}
                   locale={locale}
                   labels={labels}
@@ -345,7 +345,7 @@ export function ShopTickets({ event: shown, labels, locale, base, showPerks }: P
                 {labels.squadBuy}
               </a>
             )}
-            <a href={checkoutHref(base, event, lines, { shop: channel?.slug, code: applied?.code })} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
+            <a href={checkoutHref(base, event, lines, { shop: channel?.slug })} onClick={() => handCode(event.id, applied?.code ?? null)} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
               {labels.continue}
             </a>
           </div>

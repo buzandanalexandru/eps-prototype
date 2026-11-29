@@ -36,7 +36,8 @@ export type CodeCheck = {
   percentBps?: number;
   amountMinor?: number;
   shop?: string;
-  discounts: Record<string, number[]>;
+  /** The discounted all-in price per unit, per product and price step. */
+  prices: Record<string, number[]>;
   unlocked: PublicSnapshot["products"];
   promoter: boolean;
 };
@@ -49,4 +50,23 @@ export function unlockedProduct(ev: ShopEvent, p: PublicSnapshot["products"][num
   const visible = new Set(ev.products.map((x) => x.id));
   const sale = saleProduct(snap, p, visible);
   return { id: p.productId, type: p.type, name: p.name, perks: p.perks, allInMinor: p.priceSteps[0].allInMinor, fanFeeMinor: p.priceSteps[0].fanFeeMinor, sale };
+}
+
+/** The code a fan applied for an event, handed to the checkout in this tab only (never in an address). */
+const codeKey = (eventId: string) => `eps-code:${eventId}`;
+
+export function handCode(eventId: string, code: string | null) {
+  try {
+    if (code) sessionStorage.setItem(codeKey(eventId), code);
+    else sessionStorage.removeItem(codeKey(eventId));
+  } catch {}
+}
+
+export function handedCode(eventId: string): string {
+  try {
+    const v = sessionStorage.getItem(codeKey(eventId)) ?? "";
+    return /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : "";
+  } catch {
+    return "";
+  }
 }

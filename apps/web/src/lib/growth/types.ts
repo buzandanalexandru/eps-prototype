@@ -75,7 +75,7 @@ export type Buyer = {
 
 export type AudiencePage = { buyers: Buyer[]; next: string };
 
-export type Payout = { weekStart: string; weekEnd: string; currency: "RON" | "EUR"; netMinor: number; orders: number; status: "scheduled" | "paid_simulated" };
+export type Payout = { weekStart: string; weekEnd: string; currency: "RON" | "EUR"; netMinor: number; orders: number; status: "scheduled" | "paid_simulated"; adjusts?: string };
 
 export type WebhookAttempt = { at: string; status: number; error?: string; ms: number };
 export type WebhookDelivery = {

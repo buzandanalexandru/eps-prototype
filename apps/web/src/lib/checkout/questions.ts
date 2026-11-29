@@ -23,7 +23,9 @@ export const questionInput = z
     purpose: z.enum(["marketing", "other"]).default("other"),
   })
   .refine((q) => (q.kind === "choice" ? q.options.length >= 2 : q.options.length === 0), { message: "options", path: ["options"] })
-  .refine((q) => q.kind === "consent" || q.purpose === "other", { message: "invalid", path: ["purpose"] });
+  .refine((q) => q.kind === "consent" || q.purpose === "other", { message: "invalid", path: ["purpose"] })
+  // Step 10 review: marketing consent is never a condition of buying.
+  .refine((q) => !(q.purpose === "marketing" && q.required), { message: "marketing_required", path: ["required"] });
 
 export type QuestionInput = z.infer<typeof questionInput>;
 

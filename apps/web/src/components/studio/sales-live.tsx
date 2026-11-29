@@ -12,7 +12,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 const cell = "px-2 py-1 text-right tabular-nums whitespace-nowrap";
 const head = "px-2 py-1 text-right font-medium whitespace-nowrap";
 
-export function useSales(eventId: string, initial: SalesSummary | null, simulated: boolean) {
+export function useSales(eventId: string, initial: SalesSummary | null, simulated: boolean, view: "full" | "leaderboard" = "full") {
   const [data, setData] = useState<SalesSummary | null>(initial);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
@@ -20,7 +20,10 @@ export function useSales(eventId: string, initial: SalesSummary | null, simulate
     if (busy.current || document.visibilityState === "hidden") return;
     busy.current = true;
     try {
-      const r = await fetch(`/api/studio/events/${eventId}/sales${simulated ? "?simulated=1" : ""}`, { cache: "no-store" });
+      const q = new URLSearchParams();
+      if (simulated) q.set("simulated", "1");
+      if (view === "leaderboard") q.set("view", "leaderboard");
+      const r = await fetch(`/api/studio/events/${eventId}/sales${q.size ? `?${q}` : ""}`, { cache: "no-store" });
       if (r.ok) {
         setData((await r.json()) as SalesSummary);
         setFailed(false);
@@ -30,7 +33,7 @@ export function useSales(eventId: string, initial: SalesSummary | null, simulate
     } finally {
       busy.current = false;
     }
-  }, [eventId, simulated]);
+  }, [eventId, simulated, view]);
   useEffect(() => {
     // Ask at once (the filter changed), then every 2 s.
     const first = setTimeout(() => void load(), 0);
@@ -210,7 +213,7 @@ export function Leaderboard({ eventId, initial, initialSimulated }: { eventId: s
   const t = useTranslations("growth");
   const locale = useLocale();
   const [sim, setSim] = useState(initialSimulated);
-  const { data } = useSales(eventId, initial, sim);
+  const { data } = useSales(eventId, initial, sim, "leaderboard");
   const ready = useHydrated();
   const rows = data?.promoters ?? [];
   const cur = data?.currency ?? "RON";

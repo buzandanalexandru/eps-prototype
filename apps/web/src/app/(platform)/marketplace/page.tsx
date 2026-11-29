@@ -3,7 +3,8 @@
 // own shop. Sample organisers' events carry the sample data label. Nothing of a draft appears.
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
-import { getMarketplace } from "@/lib/growth/marketplace";
+import Link from "next/link";
+import { getMarketplace, MARKETPLACE_PAGE } from "@/lib/growth/marketplace";
 import { shopEventFromSnapshot } from "@/lib/storefront/shop-view";
 import { fromPriceAt } from "@/lib/storefront/sale-view";
 import { formatMoney } from "@/lib/pricing/money";
@@ -11,17 +12,20 @@ import { formatMoney } from "@/lib/pricing/money";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Marketplace" };
 
-export default async function MarketplacePage() {
+export default async function MarketplacePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const page = Math.min(Math.max(Number((await searchParams).page) || 1, 1), 300);
   const t = await getTranslations("growth");
   const locale = (await getLocale()) === "ro" ? "ro" : "en";
   const now = new Date();
   let entries: Awaited<ReturnType<typeof getMarketplace>> = [];
   let failed = false;
   try {
-    entries = await getMarketplace();
+    entries = await getMarketplace(page);
   } catch {
     failed = true;
   }
+  const more = entries.length > MARKETPLACE_PAGE;
+  entries = entries.slice(0, MARKETPLACE_PAGE);
   const date = (iso: string, tz: string) => new Intl.DateTimeFormat(locale === "ro" ? "ro-RO" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: tz }).format(new Date(iso));
   return (
     <section className="space-y-6">
@@ -63,6 +67,18 @@ export default async function MarketplacePage() {
         })}
         {!failed && entries.length === 0 && <li className="text-sm text-muted-foreground">{t("marketplaceEmpty")}</li>}
       </ul>
+      <nav className="flex gap-4 text-sm" aria-label={t("marketplaceTitle")}>
+        {page > 1 && (
+          <Link href={page === 2 ? "/marketplace" : `/marketplace?page=${page - 1}`} className="text-primary hover:underline">
+            {t("previousPage")}
+          </Link>
+        )}
+        {more && (
+          <Link href={`/marketplace?page=${page + 1}`} className="text-primary hover:underline" data-testid="market-next">
+            {t("nextPage")}
+          </Link>
+        )}
+      </nav>
     </section>
   );
 }

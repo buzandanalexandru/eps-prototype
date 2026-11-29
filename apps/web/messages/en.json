@@ -205,9 +205,9 @@
     "shop_slug_reserved": "This address is reserved.",
     "shop_name_required": "Give the shop a name.",
     "shop_product_invalid": "Choose visible products of this event.",
-    "shop_products_required": "Choose at least one product.",
     "shop_too_many": "An event has at most 10 extra shops.",
-    "shop_slug_duplicate": "Another shop of this event has this address."
+    "shop_slug_duplicate": "Another shop of this event has this address.",
+    "shop_products_rule": "An access-only shop lists no public products (its access codes unlock hidden ones); any other shop lists at least one product."
   },
   "onboarding": {
     "step": "Step {n} of {of}",
@@ -1317,7 +1317,10 @@
     "deleteMember": "You are a member of an organiser's team. Leave the team first.",
     "deleteFailed": "Could not delete your data ({code}). Nothing was changed.",
     "deleted": "Your data was deleted.",
-    "unreachable": "Could not reach the platform's core. Try again in a few seconds."
+    "unreachable": "Could not reach the platform's core. Try again in a few seconds.",
+    "marketingLead": "Organisers you bought from may send you news when you gave marketing consent at checkout. You can withdraw it everywhere at once.",
+    "marketingWithdraw": "Withdraw my marketing consent",
+    "marketingWithdrawn": "{n, plural, =0 {You had no marketing consent to withdraw.} one {Withdrawn at # organiser.} other {Withdrawn at # organisers.}}"
   },
   "door": {
     "title": "Door",
@@ -1519,7 +1522,7 @@
     "shopNameEn": "Name (English)",
     "shopProductsLegend": "Products this shop sells (visible products only)",
     "shopAccessCode": "Sells only with an access code",
-    "shopAccessHint": "Create the shop's access codes on the Promoters tab (kind: access code, shop: this one). To sell products nobody else can see, keep them hidden and let an access code unlock them.",
+    "shopAccessHint": "An access-only shop lists no public products: keep its products hidden and create access codes for it on the Promoters tab (kind: access code, shop: this one, unlocking those products). No other shop sells them without a code.",
     "shopsPublish": "Shops go live with the next publish of the brand's shop.",
     "toBuilder": "Open the builder to publish",
     "remove": "Remove",
@@ -1576,7 +1579,7 @@
     "accessUnlock": "unlocks {n, plural, one {# hidden product} other {# hidden products}}",
     "percentOff": "{pct}% off",
     "amountOff": "{amount} off each ticket",
-    "uses": "{max, plural, =0 {used {n} times} other {used {n} of #}}",
+    "uses": "{max, plural, =0 {{n, plural, =0 {not used yet} one {used once} other {used # times}}} other {used {n} of {max}}}",
     "usesPlain": "{n, plural, one {used once} other {used # times}}",
     "disabled": "stopped",
     "disable": "Stop",
@@ -1633,7 +1636,7 @@
     "exported": "Part {part}: {rows, plural, one {# buyer} other {# buyers}}.",
     "exportFailed": "The export failed ({code}).",
     "exportLog": "Recent exports",
-    "exportLogRow": "part {part}, {rows, plural, one {# row} other {# rows}}, by the {role}",
+    "exportLogRow": "{first, select, yes {first part} other {next part}}, {rows, plural, one {# row} other {# rows}}, by the {role}",
     "webhooksTitle": "Webhooks",
     "webhooksLead": "Send your own systems (CRM, accounting, access control) a signed notice when your orders are paid, issued, expired, refunded or cancelled. Simulated orders are never sent.",
     "webhookSaved_test": "Test event queued: it is sent within a few seconds.",
@@ -1687,7 +1690,7 @@
     "payoutScheduled": "scheduled",
     "payoutPaidSimulated": "paid (simulated)",
     "noPayouts": "No payouts yet: they follow paid sales.",
-    "payoutsRule": "Monday to Sunday in Bucharest time; the net of the week's paid sales, upgrades and resale fees, less refunds; rehearsals never count. Paid (simulated) on the Wednesday after the week ends.",
+    "payoutsRule": "Monday to Sunday in Bucharest time; the net of the week's paid sales, upgrades and resale fees, less refunds; rehearsals never count. Paid (simulated) on the Wednesday after the week ends. A paid week never changes: later changes are their own adjustment line.",
     "simulatedProvider": "Simulated provider",
     "connectTitle": "Connect {name} to a merchant account",
     "connectLead": "This step stands for a payment provider's onboarding. It asks for nothing: no bank account, no card and no identity papers, and it creates a simulated account reference.",
@@ -1706,6 +1709,12 @@
     "marketplaceList": "List on the marketplace",
     "marketplaceUnlist": "Remove from the marketplace",
     "questionMarketing": "This consent is marketing consent (it decides who is in the audience export)",
-    "questionMarketingShort": "marketing"
+    "questionMarketingShort": "marketing",
+    "shopAccessProducts": "Sells the hidden products its access codes unlock.",
+    "shopProductsHint": "Leave empty for an access-only shop.",
+    "previousPage": "Previous page",
+    "payoutAdjusts": "Adjustment to the paid week of {week} (refunds or late payments after it was paid)",
+    "simRefs": "Tracked links the fans arrive through (the promoter leaderboard moves with the run; at most 5)",
+    "simRefShare": "Share of fans through the links (0 to 1)"
   }
 }

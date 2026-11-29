@@ -16,7 +16,10 @@ LOCK TABLE control.organisers, control.events, control.checkout_questions IN ACC
 
 ALTER TABLE control.events
     ADD COLUMN shops jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(shops) = 'array' AND jsonb_array_length(shops) <= 10);
-ALTER TABLE control.organisers ADD COLUMN marketplace_listed boolean NOT NULL DEFAULT true;
+-- Opt-in (step 10 review): an organiser is listed only once it switches listing on.
+ALTER TABLE control.organisers ADD COLUMN marketplace_listed boolean NOT NULL DEFAULT false;
+-- The sample organisers (labelled sample data) are listed from the start.
+UPDATE control.organisers SET marketplace_listed = true WHERE is_sample;
 GRANT UPDATE (marketplace_listed) ON control.organisers TO eps_web;
 -- The core checks that an event of a growth request is the organiser's, and reads its currency,
 -- under the organiser's scope (row-level security on events applies).
@@ -86,7 +89,7 @@ GRANT SELECT (brand_id, live_version_id) ON control.storefronts TO eps_market_re
 CREATE POLICY market_read ON control.storefronts FOR SELECT TO eps_market_read USING (live_version_id IS NOT NULL);
 
 -- +goose StatementBegin
-CREATE FUNCTION control.marketplace_events(p_limit int)
+CREATE FUNCTION control.marketplace_events(p_limit int, p_offset int)
 RETURNS TABLE (event_id uuid, brand_slug text, brand_name text, organiser_name text, is_sample boolean, document jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $fn$
@@ -105,11 +108,11 @@ AS $fn$
     JOIN control.storefronts f ON f.brand_id = b.id AND f.live_version_id IS NOT NULL
     WHERE e.live_snapshot_version IS NOT NULL AND e.ends_at > now()
     ORDER BY e.starts_at, e.id
-    LIMIT least(greatest(p_limit, 1), 200)
+    LIMIT least(greatest(p_limit, 1), 60) OFFSET least(greatest(p_offset, 0), 10000)
 $fn$;
 -- +goose StatementEnd
-REVOKE ALL ON FUNCTION control.marketplace_events(int) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION control.marketplace_events(int) TO eps_web;
+REVOKE ALL ON FUNCTION control.marketplace_events(int, int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.marketplace_events(int, int) TO eps_web;
 GRANT CREATE ON SCHEMA control TO eps_market_read;
-ALTER FUNCTION control.marketplace_events(int) OWNER TO eps_market_read;
+ALTER FUNCTION control.marketplace_events(int, int) OWNER TO eps_market_read;
 REVOKE CREATE ON SCHEMA control FROM eps_market_read;
