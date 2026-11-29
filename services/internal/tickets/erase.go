@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/botdefence"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/queue"
 )
@@ -209,7 +210,10 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 		if _, err := tx.Exec(ctx, `update sales.payment_attempts set buyer_id = 'erased:' || order_id::text where order_id = any($1::uuid[])`, orders); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `delete from sales.cap_ledger where order_id = any($1::uuid[])`, orders); err != nil {
+		// The person's ledger rows; a covered squad ticket another person claimed keeps its rows,
+		// which now count for the claimant (step 8 review sec L4).
+		if _, err := tx.Exec(ctx, `delete from sales.cap_ledger c where c.order_id = any($1::uuid[])
+			and not exists (select 1 from sales.squad_seats s where s.organiser_id = c.organiser_id and s.order_id = c.order_id and s.claimed_by is not null and s.claimed_by <> $2)`, orders, sub); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `update sales.orders set buyer_id = 'erased:' || id::text, buyer_email = null, buyer_name = null, answers = '{}'::jsonb,
@@ -229,6 +233,16 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 	}
 	if _, err := tx.Exec(ctx, `update sales.squad_seats set claimed_by = 'erased:' || squad_id::text || ':' || seat_no where claimed_by = $1`, sub); err != nil {
 		return err
+	}
+	// The person's ledger rows on other people's orders (a squad ticket they claimed), by identity.
+	if len(s.IdentitySecret) > 0 {
+		var ids []string
+		for _, raw := range botdefence.Identities("account", sub, email) {
+			ids = append(ids, botdefence.IdentityHash(s.IdentitySecret, org, raw))
+		}
+		if _, err := tx.Exec(ctx, `delete from sales.cap_ledger where identity_hash = any($1)`, ids); err != nil {
+			return err
+		}
 	}
 	// The account's own top-ups, saved cards and wallets.
 	if _, err := tx.Exec(ctx, `update sales.payment_attempts set buyer_id = 'erased:' || id::text where purpose = 'topup' and buyer_id = $1`, sub); err != nil {

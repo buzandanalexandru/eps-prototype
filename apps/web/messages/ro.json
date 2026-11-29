@@ -1122,7 +1122,9 @@
       "b": "B"
     },
     "unavailable": "Nu am putut contacta nucleul platformei ({code}), de exemplu sub încărcarea unei repetiții. Reîncercăm la câteva secunde.",
-    "issuing": "Bilete în emitere (comenzi · cea mai lungă așteptare)"
+    "issuing": "Bilete în emitere (comenzi · cea mai lungă așteptare)",
+    "squads": "Grupuri deschise · bilete rezervate",
+    "squadsToday": "Grupuri azi: complete / închise · rambursări întârziate"
   },
   "trip": {
     "title": "Biletele mele",

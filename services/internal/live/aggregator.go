@@ -44,6 +44,18 @@ type Frame struct {
 	Suggest   bool            `json:"suggestDegrade"`
 	Run       json.RawMessage `json:"run,omitempty"`
 	Timeline  []Event         `json:"timeline"`
+	// Squads (step 8 review D-g): open squads, units their unpaid seats hold, squads ended today
+	// and late payments refunded.
+	Squads SquadsFrame `json:"squads"`
+}
+
+// SquadsFrame is squad buy on the sale's event.
+type SquadsFrame struct {
+	Open        int64 `json:"open"`
+	HeldUnits   int64 `json:"heldUnits"`
+	Completed   int64 `json:"completedToday"`
+	Closed      int64 `json:"closedToday"`
+	LateRefunds int64 `json:"lateRefunds"`
 }
 
 // QueueFrame is the waiting room.
@@ -472,6 +484,16 @@ func (a *Aggregator) facts(ctx context.Context, f *Frame, org, event string) err
 		}
 		if err := tx.QueryRow(ctx, `select count(*), coalesce(extract(epoch from now() - min(paid_at)), 0) from sales.orders
 			where event_id = $1 and state = 'paid' and not rehearsal`, event).Scan(&f.Sales.Issuing, &f.Sales.IssueLagSeconds); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `select count(*) filter (where q.state in ('forming', 'active')),
+			count(*) filter (where q.state = 'complete' and q.ended_at > date_trunc('day', now())),
+			count(*) filter (where q.state in ('closed', 'expired') and q.ended_at > date_trunc('day', now())),
+			coalesce((select count(*) from sales.squad_seats s join sales.orders o on o.organiser_id = s.organiser_id and o.id = s.order_id
+				join sales.squads x on x.organiser_id = s.organiser_id and x.id = s.squad_id
+				where x.event_id = $1 and x.state in ('forming', 'active') and o.state in ('held', 'paying', 'payment_failed')), 0),
+			coalesce((select count(*) from sales.orders where event_id = $1 and squad_id is not null and state = 'refunded' and last_error_code = 'EPS-SQUAD-SPOT-GONE'), 0)
+			from sales.squads q where q.event_id = $1`, event).Scan(&f.Squads.Open, &f.Squads.Completed, &f.Squads.Closed, &f.Squads.HeldUnits, &f.Squads.LateRefunds); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select a.provider, count(*), count(*) filter (where a.state = 'succeeded'),
