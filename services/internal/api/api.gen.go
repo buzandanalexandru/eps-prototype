@@ -229,6 +229,51 @@ func (e InstanceAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for LotteryState.
+const (
+	LotteryStateClosed   LotteryState = "closed"
+	LotteryStateDrawn    LotteryState = "drawn"
+	LotteryStateEnded    LotteryState = "ended"
+	LotteryStateOpen     LotteryState = "open"
+	LotteryStateUpcoming LotteryState = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the LotteryState enum.
+func (e LotteryState) Valid() bool {
+	switch e {
+	case LotteryStateClosed:
+		return true
+	case LotteryStateDrawn:
+		return true
+	case LotteryStateEnded:
+		return true
+	case LotteryStateOpen:
+		return true
+	case LotteryStateUpcoming:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LotteryBuyRequestLocale.
+const (
+	LotteryBuyRequestLocaleEn LotteryBuyRequestLocale = "en"
+	LotteryBuyRequestLocaleRo LotteryBuyRequestLocale = "ro"
+)
+
+// Valid indicates whether the value is a known member of the LotteryBuyRequestLocale enum.
+func (e LotteryBuyRequestLocale) Valid() bool {
+	switch e {
+	case LotteryBuyRequestLocaleEn:
+		return true
+	case LotteryBuyRequestLocaleRo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderViewAccess.
 const (
 	OrderViewAccessBuyer       OrderViewAccess = "buyer"
@@ -283,6 +328,27 @@ func (e OrderViewCurrency) Valid() bool {
 	case OrderViewCurrencyEUR:
 		return true
 	case OrderViewCurrencyRON:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderViewKind.
+const (
+	Resale  OrderViewKind = "resale"
+	Sale    OrderViewKind = "sale"
+	Upgrade OrderViewKind = "upgrade"
+)
+
+// Valid indicates whether the value is a known member of the OrderViewKind enum.
+func (e OrderViewKind) Valid() bool {
+	switch e {
+	case Resale:
+		return true
+	case Sale:
+		return true
+	case Upgrade:
 		return true
 	default:
 		return false
@@ -655,6 +721,24 @@ func (e ReadinessStatus) Valid() bool {
 	}
 }
 
+// Defines values for ResaleHoldRequestLocale.
+const (
+	ResaleHoldRequestLocaleEn ResaleHoldRequestLocale = "en"
+	ResaleHoldRequestLocaleRo ResaleHoldRequestLocale = "ro"
+)
+
+// Valid indicates whether the value is a known member of the ResaleHoldRequestLocale enum.
+func (e ResaleHoldRequestLocale) Valid() bool {
+	switch e {
+	case ResaleHoldRequestLocaleEn:
+		return true
+	case ResaleHoldRequestLocaleRo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SaleViewPhase.
 const (
 	SaleViewPhaseBefore   SaleViewPhase = "before"
@@ -1003,6 +1087,120 @@ func (e TopupRequestMethod) Valid() bool {
 	}
 }
 
+// Defines values for TransferViewState.
+const (
+	TransferViewStateAccepted  TransferViewState = "accepted"
+	TransferViewStateCancelled TransferViewState = "cancelled"
+	TransferViewStateExpired   TransferViewState = "expired"
+	TransferViewStatePending   TransferViewState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the TransferViewState enum.
+func (e TransferViewState) Valid() bool {
+	switch e {
+	case TransferViewStateAccepted:
+		return true
+	case TransferViewStateCancelled:
+		return true
+	case TransferViewStateExpired:
+		return true
+	case TransferViewStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TripMovedReason.
+const (
+	Sold        TripMovedReason = "sold"
+	Transferred TripMovedReason = "transferred"
+)
+
+// Valid indicates whether the value is a known member of the TripMovedReason enum.
+func (e TripMovedReason) Valid() bool {
+	switch e {
+	case Sold:
+		return true
+	case Transferred:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpgradeRequestLocale.
+const (
+	UpgradeRequestLocaleEn UpgradeRequestLocale = "en"
+	UpgradeRequestLocaleRo UpgradeRequestLocale = "ro"
+)
+
+// Valid indicates whether the value is a known member of the UpgradeRequestLocale enum.
+func (e UpgradeRequestLocale) Valid() bool {
+	switch e {
+	case UpgradeRequestLocaleEn:
+		return true
+	case UpgradeRequestLocaleRo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WaitlistEntryState.
+const (
+	WaitlistEntryStateAllocated  WaitlistEntryState = "allocated"
+	WaitlistEntryStateAllocating WaitlistEntryState = "allocating"
+	WaitlistEntryStateEnded      WaitlistEntryState = "ended"
+	WaitlistEntryStateExpired    WaitlistEntryState = "expired"
+	WaitlistEntryStateFailed     WaitlistEntryState = "failed"
+	WaitlistEntryStateLeft       WaitlistEntryState = "left"
+	WaitlistEntryStateWaiting    WaitlistEntryState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the WaitlistEntryState enum.
+func (e WaitlistEntryState) Valid() bool {
+	switch e {
+	case WaitlistEntryStateAllocated:
+		return true
+	case WaitlistEntryStateAllocating:
+		return true
+	case WaitlistEntryStateEnded:
+		return true
+	case WaitlistEntryStateExpired:
+		return true
+	case WaitlistEntryStateFailed:
+		return true
+	case WaitlistEntryStateLeft:
+		return true
+	case WaitlistEntryStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WaitlistJoinRequestOutcome.
+const (
+	Approve      WaitlistJoinRequestOutcome = "approve"
+	CaptureFails WaitlistJoinRequestOutcome = "capture_fails"
+	Decline      WaitlistJoinRequestOutcome = "decline"
+)
+
+// Valid indicates whether the value is a known member of the WaitlistJoinRequestOutcome enum.
+func (e WaitlistJoinRequestOutcome) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case CaptureFails:
+		return true
+	case Decline:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WalletMovementAccount.
 const (
 	FanBalance      WalletMovementAccount = "fan_balance"
@@ -1158,6 +1356,18 @@ type ClaimResult struct {
 // ClaimSquadRequest defines model for ClaimSquadRequest.
 type ClaimSquadRequest struct {
 	DisplayName *string `json:"displayName,omitempty"`
+}
+
+// CreateLotteryRequest defines model for CreateLotteryRequest.
+type CreateLotteryRequest struct {
+	ClosesAt      time.Time          `json:"closesAt"`
+	Instance      *string            `json:"instance,omitempty"`
+	MaxPerPerson  int                `json:"maxPerPerson"`
+	Name          string             `json:"name"`
+	OpensAt       time.Time          `json:"opensAt"`
+	ProductId     openapi_types.UUID `json:"productId"`
+	PurchaseHours *int               `json:"purchaseHours,omitempty"`
+	Tickets       int                `json:"tickets"`
 }
 
 // CreateOrderRequest defines model for CreateOrderRequest.
@@ -1383,6 +1593,123 @@ type L10n struct {
 	Ro string `json:"ro"`
 }
 
+// ListTicketRequest defines model for ListTicketRequest.
+type ListTicketRequest struct {
+	PriceMinor int64 `json:"priceMinor"`
+}
+
+// Lottery defines model for Lottery.
+type Lottery struct {
+	BrandId  string    `json:"brandId"`
+	ClosesAt time.Time `json:"closesAt"`
+
+	// Commitment SHA-256 of the draw's seed (hex), published from creation.
+	Commitment   string     `json:"commitment"`
+	Currency     string     `json:"currency"`
+	DrawnAt      *time.Time `json:"drawnAt,omitempty"`
+	EventId      string     `json:"eventId"`
+	EventName    L10n       `json:"eventName"`
+	EventVersion int        `json:"eventVersion"`
+
+	// Expired Winners' codes that ran out unused (Draw next gives their tickets to the next registrants).
+	Expired       int                  `json:"expired"`
+	Id            string               `json:"id"`
+	Instance      *string              `json:"instance,omitempty"`
+	MaxPerPerson  int                  `json:"maxPerPerson"`
+	Mine          *LotteryRegistration `json:"mine,omitempty"`
+	Name          string               `json:"name"`
+	OpensAt       time.Time            `json:"opensAt"`
+	OrganiserId   string               `json:"organiserId"`
+	PriceMinor    int64                `json:"priceMinor"`
+	ProductId     string               `json:"productId"`
+	ProductName   L10n                 `json:"productName"`
+	PurchaseHours int                  `json:"purchaseHours"`
+
+	// Redeemed Winners' codes used for a paid order.
+	Redeemed      int `json:"redeemed"`
+	Registrations int `json:"registrations"`
+
+	// RegistrationsHash SHA-256 of the sealed registration list, published once registration closed and before the draw.
+	RegistrationsHash *string    `json:"registrationsHash,omitempty"`
+	SealedAt          *time.Time `json:"sealedAt,omitempty"`
+
+	// Seed The seed (hex), published after the draw.
+	Seed       *string      `json:"seed,omitempty"`
+	ServerTime time.Time    `json:"serverTime"`
+	State      LotteryState `json:"state"`
+	Tickets    int          `json:"tickets"`
+	Winners    *int         `json:"winners,omitempty"`
+}
+
+// LotteryState defines model for Lottery.State.
+type LotteryState string
+
+// LotteryBuyRequest defines model for LotteryBuyRequest.
+type LotteryBuyRequest struct {
+	Code   string                   `json:"code"`
+	Locale *LotteryBuyRequestLocale `json:"locale,omitempty"`
+	Qty    int                      `json:"qty"`
+}
+
+// LotteryBuyRequestLocale defines model for LotteryBuyRequest.Locale.
+type LotteryBuyRequestLocale string
+
+// LotteryDrawNext defines model for LotteryDrawNext.
+type LotteryDrawNext struct {
+	Added   int     `json:"added"`
+	Lottery Lottery `json:"lottery"`
+}
+
+// LotteryList defines model for LotteryList.
+type LotteryList struct {
+	Lotteries []Lottery `json:"lotteries"`
+}
+
+// LotteryOrder defines model for LotteryOrder.
+type LotteryOrder struct {
+	Commitment string `json:"commitment"`
+	Entries    []struct {
+		Flagged bool `json:"flagged"`
+
+		// Id The entry, hex(SHA-256(lottery id | account id)).
+		Id   string `json:"id"`
+		Qty  int    `json:"qty"`
+		Rank string `json:"rank"`
+	} `json:"entries"`
+	LotteryId string `json:"lotteryId"`
+	Page      int    `json:"page"`
+	Pages     int    `json:"pages"`
+
+	// Ranking How each rank is computed (HMAC-SHA256 keyed by the seed over the entry; flagged registrations after all others).
+	Ranking string `json:"ranking"`
+
+	// RegistrationsHash SHA-256 of the sealed registration list (one "entry:qty:flag" line per registration, sorted by entry), published before the seed.
+	RegistrationsHash string `json:"registrationsHash"`
+	Seed              string `json:"seed"`
+	Total             int    `json:"total"`
+}
+
+// LotteryRegisterRequest defines model for LotteryRegisterRequest.
+type LotteryRegisterRequest struct {
+	Qty int `json:"qty"`
+}
+
+// LotteryRegistration defines model for LotteryRegistration.
+type LotteryRegistration struct {
+	// Code The winner's access code, only to them while it is valid and unused.
+	Code          *string    `json:"code,omitempty"`
+	CodeExpiresAt *time.Time `json:"codeExpiresAt,omitempty"`
+	CodeUsed      bool       `json:"codeUsed"`
+
+	// Entry The fan's public entry in the published order, hex(SHA-256(lottery id | account id)).
+	Entry    string  `json:"entry"`
+	Id       string  `json:"id"`
+	OrderId  *string `json:"orderId,omitempty"`
+	Position *int    `json:"position,omitempty"`
+	Qty      int     `json:"qty"`
+	Won      *bool   `json:"won,omitempty"`
+}
+
 // Money An amount in minor units (bani, cents).
 type Money = int64
 
@@ -1411,6 +1738,13 @@ type OrderLine struct {
 // OrderList defines model for OrderList.
 type OrderList struct {
 	Orders []OrderView `json:"orders"`
+}
+
+// OrderRef defines model for OrderRef.
+type OrderRef struct {
+	EventId     string `json:"eventId"`
+	OrderId     string `json:"orderId"`
+	OrganiserId string `json:"organiserId"`
 }
 
 // OrderView defines model for OrderView.
@@ -1446,10 +1780,13 @@ type OrderView struct {
 	HoldExpiresAt   time.Time          `json:"holdExpiresAt"`
 	Id              openapi_types.UUID `json:"id"`
 	InstalmentOffer *InstalmentOffer   `json:"instalmentOffer,omitempty"`
-	LastErrorCode   *string            `json:"lastErrorCode,omitempty"`
-	Lines           []OrderLine        `json:"lines"`
-	Locale          *string            `json:"locale,omitempty"`
-	OrganiserId     string             `json:"organiserId"`
+
+	// Kind What the order buys (step 9) - new tickets, a face-value resale ticket, or an upgrade of a ticket.
+	Kind          *OrderViewKind `json:"kind,omitempty"`
+	LastErrorCode *string        `json:"lastErrorCode,omitempty"`
+	Lines         []OrderLine    `json:"lines"`
+	Locale        *string        `json:"locale,omitempty"`
+	OrganiserId   string         `json:"organiserId"`
 
 	// OtpRequired A one-time code must be entered before payment (risk-based OTP, step 5).
 	OtpRequired   *bool            `json:"otpRequired,omitempty"`
@@ -1483,6 +1820,9 @@ type OrderView struct {
 	SquadSeatNo    *int           `json:"squadSeatNo,omitempty"`
 	State          OrderViewState `json:"state"`
 
+	// TicketId The ticket a resale or upgrade order is for.
+	TicketId *string `json:"ticketId,omitempty"`
+
 	// TicketsToken A guest's signed tickets link (step 7), once the order is issued; opens /t/<token>.
 	TicketsToken *string `json:"ticketsToken,omitempty"`
 
@@ -1512,6 +1852,9 @@ type OrderViewBuyerKind string
 
 // OrderViewCurrency defines model for OrderView.Currency.
 type OrderViewCurrency string
+
+// OrderViewKind What the order buys (step 9) - new tickets, a face-value resale ticket, or an upgrade of a ticket.
+type OrderViewKind string
 
 // OrderViewPayPlan defines model for OrderView.PayPlan.
 type OrderViewPayPlan string
@@ -1630,6 +1973,9 @@ type ProductAvailability struct {
 
 	// AllInMinor What the fan pays for one unit now, in minor units.
 	AllInMinor int64 `json:"allInMinor"`
+
+	// LotteryId The lottery holding this product (step 9) - sold only to its winners; the shop links to it.
+	LotteryId *string `json:"lotteryId,omitempty"`
 
 	// OpensAt When sales open (status not_yet).
 	OpensAt        *time.Time         `json:"opensAt,omitempty"`
@@ -1766,6 +2112,54 @@ type RehearsalOf struct {
 	SnapshotVersion int                `json:"snapshotVersion"`
 	SourceEventId   openapi_types.UUID `json:"sourceEventId"`
 	SourceSaleId    openapi_types.UUID `json:"sourceSaleId"`
+}
+
+// ResaleHoldRequest defines model for ResaleHoldRequest.
+type ResaleHoldRequest struct {
+	EventId openapi_types.UUID       `json:"eventId"`
+	Locale  *ResaleHoldRequestLocale `json:"locale,omitempty"`
+}
+
+// ResaleHoldRequestLocale defines model for ResaleHoldRequest.Locale.
+type ResaleHoldRequestLocale string
+
+// ResaleListings defines model for ResaleListings.
+type ResaleListings struct {
+	Currency string  `json:"currency"`
+	EventId  string  `json:"eventId"`
+	FeeLabel *string `json:"feeLabel,omitempty"`
+	Listings []struct {
+		FaceMinor  int64   `json:"faceMinor"`
+		Id         string  `json:"id"`
+		Instance   *string `json:"instance,omitempty"`
+		PriceMinor int64   `json:"priceMinor"`
+		ProductId  string  `json:"productId"`
+	} `json:"listings"`
+	Version int `json:"version"`
+}
+
+// ResaleStats defines model for ResaleStats.
+type ResaleStats struct {
+	Allocated      int    `json:"allocated"`
+	Currency       string `json:"currency"`
+	FailedCaptures int    `json:"failedCaptures"`
+	FeesMinor      int64  `json:"feesMinor"`
+
+	// Listed Listings on offer now.
+	Listed int `json:"listed"`
+
+	// PayoutsMinor Paid out to sellers' EPS Wallets (price minus fee).
+	PayoutsMinor     int64 `json:"payoutsMinor"`
+	PendingTransfers int   `json:"pendingTransfers"`
+	Sold             int   `json:"sold"`
+
+	// Transfers Transfers accepted.
+	Transfers           int   `json:"transfers"`
+	UpgradeRevenueMinor int64 `json:"upgradeRevenueMinor"`
+	Upgrades            int   `json:"upgrades"`
+
+	// Waiting Fans on a waitlist now.
+	Waiting int `json:"waiting"`
 }
 
 // SaleCreate defines model for SaleCreate.
@@ -2064,12 +2458,15 @@ type TicketCodes struct {
 
 // TicketItem defines model for TicketItem.
 type TicketItem struct {
-	CancelReason        *string            `json:"cancelReason,omitempty"`
-	CheckedInAt         *time.Time         `json:"checkedInAt,omitempty"`
-	CheckinBy           *time.Time         `json:"checkinBy,omitempty"`
-	CreatedAt           time.Time          `json:"createdAt"`
-	Day                 *string            `json:"day,omitempty"`
-	EventId             string             `json:"eventId"`
+	CancelReason *string    `json:"cancelReason,omitempty"`
+	CheckedInAt  *time.Time `json:"checkedInAt,omitempty"`
+	CheckinBy    *time.Time `json:"checkinBy,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	Day          *string    `json:"day,omitempty"`
+	EventId      string     `json:"eventId"`
+
+	// FaceMinor The ticket's face value (step 9): the all-in amount paid for it plus any upgrade difference.
+	FaceMinor           *int64             `json:"faceMinor,omitempty"`
 	Generation          int                `json:"generation"`
 	HolderKind          string             `json:"holderKind"`
 	HolderName          *string            `json:"holderName,omitempty"`
@@ -2086,17 +2483,42 @@ type TicketItem struct {
 		AmountMinor int64   `json:"amountMinor"`
 		GraceUntil  *string `json:"graceUntil,omitempty"`
 	} `json:"overdue,omitempty"`
-	PersonaliseBy   *time.Time      `json:"personaliseBy,omitempty"`
-	PickDays        *[]string       `json:"pickDays,omitempty"`
-	PickedDay       *string         `json:"pickedDay,omitempty"`
-	ProductId       string          `json:"productId"`
-	ProductName     L10n            `json:"productName"`
-	ProductType     string          `json:"productType"`
+	PersonaliseBy *time.Time `json:"personaliseBy,omitempty"`
+	PickDays      *[]string  `json:"pickDays,omitempty"`
+	PickedDay     *string    `json:"pickedDay,omitempty"`
+	ProductId     string     `json:"productId"`
+	ProductName   L10n       `json:"productName"`
+	ProductType   string     `json:"productType"`
+	Resale        *struct {
+		Blocked  *string    `json:"blocked,omitempty"`
+		CanList  bool       `json:"canList"`
+		ClosesAt *time.Time `json:"closesAt,omitempty"`
+		FeeMinor int64      `json:"feeMinor"`
+		Listing  *struct {
+			FeeMinor    int64  `json:"feeMinor"`
+			Held        bool   `json:"held"`
+			Id          string `json:"id"`
+			PayoutMinor int64  `json:"payoutMinor"`
+			PriceMinor  int64  `json:"priceMinor"`
+		} `json:"listing,omitempty"`
+		MaxPriceMinor int64 `json:"maxPriceMinor"`
+	} `json:"resale,omitempty"`
 	SnapshotVersion int             `json:"snapshotVersion"`
 	StartsAt        *time.Time      `json:"startsAt,omitempty"`
 	State           TicketItemState `json:"state"`
-	UnitNo          int             `json:"unitNo"`
-	Zone            *string         `json:"zone"`
+	Transfer        *struct {
+		ExpiresAt     time.Time `json:"expiresAt"`
+		Id            string    `json:"id"`
+		RecipientHint *string   `json:"recipientHint,omitempty"`
+	} `json:"transfer,omitempty"`
+	UnitNo   int `json:"unitNo"`
+	Upgrades *[]struct {
+		FeeMinor    int64  `json:"feeMinor"`
+		Name        L10n   `json:"name"`
+		PriceMinor  int64  `json:"priceMinor"`
+		ToProductId string `json:"toProductId"`
+	} `json:"upgrades,omitempty"`
+	Zone *string `json:"zone"`
 }
 
 // TicketItemState defines model for TicketItem.State.
@@ -2144,11 +2566,66 @@ type TopupResult struct {
 	Wallet    *Wallet        `json:"wallet,omitempty"`
 }
 
+// TransferCreated defines model for TransferCreated.
+type TransferCreated struct {
+	ExpiresAt     time.Time `json:"expiresAt"`
+	Id            string    `json:"id"`
+	RecipientHint *string   `json:"recipientHint,omitempty"`
+	State         string    `json:"state"`
+	TicketId      string    `json:"ticketId"`
+
+	// Token The link's token (shown once).
+	Token string `json:"token"`
+}
+
+// TransferRequest defines model for TransferRequest.
+type TransferRequest struct {
+	// Email Optional; when given, only an account with this verified email can accept.
+	Email *string `json:"email,omitempty"`
+}
+
+// TransferView defines model for TransferView.
+type TransferView struct {
+	BrandId     string            `json:"brandId"`
+	EventId     string            `json:"eventId"`
+	EventName   L10n              `json:"eventName"`
+	ExpiresAt   time.Time         `json:"expiresAt"`
+	ForEmail    bool              `json:"forEmail"`
+	OrganiserId string            `json:"organiserId"`
+	ProductName L10n              `json:"productName"`
+	StartsAt    string            `json:"startsAt"`
+	State       TransferViewState `json:"state"`
+
+	// TicketId The accepted ticket, for the account that accepted it.
+	TicketId *string `json:"ticketId,omitempty"`
+}
+
+// TransferViewState defines model for TransferView.State.
+type TransferViewState string
+
 // Trip defines model for Trip.
 type Trip struct {
-	Events     []TripEvent `json:"events"`
-	ServerTime time.Time   `json:"serverTime"`
+	Events []TripEvent `json:"events"`
+
+	// Moved Tickets that left the holder (sold through resale, or transferred), newest first (step 9).
+	Moved *[]struct {
+		At          time.Time `json:"at"`
+		Currency    string    `json:"currency"`
+		EventId     string    `json:"eventId"`
+		EventName   L10n      `json:"eventName"`
+		PayoutMinor *int64    `json:"payoutMinor,omitempty"`
+
+		// PriceMinor What the buyer paid (sold tickets).
+		PriceMinor  *int64          `json:"priceMinor,omitempty"`
+		ProductName L10n            `json:"productName"`
+		Reason      TripMovedReason `json:"reason"`
+		TicketId    string          `json:"ticketId"`
+	} `json:"moved,omitempty"`
+	ServerTime time.Time `json:"serverTime"`
 }
+
+// TripMovedReason defines model for Trip.Moved.Reason.
+type TripMovedReason string
 
 // TripEvent defines model for TripEvent.
 type TripEvent struct {
@@ -2173,6 +2650,15 @@ type TripEvent struct {
 	Venue    *map[string]any `json:"venue,omitempty"`
 }
 
+// UpgradeRequest defines model for UpgradeRequest.
+type UpgradeRequest struct {
+	Locale      *UpgradeRequestLocale `json:"locale,omitempty"`
+	ToProductId openapi_types.UUID    `json:"toProductId"`
+}
+
+// UpgradeRequestLocale defines model for UpgradeRequest.Locale.
+type UpgradeRequestLocale string
+
 // Version defines model for Version.
 type Version struct {
 	BuiltAt *string `json:"builtAt,omitempty"`
@@ -2188,6 +2674,48 @@ type Version struct {
 
 	// Service Binary name (core, gateway, ...).
 	Service string `json:"service"`
+}
+
+// WaitlistAnswer defines model for WaitlistAnswer.
+type WaitlistAnswer struct {
+	Entry *WaitlistEntry `json:"entry"`
+}
+
+// WaitlistEntry defines model for WaitlistEntry.
+type WaitlistEntry struct {
+	AuthorisedMinor int64              `json:"authorisedMinor"`
+	Currency        string             `json:"currency"`
+	EventId         string             `json:"eventId"`
+	Id              string             `json:"id"`
+	Instance        *string            `json:"instance,omitempty"`
+	OrderId         *string            `json:"orderId,omitempty"`
+	Position        int                `json:"position"`
+	ProductId       string             `json:"productId"`
+	Reason          *string            `json:"reason,omitempty"`
+	State           WaitlistEntryState `json:"state"`
+	TicketId        *string            `json:"ticketId,omitempty"`
+	WindowEndsAt    time.Time          `json:"windowEndsAt"`
+}
+
+// WaitlistEntryState defines model for WaitlistEntry.State.
+type WaitlistEntryState string
+
+// WaitlistJoinRequest defines model for WaitlistJoinRequest.
+type WaitlistJoinRequest struct {
+	EventId  openapi_types.UUID `json:"eventId"`
+	Instance *string            `json:"instance,omitempty"`
+
+	// Outcome The simulated card's answer (no card data).
+	Outcome   *WaitlistJoinRequestOutcome `json:"outcome,omitempty"`
+	ProductId openapi_types.UUID          `json:"productId"`
+}
+
+// WaitlistJoinRequestOutcome The simulated card's answer (no card data).
+type WaitlistJoinRequestOutcome string
+
+// WaitlistLeaveRequest defines model for WaitlistLeaveRequest.
+type WaitlistLeaveRequest struct {
+	EventId openapi_types.UUID `json:"eventId"`
 }
 
 // Wallet defines model for Wallet.
@@ -2232,6 +2760,9 @@ type WalletMovementKind string
 // DoorDeviceToken defines model for DoorDeviceToken.
 type DoorDeviceToken = string
 
+// EntryId defines model for EntryId.
+type EntryId = openapi_types.UUID
+
 // EventId defines model for EventId.
 type EventId = openapi_types.UUID
 
@@ -2243,6 +2774,12 @@ type IdempotencyKeyRequired = string
 
 // LinkToken defines model for LinkToken.
 type LinkToken = string
+
+// ListingId defines model for ListingId.
+type ListingId = openapi_types.UUID
+
+// LotteryId defines model for LotteryId.
+type LotteryId = openapi_types.UUID
 
 // OrderId defines model for OrderId.
 type OrderId = openapi_types.UUID
@@ -2288,6 +2825,9 @@ type Tab = string
 
 // TicketId defines model for TicketId.
 type TicketId = openapi_types.UUID
+
+// TransferToken defines model for TransferToken.
+type TransferToken = string
 
 // GetReadyzParams defines parameters for GetReadyz.
 type GetReadyzParams struct {
@@ -2353,6 +2893,16 @@ type QueueStatusParams struct {
 	XEPSTab        *Tab            `json:"X-EPS-Tab,omitempty"`
 	XEPSSession    SessionRequired `json:"X-EPS-Session"`
 	XEPSQueueToken string          `json:"X-EPS-Queue-Token"`
+}
+
+// BuyLotteryParams defines parameters for BuyLottery.
+type BuyLotteryParams struct {
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetLotteryOrderParams defines parameters for GetLotteryOrder.
+type GetLotteryOrderParams struct {
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // CreateOrderParams defines parameters for CreateOrder.
@@ -2473,6 +3023,13 @@ type GetSquadParams struct {
 	V *SquadVersion `form:"v,omitempty" json:"v,omitempty"`
 }
 
+// GetMyWaitlistParams defines parameters for GetMyWaitlist.
+type GetMyWaitlistParams struct {
+	EventId   openapi_types.UUID `form:"eventId" json:"eventId"`
+	ProductId openapi_types.UUID `form:"productId" json:"productId"`
+	Instance  *string            `form:"instance,omitempty" json:"instance,omitempty"`
+}
+
 // GetWalletParams defines parameters for GetWallet.
 type GetWalletParams struct {
 	Currency *GetWalletParamsCurrency `form:"currency,omitempty" json:"currency,omitempty"`
@@ -2504,11 +3061,23 @@ type NameMyTicketJSONRequestBody = TicketNameRequest
 // PickMyTicketDayJSONRequestBody defines body for PickMyTicketDay for application/json ContentType.
 type PickMyTicketDayJSONRequestBody = PickDayRequest
 
+// ListMyTicketJSONRequestBody defines body for ListMyTicket for application/json ContentType.
+type ListMyTicketJSONRequestBody = ListTicketRequest
+
+// TransferMyTicketJSONRequestBody defines body for TransferMyTicket for application/json ContentType.
+type TransferMyTicketJSONRequestBody = TransferRequest
+
+// UpgradeMyTicketJSONRequestBody defines body for UpgradeMyTicket for application/json ContentType.
+type UpgradeMyTicketJSONRequestBody = UpgradeRequest
+
 // RegisterDoorDeviceJSONRequestBody defines body for RegisterDoorDevice for application/json ContentType.
 type RegisterDoorDeviceJSONRequestBody = DoorDeviceRequest
 
 // UploadDoorScansJSONRequestBody defines body for UploadDoorScans for application/json ContentType.
 type UploadDoorScansJSONRequestBody = DoorScansRequest
+
+// CreateLotteryJSONRequestBody defines body for CreateLottery for application/json ContentType.
+type CreateLotteryJSONRequestBody = CreateLotteryRequest
 
 // CreateSaleJSONRequestBody defines body for CreateSale for application/json ContentType.
 type CreateSaleJSONRequestBody = SaleCreate
@@ -2540,6 +3109,12 @@ type JoinQueueJSONRequestBody JoinQueueJSONBody
 // ClaimOrdersJSONRequestBody defines body for ClaimOrders for application/json ContentType.
 type ClaimOrdersJSONRequestBody = ClaimRequest
 
+// BuyLotteryJSONRequestBody defines body for BuyLottery for application/json ContentType.
+type BuyLotteryJSONRequestBody = LotteryBuyRequest
+
+// RegisterLotteryJSONRequestBody defines body for RegisterLottery for application/json ContentType.
+type RegisterLotteryJSONRequestBody = LotteryRegisterRequest
+
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = CreateOrderRequest
 
@@ -2552,6 +3127,9 @@ type VerifyOrderOtpJSONRequestBody VerifyOrderOtpJSONBody
 // PayOrderJSONRequestBody defines body for PayOrder for application/json ContentType.
 type PayOrderJSONRequestBody = PayRequest
 
+// HoldResaleListingJSONRequestBody defines body for HoldResaleListing for application/json ContentType.
+type HoldResaleListingJSONRequestBody = ResaleHoldRequest
+
 // ClaimSquadSeatJSONRequestBody defines body for ClaimSquadSeat for application/json ContentType.
 type ClaimSquadSeatJSONRequestBody = ClaimSquadRequest
 
@@ -2560,6 +3138,12 @@ type JoinSquadJSONRequestBody = JoinSquadRequest
 
 // CreateSquadJSONRequestBody defines body for CreateSquad for application/json ContentType.
 type CreateSquadJSONRequestBody = CreateSquadRequest
+
+// JoinWaitlistJSONRequestBody defines body for JoinWaitlist for application/json ContentType.
+type JoinWaitlistJSONRequestBody = WaitlistJoinRequest
+
+// LeaveWaitlistJSONRequestBody defines body for LeaveWaitlist for application/json ContentType.
+type LeaveWaitlistJSONRequestBody = WaitlistLeaveRequest
 
 // TopUpWalletJSONRequestBody defines body for TopUpWallet for application/json ContentType.
 type TopUpWalletJSONRequestBody = TopupRequest
@@ -2596,6 +3180,21 @@ type ServerInterface interface {
 	// PickMyTicketDay Pick the day of a flexible day ticket (a reissue; final)
 	// (POST /v1/me/tickets/{ticketId}/pick-day)
 	PickMyTicketDay(w http.ResponseWriter, r *http.Request, ticketId TicketId)
+	// ListMyTicket List a ticket for face-value resale (step 9)
+	// (POST /v1/me/tickets/{ticketId}/resale)
+	ListMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId)
+	// DelistMyTicket Withdraw a ticket's listing while no buyer holds it (step 9)
+	// (POST /v1/me/tickets/{ticketId}/resale/withdraw)
+	DelistMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId)
+	// TransferMyTicket Start a free transfer of a ticket to a friend by link or email (step 9)
+	// (POST /v1/me/tickets/{ticketId}/transfer)
+	TransferMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId)
+	// CancelMyTransfer Cancel a pending transfer (its link stops working)
+	// (POST /v1/me/tickets/{ticketId}/transfer/cancel)
+	CancelMyTransfer(w http.ResponseWriter, r *http.Request, ticketId TicketId)
+	// UpgradeMyTicket Start an upgrade of a ticket (holds one unit of the target product) (step 9)
+	// (POST /v1/me/tickets/{ticketId}/upgrade)
+	UpgradeMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId)
 	// GetMyTrip The caller's trip wallet across organisers
 	// (GET /v1/me/trip)
 	GetMyTrip(w http.ResponseWriter, r *http.Request)
@@ -2614,9 +3213,18 @@ type ServerInterface interface {
 	// GetDoorSummary Entries, conflicts, rejected scans by reason and the devices of an event's door
 	// (GET /v1/organiser/events/{eventId}/door/summary)
 	GetDoorSummary(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// ListLotteries An event's lotteries (owner, admin)
+	// (GET /v1/organiser/events/{eventId}/lotteries)
+	ListLotteries(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// CreateLottery Create a lottery sale moment (owner, admin); its seed commitment is published at once
+	// (POST /v1/organiser/events/{eventId}/lotteries)
+	CreateLottery(w http.ResponseWriter, r *http.Request, eventId EventId)
 	// GetPoolUsage Units sold or held per pool instance
 	// (GET /v1/organiser/events/{eventId}/pool-usage)
 	GetPoolUsage(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// GetResaleStats An event's resale, transfer, waitlist and upgrade figures (owner, admin, finance)
+	// (GET /v1/organiser/events/{eventId}/resale-stats)
+	GetResaleStats(w http.ResponseWriter, r *http.Request, eventId EventId)
 	// ListSales The event's sale moments with their current settings
 	// (GET /v1/organiser/events/{eventId}/sales)
 	ListSales(w http.ResponseWriter, r *http.Request, eventId EventId)
@@ -2626,6 +3234,15 @@ type ServerInterface interface {
 	// ActivateSnapshot Make a published snapshot version the one the core serves
 	// (POST /v1/organiser/events/{eventId}/snapshots/{version}/activate)
 	ActivateSnapshot(w http.ResponseWriter, r *http.Request, eventId EventId, version int)
+	// DrawLottery Run the draw once after registration closed; a second press returns the stored result
+	// (POST /v1/organiser/lotteries/{lotteryId}/draw)
+	DrawLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId)
+	// DrawNextLottery Give the tickets of expired, unused codes to the next registrants in the published order
+	// (POST /v1/organiser/lotteries/{lotteryId}/draw-next)
+	DrawNextLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId)
+	// EndLottery End a lottery (its product goes back on normal sale)
+	// (POST /v1/organiser/lotteries/{lotteryId}/end)
+	EndLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId)
 	// GetPaymentProviders The organiser's simulated providers - breaker state and live knobs
 	// (GET /v1/organiser/payments/providers)
 	GetPaymentProviders(w http.ResponseWriter, r *http.Request)
@@ -2677,6 +3294,9 @@ type ServerInterface interface {
 	// GetAvailability Public availability of an event's products
 	// (GET /v1/public/events/{eventId}/availability)
 	GetAvailability(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// GetResaleListings An event's face-value resale tickets on offer now (public, no personal data)
+	// (GET /v1/public/events/{eventId}/resale)
+	GetResaleListings(w http.ResponseWriter, r *http.Request, eventId EventId)
 	// JoinQueue Join a sale's waiting room (gateway)
 	// (POST /v1/queue/{saleId}/join)
 	JoinQueue(w http.ResponseWriter, r *http.Request, saleId SaleId, params JoinQueueParams)
@@ -2686,6 +3306,18 @@ type ServerInterface interface {
 	// ClaimOrders Add guest orders placed with the caller's verified email to the account
 	// (POST /v1/shop/claims)
 	ClaimOrders(w http.ResponseWriter, r *http.Request)
+	// GetLottery A lottery's public page, with the caller's registration when signed in (step 9)
+	// (GET /v1/shop/lotteries/{lotteryId})
+	GetLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId)
+	// BuyLottery A winner holds their tickets with their single-use access code
+	// (POST /v1/shop/lotteries/{lotteryId}/buy)
+	BuyLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId, params BuyLotteryParams)
+	// GetLotteryOrder One page of the draw's published order (entries, quantities, flags and ranks) after the draw
+	// (GET /v1/shop/lotteries/{lotteryId}/order)
+	GetLotteryOrder(w http.ResponseWriter, r *http.Request, lotteryId LotteryId, params GetLotteryOrderParams)
+	// RegisterLottery Register once per person (account and verified email) during the window
+	// (POST /v1/shop/lotteries/{lotteryId}/register)
+	RegisterLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId)
 	// ListMyOrders The caller's orders across organisers, newest first
 	// (GET /v1/shop/orders)
 	ListMyOrders(w http.ResponseWriter, r *http.Request)
@@ -2716,6 +3348,9 @@ type ServerInterface interface {
 	// PayOrder Pay an order (one Pay press)
 	// (POST /v1/shop/orders/{orderId}/payments)
 	PayOrder(w http.ResponseWriter, r *http.Request, orderId OrderId, params PayOrderParams)
+	// HoldResaleListing Hold a resale ticket for the signed-in buyer as a resale order (step 9)
+	// (POST /v1/shop/resale/{listingId}/hold)
+	HoldResaleListing(w http.ResponseWriter, r *http.Request, listingId ListingId)
 	// ListSavedCards The caller's provider-saved cards for one organiser
 	// (GET /v1/shop/saved-cards)
 	ListSavedCards(w http.ResponseWriter, r *http.Request, params ListSavedCardsParams)
@@ -2749,6 +3384,15 @@ type ServerInterface interface {
 	// ReleaseSquadSeat Give an unpaid seat back to stock at once; leader only
 	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/release)
 	ReleaseSquadSeat(w http.ResponseWriter, r *http.Request, squadId SquadId, seatNo SeatNo)
+	// GetMyWaitlist The caller's place on a product's waitlist (null when none)
+	// (GET /v1/shop/waitlist)
+	GetMyWaitlist(w http.ResponseWriter, r *http.Request, params GetMyWaitlistParams)
+	// JoinWaitlist Join a sold-out product's waitlist with a simulated pre-authorisation (step 9)
+	// (POST /v1/shop/waitlist)
+	JoinWaitlist(w http.ResponseWriter, r *http.Request)
+	// LeaveWaitlist Leave a waitlist (the pre-authorisation is voided)
+	// (POST /v1/shop/waitlist/{entryId}/leave)
+	LeaveWaitlist(w http.ResponseWriter, r *http.Request, entryId EntryId)
 	// ListWallets The caller's EPS Wallet balances, one per organiser (simulated money)
 	// (GET /v1/shop/wallets)
 	ListWallets(w http.ResponseWriter, r *http.Request)
@@ -2776,6 +3420,12 @@ type ServerInterface interface {
 	// NameTicketLink Name a ticket through its order's signed link
 	// (PUT /v1/ticket-links/{linkToken}/tickets/{ticketId}/name)
 	NameTicketLink(w http.ResponseWriter, r *http.Request, linkToken LinkToken, ticketId TicketId)
+	// GetTicketTransfer What a transfer link offers (event and product only; no one's personal data)
+	// (GET /v1/ticket-transfers/{transferToken})
+	GetTicketTransfer(w http.ResponseWriter, r *http.Request, transferToken TransferToken)
+	// AcceptTicketTransfer Accept a transfer (signed in); the ticket is reissued to the caller
+	// (POST /v1/ticket-transfers/{transferToken}/accept)
+	AcceptTicketTransfer(w http.ResponseWriter, r *http.Request, transferToken TransferToken)
 	// GetVersion Build and schema version of this service
 	// (GET /v1/version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -3001,6 +3651,136 @@ func (siw *ServerInterfaceWrapper) PickMyTicketDay(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PickMyTicketDay(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyTicket operation middleware
+func (siw *ServerInterfaceWrapper) ListMyTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId TicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DelistMyTicket operation middleware
+func (siw *ServerInterfaceWrapper) DelistMyTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId TicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DelistMyTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TransferMyTicket operation middleware
+func (siw *ServerInterfaceWrapper) TransferMyTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId TicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransferMyTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelMyTransfer operation middleware
+func (siw *ServerInterfaceWrapper) CancelMyTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId TicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelMyTransfer(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpgradeMyTicket operation middleware
+func (siw *ServerInterfaceWrapper) UpgradeMyTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId TicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpgradeMyTicket(w, r, ticketId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3258,6 +4038,58 @@ func (siw *ServerInterfaceWrapper) GetDoorSummary(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListLotteries operation middleware
+func (siw *ServerInterfaceWrapper) ListLotteries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLotteries(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateLottery operation middleware
+func (siw *ServerInterfaceWrapper) CreateLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateLottery(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPoolUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetPoolUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -3275,6 +4107,32 @@ func (siw *ServerInterfaceWrapper) GetPoolUsage(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPoolUsage(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetResaleStats operation middleware
+func (siw *ServerInterfaceWrapper) GetResaleStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetResaleStats(w, r, eventId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3362,6 +4220,84 @@ func (siw *ServerInterfaceWrapper) ActivateSnapshot(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ActivateSnapshot(w, r, eventId, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DrawLottery operation middleware
+func (siw *ServerInterfaceWrapper) DrawLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DrawLottery(w, r, lotteryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DrawNextLottery operation middleware
+func (siw *ServerInterfaceWrapper) DrawNextLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DrawNextLottery(w, r, lotteryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndLottery operation middleware
+func (siw *ServerInterfaceWrapper) EndLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndLottery(w, r, lotteryId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3824,6 +4760,32 @@ func (siw *ServerInterfaceWrapper) GetAvailability(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetResaleListings operation middleware
+func (siw *ServerInterfaceWrapper) GetResaleListings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetResaleListings(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // JoinQueue operation middleware
 func (siw *ServerInterfaceWrapper) JoinQueue(w http.ResponseWriter, r *http.Request) {
 
@@ -4017,6 +4979,150 @@ func (siw *ServerInterfaceWrapper) ClaimOrders(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ClaimOrders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLottery operation middleware
+func (siw *ServerInterfaceWrapper) GetLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLottery(w, r, lotteryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BuyLottery operation middleware
+func (siw *ServerInterfaceWrapper) BuyLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BuyLotteryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BuyLottery(w, r, lotteryId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLotteryOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetLotteryOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetLotteryOrderParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLotteryOrder(w, r, lotteryId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterLottery operation middleware
+func (siw *ServerInterfaceWrapper) RegisterLottery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lotteryId" -------------
+	var lotteryId LotteryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lotteryId", r.PathValue("lotteryId"), &lotteryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lotteryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterLottery(w, r, lotteryId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4656,6 +5762,32 @@ func (siw *ServerInterfaceWrapper) PayOrder(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// HoldResaleListing operation middleware
+func (siw *ServerInterfaceWrapper) HoldResaleListing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listingId" -------------
+	var listingId ListingId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listingId", r.PathValue("listingId"), &listingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listingId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HoldResaleListing(w, r, listingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSavedCards operation middleware
 func (siw *ServerInterfaceWrapper) ListSavedCards(w http.ResponseWriter, r *http.Request) {
 
@@ -5086,6 +6218,105 @@ func (siw *ServerInterfaceWrapper) ReleaseSquadSeat(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyWaitlist operation middleware
+func (siw *ServerInterfaceWrapper) GetMyWaitlist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyWaitlistParams
+
+	// ------------- Required query parameter "eventId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "eventId", r.URL.Query(), &params.EventId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "eventId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "productId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "productId", r.URL.Query(), &params.ProductId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "productId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "productId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "instance" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "instance", r.URL.Query(), &params.Instance, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "instance"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyWaitlist(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinWaitlist operation middleware
+func (siw *ServerInterfaceWrapper) JoinWaitlist(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinWaitlist(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LeaveWaitlist operation middleware
+func (siw *ServerInterfaceWrapper) LeaveWaitlist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entryId" -------------
+	var entryId EntryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entryId", r.PathValue("entryId"), &entryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveWaitlist(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWallets operation middleware
 func (siw *ServerInterfaceWrapper) ListWallets(w http.ResponseWriter, r *http.Request) {
 
@@ -5383,6 +6614,58 @@ func (siw *ServerInterfaceWrapper) NameTicketLink(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetTicketTransfer operation middleware
+func (siw *ServerInterfaceWrapper) GetTicketTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transferToken" -------------
+	var transferToken TransferToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transferToken", r.PathValue("transferToken"), &transferToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transferToken", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicketTransfer(w, r, transferToken)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptTicketTransfer operation middleware
+func (siw *ServerInterfaceWrapper) AcceptTicketTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transferToken" -------------
+	var transferToken TransferToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transferToken", r.PathValue("transferToken"), &transferToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transferToken", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptTicketTransfer(w, r, transferToken)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -5602,6 +6885,28 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organiser/events/{eventId}/door/summary", wrapper.GetDoorSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organiser/events/{eventId}/door-sync", wrapper.DoorSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organiser/events/{eventId}/door/scans", wrapper.UploadDoorScans)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/tickets/{ticketId}/resale", wrapper.ListMyTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/tickets/{ticketId}/resale/withdraw", wrapper.DelistMyTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/tickets/{ticketId}/transfer", wrapper.TransferMyTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/tickets/{ticketId}/transfer/cancel", wrapper.CancelMyTransfer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/tickets/{ticketId}/upgrade", wrapper.UpgradeMyTicket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ticket-transfers/{transferToken}", wrapper.GetTicketTransfer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ticket-transfers/{transferToken}/accept", wrapper.AcceptTicketTransfer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/public/events/{eventId}/resale", wrapper.GetResaleListings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/resale/{listingId}/hold", wrapper.HoldResaleListing)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/waitlist", wrapper.GetMyWaitlist)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/waitlist", wrapper.JoinWaitlist)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/waitlist/{entryId}/leave", wrapper.LeaveWaitlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/lotteries/{lotteryId}", wrapper.GetLottery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/lotteries/{lotteryId}/register", wrapper.RegisterLottery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shop/lotteries/{lotteryId}/buy", wrapper.BuyLottery)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shop/lotteries/{lotteryId}/order", wrapper.GetLotteryOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organiser/events/{eventId}/resale-stats", wrapper.GetResaleStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organiser/events/{eventId}/lotteries", wrapper.ListLotteries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organiser/events/{eventId}/lotteries", wrapper.CreateLottery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organiser/lotteries/{lotteryId}/draw", wrapper.DrawLottery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organiser/lotteries/{lotteryId}/draw-next", wrapper.DrawNextLottery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organiser/lotteries/{lotteryId}/end", wrapper.EndLottery)
 
 	return m
 }
@@ -5986,6 +7291,204 @@ func (response PickMyTicketDaydefaultApplicationProblemPlusJSONResponse) VisitPi
 	return err
 }
 
+type ListMyTicketRequestObject struct {
+	TicketId TicketId `json:"ticketId"`
+	Body     *ListMyTicketJSONRequestBody
+}
+
+type ListMyTicketResponseObject interface {
+	VisitListMyTicketResponse(w http.ResponseWriter) error
+}
+
+type ListMyTicket200JSONResponse TripEvent
+
+func (response ListMyTicket200JSONResponse) VisitListMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyTicketdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMyTicketdefaultApplicationProblemPlusJSONResponse) VisitListMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DelistMyTicketRequestObject struct {
+	TicketId TicketId `json:"ticketId"`
+}
+
+type DelistMyTicketResponseObject interface {
+	VisitDelistMyTicketResponse(w http.ResponseWriter) error
+}
+
+type DelistMyTicket200JSONResponse TripEvent
+
+func (response DelistMyTicket200JSONResponse) VisitDelistMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DelistMyTicketdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DelistMyTicketdefaultApplicationProblemPlusJSONResponse) VisitDelistMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferMyTicketRequestObject struct {
+	TicketId TicketId `json:"ticketId"`
+	Body     *TransferMyTicketJSONRequestBody
+}
+
+type TransferMyTicketResponseObject interface {
+	VisitTransferMyTicketResponse(w http.ResponseWriter) error
+}
+
+type TransferMyTicket200JSONResponse TransferCreated
+
+func (response TransferMyTicket200JSONResponse) VisitTransferMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferMyTicketdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response TransferMyTicketdefaultApplicationProblemPlusJSONResponse) VisitTransferMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyTransferRequestObject struct {
+	TicketId TicketId `json:"ticketId"`
+}
+
+type CancelMyTransferResponseObject interface {
+	VisitCancelMyTransferResponse(w http.ResponseWriter) error
+}
+
+type CancelMyTransfer200JSONResponse TripEvent
+
+func (response CancelMyTransfer200JSONResponse) VisitCancelMyTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyTransferdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelMyTransferdefaultApplicationProblemPlusJSONResponse) VisitCancelMyTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpgradeMyTicketRequestObject struct {
+	TicketId TicketId `json:"ticketId"`
+	Body     *UpgradeMyTicketJSONRequestBody
+}
+
+type UpgradeMyTicketResponseObject interface {
+	VisitUpgradeMyTicketResponse(w http.ResponseWriter) error
+}
+
+type UpgradeMyTicket201JSONResponse OrderRef
+
+func (response UpgradeMyTicket201JSONResponse) VisitUpgradeMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpgradeMyTicketdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpgradeMyTicketdefaultApplicationProblemPlusJSONResponse) VisitUpgradeMyTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyTripRequestObject struct {
 }
 
@@ -6218,6 +7721,85 @@ func (response GetDoorSummarydefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type ListLotteriesRequestObject struct {
+	EventId EventId `json:"eventId"`
+}
+
+type ListLotteriesResponseObject interface {
+	VisitListLotteriesResponse(w http.ResponseWriter) error
+}
+
+type ListLotteries200JSONResponse LotteryList
+
+func (response ListLotteries200JSONResponse) VisitListLotteriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLotteriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListLotteriesdefaultApplicationProblemPlusJSONResponse) VisitListLotteriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLotteryRequestObject struct {
+	EventId EventId `json:"eventId"`
+	Body    *CreateLotteryJSONRequestBody
+}
+
+type CreateLotteryResponseObject interface {
+	VisitCreateLotteryResponse(w http.ResponseWriter) error
+}
+
+type CreateLottery201JSONResponse Lottery
+
+func (response CreateLottery201JSONResponse) VisitCreateLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateLotterydefaultApplicationProblemPlusJSONResponse) VisitCreateLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPoolUsageRequestObject struct {
 	EventId EventId `json:"eventId"`
 }
@@ -6290,6 +7872,45 @@ type GetPoolUsagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetPoolUsagedefaultApplicationProblemPlusJSONResponse) VisitGetPoolUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResaleStatsRequestObject struct {
+	EventId EventId `json:"eventId"`
+}
+
+type GetResaleStatsResponseObject interface {
+	VisitGetResaleStatsResponse(w http.ResponseWriter) error
+}
+
+type GetResaleStats200JSONResponse ResaleStats
+
+func (response GetResaleStats200JSONResponse) VisitGetResaleStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResaleStatsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetResaleStatsdefaultApplicationProblemPlusJSONResponse) VisitGetResaleStatsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6453,6 +8074,123 @@ type ActivateSnapshotdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ActivateSnapshotdefaultApplicationProblemPlusJSONResponse) VisitActivateSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrawLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+}
+
+type DrawLotteryResponseObject interface {
+	VisitDrawLotteryResponse(w http.ResponseWriter) error
+}
+
+type DrawLottery200JSONResponse Lottery
+
+func (response DrawLottery200JSONResponse) VisitDrawLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrawLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DrawLotterydefaultApplicationProblemPlusJSONResponse) VisitDrawLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrawNextLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+}
+
+type DrawNextLotteryResponseObject interface {
+	VisitDrawNextLotteryResponse(w http.ResponseWriter) error
+}
+
+type DrawNextLottery200JSONResponse LotteryDrawNext
+
+func (response DrawNextLottery200JSONResponse) VisitDrawNextLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrawNextLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DrawNextLotterydefaultApplicationProblemPlusJSONResponse) VisitDrawNextLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+}
+
+type EndLotteryResponseObject interface {
+	VisitEndLotteryResponse(w http.ResponseWriter) error
+}
+
+type EndLottery200JSONResponse Lottery
+
+func (response EndLottery200JSONResponse) VisitEndLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EndLotterydefaultApplicationProblemPlusJSONResponse) VisitEndLotteryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7161,6 +8899,45 @@ func (response GetAvailabilitydefaultApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
+type GetResaleListingsRequestObject struct {
+	EventId EventId `json:"eventId"`
+}
+
+type GetResaleListingsResponseObject interface {
+	VisitGetResaleListingsResponse(w http.ResponseWriter) error
+}
+
+type GetResaleListings200JSONResponse ResaleListings
+
+func (response GetResaleListings200JSONResponse) VisitGetResaleListingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResaleListingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetResaleListingsdefaultApplicationProblemPlusJSONResponse) VisitGetResaleListingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type JoinQueueRequestObject struct {
 	SaleId SaleId `json:"saleId"`
 	Params JoinQueueParams
@@ -7270,6 +9047,166 @@ type ClaimOrdersdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ClaimOrdersdefaultApplicationProblemPlusJSONResponse) VisitClaimOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+}
+
+type GetLotteryResponseObject interface {
+	VisitGetLotteryResponse(w http.ResponseWriter) error
+}
+
+type GetLottery200JSONResponse Lottery
+
+func (response GetLottery200JSONResponse) VisitGetLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetLotterydefaultApplicationProblemPlusJSONResponse) VisitGetLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BuyLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+	Params    BuyLotteryParams
+	Body      *BuyLotteryJSONRequestBody
+}
+
+type BuyLotteryResponseObject interface {
+	VisitBuyLotteryResponse(w http.ResponseWriter) error
+}
+
+type BuyLottery201JSONResponse OrderRef
+
+func (response BuyLottery201JSONResponse) VisitBuyLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BuyLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response BuyLotterydefaultApplicationProblemPlusJSONResponse) VisitBuyLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLotteryOrderRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+	Params    GetLotteryOrderParams
+}
+
+type GetLotteryOrderResponseObject interface {
+	VisitGetLotteryOrderResponse(w http.ResponseWriter) error
+}
+
+type GetLotteryOrder200JSONResponse LotteryOrder
+
+func (response GetLotteryOrder200JSONResponse) VisitGetLotteryOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLotteryOrderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetLotteryOrderdefaultApplicationProblemPlusJSONResponse) VisitGetLotteryOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterLotteryRequestObject struct {
+	LotteryId LotteryId `json:"lotteryId"`
+	Body      *RegisterLotteryJSONRequestBody
+}
+
+type RegisterLotteryResponseObject interface {
+	VisitRegisterLotteryResponse(w http.ResponseWriter) error
+}
+
+type RegisterLottery200JSONResponse Lottery
+
+func (response RegisterLottery200JSONResponse) VisitRegisterLotteryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterLotterydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegisterLotterydefaultApplicationProblemPlusJSONResponse) VisitRegisterLotteryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7685,6 +9622,46 @@ type PayOrderdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response PayOrderdefaultApplicationProblemPlusJSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HoldResaleListingRequestObject struct {
+	ListingId ListingId `json:"listingId"`
+	Body      *HoldResaleListingJSONRequestBody
+}
+
+type HoldResaleListingResponseObject interface {
+	VisitHoldResaleListingResponse(w http.ResponseWriter) error
+}
+
+type HoldResaleListing201JSONResponse OrderRef
+
+func (response HoldResaleListing201JSONResponse) VisitHoldResaleListingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HoldResaleListingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response HoldResaleListingdefaultApplicationProblemPlusJSONResponse) VisitHoldResaleListingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8145,6 +10122,124 @@ func (response ReleaseSquadSeatdefaultApplicationProblemPlusJSONResponse) VisitR
 	return err
 }
 
+type GetMyWaitlistRequestObject struct {
+	Params GetMyWaitlistParams
+}
+
+type GetMyWaitlistResponseObject interface {
+	VisitGetMyWaitlistResponse(w http.ResponseWriter) error
+}
+
+type GetMyWaitlist200JSONResponse WaitlistAnswer
+
+func (response GetMyWaitlist200JSONResponse) VisitGetMyWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyWaitlistdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyWaitlistdefaultApplicationProblemPlusJSONResponse) VisitGetMyWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWaitlistRequestObject struct {
+	Body *JoinWaitlistJSONRequestBody
+}
+
+type JoinWaitlistResponseObject interface {
+	VisitJoinWaitlistResponse(w http.ResponseWriter) error
+}
+
+type JoinWaitlist200JSONResponse WaitlistAnswer
+
+func (response JoinWaitlist200JSONResponse) VisitJoinWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWaitlistdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response JoinWaitlistdefaultApplicationProblemPlusJSONResponse) VisitJoinWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveWaitlistRequestObject struct {
+	EntryId EntryId `json:"entryId"`
+	Body    *LeaveWaitlistJSONRequestBody
+}
+
+type LeaveWaitlistResponseObject interface {
+	VisitLeaveWaitlistResponse(w http.ResponseWriter) error
+}
+
+type LeaveWaitlist200JSONResponse WaitlistAnswer
+
+func (response LeaveWaitlist200JSONResponse) VisitLeaveWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveWaitlistdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LeaveWaitlistdefaultApplicationProblemPlusJSONResponse) VisitLeaveWaitlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWalletsRequestObject struct {
 }
 
@@ -8502,6 +10597,84 @@ func (response NameTicketLinkdefaultApplicationProblemPlusJSONResponse) VisitNam
 	return err
 }
 
+type GetTicketTransferRequestObject struct {
+	TransferToken TransferToken `json:"transferToken"`
+}
+
+type GetTicketTransferResponseObject interface {
+	VisitGetTicketTransferResponse(w http.ResponseWriter) error
+}
+
+type GetTicketTransfer200JSONResponse TransferView
+
+func (response GetTicketTransfer200JSONResponse) VisitGetTicketTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketTransferdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTicketTransferdefaultApplicationProblemPlusJSONResponse) VisitGetTicketTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTicketTransferRequestObject struct {
+	TransferToken TransferToken `json:"transferToken"`
+}
+
+type AcceptTicketTransferResponseObject interface {
+	VisitAcceptTicketTransferResponse(w http.ResponseWriter) error
+}
+
+type AcceptTicketTransfer200JSONResponse TransferView
+
+func (response AcceptTicketTransfer200JSONResponse) VisitAcceptTicketTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptTicketTransferdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AcceptTicketTransferdefaultApplicationProblemPlusJSONResponse) VisitAcceptTicketTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -8623,6 +10796,21 @@ type StrictServerInterface interface {
 	// PickMyTicketDay Pick the day of a flexible day ticket (a reissue; final)
 	// (POST /v1/me/tickets/{ticketId}/pick-day)
 	PickMyTicketDay(ctx context.Context, request PickMyTicketDayRequestObject) (PickMyTicketDayResponseObject, error)
+	// ListMyTicket List a ticket for face-value resale (step 9)
+	// (POST /v1/me/tickets/{ticketId}/resale)
+	ListMyTicket(ctx context.Context, request ListMyTicketRequestObject) (ListMyTicketResponseObject, error)
+	// DelistMyTicket Withdraw a ticket's listing while no buyer holds it (step 9)
+	// (POST /v1/me/tickets/{ticketId}/resale/withdraw)
+	DelistMyTicket(ctx context.Context, request DelistMyTicketRequestObject) (DelistMyTicketResponseObject, error)
+	// TransferMyTicket Start a free transfer of a ticket to a friend by link or email (step 9)
+	// (POST /v1/me/tickets/{ticketId}/transfer)
+	TransferMyTicket(ctx context.Context, request TransferMyTicketRequestObject) (TransferMyTicketResponseObject, error)
+	// CancelMyTransfer Cancel a pending transfer (its link stops working)
+	// (POST /v1/me/tickets/{ticketId}/transfer/cancel)
+	CancelMyTransfer(ctx context.Context, request CancelMyTransferRequestObject) (CancelMyTransferResponseObject, error)
+	// UpgradeMyTicket Start an upgrade of a ticket (holds one unit of the target product) (step 9)
+	// (POST /v1/me/tickets/{ticketId}/upgrade)
+	UpgradeMyTicket(ctx context.Context, request UpgradeMyTicketRequestObject) (UpgradeMyTicketResponseObject, error)
 	// GetMyTrip The caller's trip wallet across organisers
 	// (GET /v1/me/trip)
 	GetMyTrip(ctx context.Context, request GetMyTripRequestObject) (GetMyTripResponseObject, error)
@@ -8641,9 +10829,18 @@ type StrictServerInterface interface {
 	// GetDoorSummary Entries, conflicts, rejected scans by reason and the devices of an event's door
 	// (GET /v1/organiser/events/{eventId}/door/summary)
 	GetDoorSummary(ctx context.Context, request GetDoorSummaryRequestObject) (GetDoorSummaryResponseObject, error)
+	// ListLotteries An event's lotteries (owner, admin)
+	// (GET /v1/organiser/events/{eventId}/lotteries)
+	ListLotteries(ctx context.Context, request ListLotteriesRequestObject) (ListLotteriesResponseObject, error)
+	// CreateLottery Create a lottery sale moment (owner, admin); its seed commitment is published at once
+	// (POST /v1/organiser/events/{eventId}/lotteries)
+	CreateLottery(ctx context.Context, request CreateLotteryRequestObject) (CreateLotteryResponseObject, error)
 	// GetPoolUsage Units sold or held per pool instance
 	// (GET /v1/organiser/events/{eventId}/pool-usage)
 	GetPoolUsage(ctx context.Context, request GetPoolUsageRequestObject) (GetPoolUsageResponseObject, error)
+	// GetResaleStats An event's resale, transfer, waitlist and upgrade figures (owner, admin, finance)
+	// (GET /v1/organiser/events/{eventId}/resale-stats)
+	GetResaleStats(ctx context.Context, request GetResaleStatsRequestObject) (GetResaleStatsResponseObject, error)
 	// ListSales The event's sale moments with their current settings
 	// (GET /v1/organiser/events/{eventId}/sales)
 	ListSales(ctx context.Context, request ListSalesRequestObject) (ListSalesResponseObject, error)
@@ -8653,6 +10850,15 @@ type StrictServerInterface interface {
 	// ActivateSnapshot Make a published snapshot version the one the core serves
 	// (POST /v1/organiser/events/{eventId}/snapshots/{version}/activate)
 	ActivateSnapshot(ctx context.Context, request ActivateSnapshotRequestObject) (ActivateSnapshotResponseObject, error)
+	// DrawLottery Run the draw once after registration closed; a second press returns the stored result
+	// (POST /v1/organiser/lotteries/{lotteryId}/draw)
+	DrawLottery(ctx context.Context, request DrawLotteryRequestObject) (DrawLotteryResponseObject, error)
+	// DrawNextLottery Give the tickets of expired, unused codes to the next registrants in the published order
+	// (POST /v1/organiser/lotteries/{lotteryId}/draw-next)
+	DrawNextLottery(ctx context.Context, request DrawNextLotteryRequestObject) (DrawNextLotteryResponseObject, error)
+	// EndLottery End a lottery (its product goes back on normal sale)
+	// (POST /v1/organiser/lotteries/{lotteryId}/end)
+	EndLottery(ctx context.Context, request EndLotteryRequestObject) (EndLotteryResponseObject, error)
 	// GetPaymentProviders The organiser's simulated providers - breaker state and live knobs
 	// (GET /v1/organiser/payments/providers)
 	GetPaymentProviders(ctx context.Context, request GetPaymentProvidersRequestObject) (GetPaymentProvidersResponseObject, error)
@@ -8704,6 +10910,9 @@ type StrictServerInterface interface {
 	// GetAvailability Public availability of an event's products
 	// (GET /v1/public/events/{eventId}/availability)
 	GetAvailability(ctx context.Context, request GetAvailabilityRequestObject) (GetAvailabilityResponseObject, error)
+	// GetResaleListings An event's face-value resale tickets on offer now (public, no personal data)
+	// (GET /v1/public/events/{eventId}/resale)
+	GetResaleListings(ctx context.Context, request GetResaleListingsRequestObject) (GetResaleListingsResponseObject, error)
 	// JoinQueue Join a sale's waiting room (gateway)
 	// (POST /v1/queue/{saleId}/join)
 	JoinQueue(ctx context.Context, request JoinQueueRequestObject) (JoinQueueResponseObject, error)
@@ -8713,6 +10922,18 @@ type StrictServerInterface interface {
 	// ClaimOrders Add guest orders placed with the caller's verified email to the account
 	// (POST /v1/shop/claims)
 	ClaimOrders(ctx context.Context, request ClaimOrdersRequestObject) (ClaimOrdersResponseObject, error)
+	// GetLottery A lottery's public page, with the caller's registration when signed in (step 9)
+	// (GET /v1/shop/lotteries/{lotteryId})
+	GetLottery(ctx context.Context, request GetLotteryRequestObject) (GetLotteryResponseObject, error)
+	// BuyLottery A winner holds their tickets with their single-use access code
+	// (POST /v1/shop/lotteries/{lotteryId}/buy)
+	BuyLottery(ctx context.Context, request BuyLotteryRequestObject) (BuyLotteryResponseObject, error)
+	// GetLotteryOrder One page of the draw's published order (entries, quantities, flags and ranks) after the draw
+	// (GET /v1/shop/lotteries/{lotteryId}/order)
+	GetLotteryOrder(ctx context.Context, request GetLotteryOrderRequestObject) (GetLotteryOrderResponseObject, error)
+	// RegisterLottery Register once per person (account and verified email) during the window
+	// (POST /v1/shop/lotteries/{lotteryId}/register)
+	RegisterLottery(ctx context.Context, request RegisterLotteryRequestObject) (RegisterLotteryResponseObject, error)
 	// ListMyOrders The caller's orders across organisers, newest first
 	// (GET /v1/shop/orders)
 	ListMyOrders(ctx context.Context, request ListMyOrdersRequestObject) (ListMyOrdersResponseObject, error)
@@ -8743,6 +10964,9 @@ type StrictServerInterface interface {
 	// PayOrder Pay an order (one Pay press)
 	// (POST /v1/shop/orders/{orderId}/payments)
 	PayOrder(ctx context.Context, request PayOrderRequestObject) (PayOrderResponseObject, error)
+	// HoldResaleListing Hold a resale ticket for the signed-in buyer as a resale order (step 9)
+	// (POST /v1/shop/resale/{listingId}/hold)
+	HoldResaleListing(ctx context.Context, request HoldResaleListingRequestObject) (HoldResaleListingResponseObject, error)
 	// ListSavedCards The caller's provider-saved cards for one organiser
 	// (GET /v1/shop/saved-cards)
 	ListSavedCards(ctx context.Context, request ListSavedCardsRequestObject) (ListSavedCardsResponseObject, error)
@@ -8776,6 +11000,15 @@ type StrictServerInterface interface {
 	// ReleaseSquadSeat Give an unpaid seat back to stock at once; leader only
 	// (POST /v1/shop/squads/{squadId}/seats/{seatNo}/release)
 	ReleaseSquadSeat(ctx context.Context, request ReleaseSquadSeatRequestObject) (ReleaseSquadSeatResponseObject, error)
+	// GetMyWaitlist The caller's place on a product's waitlist (null when none)
+	// (GET /v1/shop/waitlist)
+	GetMyWaitlist(ctx context.Context, request GetMyWaitlistRequestObject) (GetMyWaitlistResponseObject, error)
+	// JoinWaitlist Join a sold-out product's waitlist with a simulated pre-authorisation (step 9)
+	// (POST /v1/shop/waitlist)
+	JoinWaitlist(ctx context.Context, request JoinWaitlistRequestObject) (JoinWaitlistResponseObject, error)
+	// LeaveWaitlist Leave a waitlist (the pre-authorisation is voided)
+	// (POST /v1/shop/waitlist/{entryId}/leave)
+	LeaveWaitlist(ctx context.Context, request LeaveWaitlistRequestObject) (LeaveWaitlistResponseObject, error)
 	// ListWallets The caller's EPS Wallet balances, one per organiser (simulated money)
 	// (GET /v1/shop/wallets)
 	ListWallets(ctx context.Context, request ListWalletsRequestObject) (ListWalletsResponseObject, error)
@@ -8803,6 +11036,12 @@ type StrictServerInterface interface {
 	// NameTicketLink Name a ticket through its order's signed link
 	// (PUT /v1/ticket-links/{linkToken}/tickets/{ticketId}/name)
 	NameTicketLink(ctx context.Context, request NameTicketLinkRequestObject) (NameTicketLinkResponseObject, error)
+	// GetTicketTransfer What a transfer link offers (event and product only; no one's personal data)
+	// (GET /v1/ticket-transfers/{transferToken})
+	GetTicketTransfer(ctx context.Context, request GetTicketTransferRequestObject) (GetTicketTransferResponseObject, error)
+	// AcceptTicketTransfer Accept a transfer (signed in); the ticket is reissued to the caller
+	// (POST /v1/ticket-transfers/{transferToken}/accept)
+	AcceptTicketTransfer(ctx context.Context, request AcceptTicketTransferRequestObject) (AcceptTicketTransferResponseObject, error)
 	// GetVersion Build and schema version of this service
 	// (GET /v1/version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -9104,6 +11343,157 @@ func (sh *strictHandler) PickMyTicketDay(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListMyTicket operation middleware
+func (sh *strictHandler) ListMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId) {
+	var request ListMyTicketRequestObject
+
+	request.TicketId = ticketId
+
+	var body ListMyTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyTicket(ctx, request.(ListMyTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyTicketResponseObject); ok {
+		if err := validResponse.VisitListMyTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DelistMyTicket operation middleware
+func (sh *strictHandler) DelistMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId) {
+	var request DelistMyTicketRequestObject
+
+	request.TicketId = ticketId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DelistMyTicket(ctx, request.(DelistMyTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DelistMyTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DelistMyTicketResponseObject); ok {
+		if err := validResponse.VisitDelistMyTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransferMyTicket operation middleware
+func (sh *strictHandler) TransferMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId) {
+	var request TransferMyTicketRequestObject
+
+	request.TicketId = ticketId
+
+	var body TransferMyTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TransferMyTicket(ctx, request.(TransferMyTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransferMyTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransferMyTicketResponseObject); ok {
+		if err := validResponse.VisitTransferMyTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelMyTransfer operation middleware
+func (sh *strictHandler) CancelMyTransfer(w http.ResponseWriter, r *http.Request, ticketId TicketId) {
+	var request CancelMyTransferRequestObject
+
+	request.TicketId = ticketId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelMyTransfer(ctx, request.(CancelMyTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelMyTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelMyTransferResponseObject); ok {
+		if err := validResponse.VisitCancelMyTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpgradeMyTicket operation middleware
+func (sh *strictHandler) UpgradeMyTicket(w http.ResponseWriter, r *http.Request, ticketId TicketId) {
+	var request UpgradeMyTicketRequestObject
+
+	request.TicketId = ticketId
+
+	var body UpgradeMyTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpgradeMyTicket(ctx, request.(UpgradeMyTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpgradeMyTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpgradeMyTicketResponseObject); ok {
+		if err := validResponse.VisitUpgradeMyTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyTrip operation middleware
 func (sh *strictHandler) GetMyTrip(w http.ResponseWriter, r *http.Request) {
 	var request GetMyTripRequestObject
@@ -9275,6 +11665,65 @@ func (sh *strictHandler) GetDoorSummary(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListLotteries operation middleware
+func (sh *strictHandler) ListLotteries(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request ListLotteriesRequestObject
+
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListLotteries(ctx, request.(ListLotteriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLotteries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLotteriesResponseObject); ok {
+		if err := validResponse.VisitListLotteriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateLottery operation middleware
+func (sh *strictHandler) CreateLottery(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request CreateLotteryRequestObject
+
+	request.EventId = eventId
+
+	var body CreateLotteryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateLottery(ctx, request.(CreateLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateLotteryResponseObject); ok {
+		if err := validResponse.VisitCreateLotteryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPoolUsage operation middleware
 func (sh *strictHandler) GetPoolUsage(w http.ResponseWriter, r *http.Request, eventId EventId) {
 	var request GetPoolUsageRequestObject
@@ -9294,6 +11743,32 @@ func (sh *strictHandler) GetPoolUsage(w http.ResponseWriter, r *http.Request, ev
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPoolUsageResponseObject); ok {
 		if err := validResponse.VisitGetPoolUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetResaleStats operation middleware
+func (sh *strictHandler) GetResaleStats(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request GetResaleStatsRequestObject
+
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetResaleStats(ctx, request.(GetResaleStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetResaleStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetResaleStatsResponseObject); ok {
+		if err := validResponse.VisitGetResaleStatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9380,6 +11855,84 @@ func (sh *strictHandler) ActivateSnapshot(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ActivateSnapshotResponseObject); ok {
 		if err := validResponse.VisitActivateSnapshotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DrawLottery operation middleware
+func (sh *strictHandler) DrawLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId) {
+	var request DrawLotteryRequestObject
+
+	request.LotteryId = lotteryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DrawLottery(ctx, request.(DrawLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DrawLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DrawLotteryResponseObject); ok {
+		if err := validResponse.VisitDrawLotteryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DrawNextLottery operation middleware
+func (sh *strictHandler) DrawNextLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId) {
+	var request DrawNextLotteryRequestObject
+
+	request.LotteryId = lotteryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DrawNextLottery(ctx, request.(DrawNextLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DrawNextLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DrawNextLotteryResponseObject); ok {
+		if err := validResponse.VisitDrawNextLotteryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndLottery operation middleware
+func (sh *strictHandler) EndLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId) {
+	var request EndLotteryRequestObject
+
+	request.LotteryId = lotteryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndLottery(ctx, request.(EndLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndLotteryResponseObject); ok {
+		if err := validResponse.VisitEndLotteryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9875,6 +12428,32 @@ func (sh *strictHandler) GetAvailability(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetResaleListings operation middleware
+func (sh *strictHandler) GetResaleListings(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request GetResaleListingsRequestObject
+
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetResaleListings(ctx, request.(GetResaleListingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetResaleListings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetResaleListingsResponseObject); ok {
+		if err := validResponse.VisitGetResaleListingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // JoinQueue operation middleware
 func (sh *strictHandler) JoinQueue(w http.ResponseWriter, r *http.Request, saleId SaleId, params JoinQueueParams) {
 	var request JoinQueueRequestObject
@@ -9960,6 +12539,126 @@ func (sh *strictHandler) ClaimOrders(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ClaimOrdersResponseObject); ok {
 		if err := validResponse.VisitClaimOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLottery operation middleware
+func (sh *strictHandler) GetLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId) {
+	var request GetLotteryRequestObject
+
+	request.LotteryId = lotteryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLottery(ctx, request.(GetLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLotteryResponseObject); ok {
+		if err := validResponse.VisitGetLotteryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BuyLottery operation middleware
+func (sh *strictHandler) BuyLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId, params BuyLotteryParams) {
+	var request BuyLotteryRequestObject
+
+	request.LotteryId = lotteryId
+	request.Params = params
+
+	var body BuyLotteryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BuyLottery(ctx, request.(BuyLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BuyLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BuyLotteryResponseObject); ok {
+		if err := validResponse.VisitBuyLotteryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLotteryOrder operation middleware
+func (sh *strictHandler) GetLotteryOrder(w http.ResponseWriter, r *http.Request, lotteryId LotteryId, params GetLotteryOrderParams) {
+	var request GetLotteryOrderRequestObject
+
+	request.LotteryId = lotteryId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLotteryOrder(ctx, request.(GetLotteryOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLotteryOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLotteryOrderResponseObject); ok {
+		if err := validResponse.VisitGetLotteryOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterLottery operation middleware
+func (sh *strictHandler) RegisterLottery(w http.ResponseWriter, r *http.Request, lotteryId LotteryId) {
+	var request RegisterLotteryRequestObject
+
+	request.LotteryId = lotteryId
+
+	var body RegisterLotteryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterLottery(ctx, request.(RegisterLotteryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterLottery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterLotteryResponseObject); ok {
+		if err := validResponse.VisitRegisterLotteryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10254,6 +12953,39 @@ func (sh *strictHandler) PayOrder(w http.ResponseWriter, r *http.Request, orderI
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PayOrderResponseObject); ok {
 		if err := validResponse.VisitPayOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HoldResaleListing operation middleware
+func (sh *strictHandler) HoldResaleListing(w http.ResponseWriter, r *http.Request, listingId ListingId) {
+	var request HoldResaleListingRequestObject
+
+	request.ListingId = listingId
+
+	var body HoldResaleListingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.HoldResaleListing(ctx, request.(HoldResaleListingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HoldResaleListing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HoldResaleListingResponseObject); ok {
+		if err := validResponse.VisitHoldResaleListingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10578,6 +13310,96 @@ func (sh *strictHandler) ReleaseSquadSeat(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetMyWaitlist operation middleware
+func (sh *strictHandler) GetMyWaitlist(w http.ResponseWriter, r *http.Request, params GetMyWaitlistParams) {
+	var request GetMyWaitlistRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyWaitlist(ctx, request.(GetMyWaitlistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyWaitlist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyWaitlistResponseObject); ok {
+		if err := validResponse.VisitGetMyWaitlistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinWaitlist operation middleware
+func (sh *strictHandler) JoinWaitlist(w http.ResponseWriter, r *http.Request) {
+	var request JoinWaitlistRequestObject
+
+	var body JoinWaitlistJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinWaitlist(ctx, request.(JoinWaitlistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinWaitlist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinWaitlistResponseObject); ok {
+		if err := validResponse.VisitJoinWaitlistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LeaveWaitlist operation middleware
+func (sh *strictHandler) LeaveWaitlist(w http.ResponseWriter, r *http.Request, entryId EntryId) {
+	var request LeaveWaitlistRequestObject
+
+	request.EntryId = entryId
+
+	var body LeaveWaitlistJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LeaveWaitlist(ctx, request.(LeaveWaitlistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LeaveWaitlist")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LeaveWaitlistResponseObject); ok {
+		if err := validResponse.VisitLeaveWaitlistResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListWallets operation middleware
 func (sh *strictHandler) ListWallets(w http.ResponseWriter, r *http.Request) {
 	var request ListWalletsRequestObject
@@ -10828,6 +13650,58 @@ func (sh *strictHandler) NameTicketLink(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetTicketTransfer operation middleware
+func (sh *strictHandler) GetTicketTransfer(w http.ResponseWriter, r *http.Request, transferToken TransferToken) {
+	var request GetTicketTransferRequestObject
+
+	request.TransferToken = transferToken
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTicketTransfer(ctx, request.(GetTicketTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTicketTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTicketTransferResponseObject); ok {
+		if err := validResponse.VisitGetTicketTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptTicketTransfer operation middleware
+func (sh *strictHandler) AcceptTicketTransfer(w http.ResponseWriter, r *http.Request, transferToken TransferToken) {
+	var request AcceptTicketTransferRequestObject
+
+	request.TransferToken = transferToken
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptTicketTransfer(ctx, request.(AcceptTicketTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptTicketTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptTicketTransferResponseObject); ok {
+		if err := validResponse.VisitAcceptTicketTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetVersion operation middleware
 func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	var request GetVersionRequestObject
@@ -10881,279 +13755,344 @@ func (sh *strictHandler) GetWhoami(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"/w==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

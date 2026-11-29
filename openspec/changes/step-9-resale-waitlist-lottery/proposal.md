@@ -12,10 +12,10 @@ NIBIRU's tickets are named and cannot be transferred or resold (teardown section
 
 ## What Changes
 
-- Organisers set a resale policy per event (on or off, opening date, published resale fee). Fans list a ticket at no more than its face value, or transfer it free to a friend; on a sale or transfer the old generation is revoked and the new holder gets a new code and personalises it again. The seller is paid out to their EPS Wallet (simulated).
-- A waitlist per sold-out product: the fan pre-authorises a card (simulated); a returned ticket or a resale listing goes automatically to the first person, and on failure to the next.
-- Lottery sale moments: registration in a window, one entry per person, a verifiable random draw, single-use access codes for winners.
-- Upgrades: an Upgrade button on a ticket that charges the difference plus the organiser's upgrade fee and reissues the ticket as the better product.
+- Organisers set a resale policy per event (on or off, opening, closing before the start, published resale fee). Fans list a ticket at no more than its face value (the ticket is paused while listed, so it is never both usable and sold), or transfer it free to a signed-in friend by link or email; on a sale or transfer the old generation is revoked and the new holder gets a new code and personalises it again. The seller is paid out to their EPS Wallet (simulated), in the same transaction.
+- A waitlist per sold-out product: the fan pre-authorises a card (simulated) for a window they agree to; a resale listing of that product goes automatically to the first person who can pay it, and on a failed capture to the next.
+- Lottery sale moments: registration in a window, one entry per person (account and verified email), a verifiable random draw, single-use access codes for winners, and Draw next for codes that expire unused.
+- Upgrades: an Upgrade button on a ticket that charges the difference plus the organiser's upgrade fee and reissues the ticket as the better product, returning the original unit to sale.
 
 ## Capabilities
 
@@ -30,7 +30,7 @@ NIBIRU's tickets are named and cannot be transferred or resold (teardown section
 
 ## Impact
 
-- **Go (services/):** `resale`, `waitlist`, `lottery` and `upgrade` packages in the core API; allocation and draw jobs in the worker; sales-schema tables (resale policies, listings, transfers, waitlist entries, lottery moments, registrations, access codes) under row-level security; outbox events `resale.listed`, `resale.sold`, `ticket.transferred`, `waitlist.allocated`, `lottery.drawn`, `ticket.upgraded`.
+- **Go (services/):** `resale`, `waitlist`, `lottery` and `upgrade` packages; resale and upgrade orders completed inside `checkout.Complete`; a lottery access gate in the checkout; the waitlist allocator in the worker; sales-schema tables (listings, transfers, waitlist entries, lottery moments and registrations) under row-level security; outbox events `resale.listed`, `resale.sold`, `ticket.transferred`, `lottery.drawn`, `ticket.upgraded`.
 - **Fake providers (cmd/fakepsp):** an authorise / capture / void path for waitlist pre-authorisations (simulated, no card data).
-- **Next.js (apps/web):** resale and transfer actions on the live ticket, a resale section on the storefront product, waitlist join and leave, lottery registration and the organiser's draw screen, the upgrade dialog; organiser settings for resale, lottery and upgrade paths in EPS Studio; RO and EN.
+- **Next.js (apps/web):** resale, transfer and upgrade actions on the live ticket, the transfer accept page, a resale section and the waitlist on the storefront product, the lottery page, Studio's resale and upgrade settings and Lottery tab; RO and EN. The resale policy and upgrade paths are compiled into the sale snapshot (control migration 00012).
 - **Contract:** new paths in `api/openapi.yaml`.

@@ -141,6 +141,10 @@ func main() {
 			// squad at once after a payment, this is the backstop and the deadline clock.
 			squadSvc := wire.Squads(sweep.Checkout.Pool, rdb, sweep.Checkout, nil, log)
 			go (&squad.Sweeper{Svc: squadSvc, Log: log}).Run(lctx, 2*time.Second)
+			// Step 9: the waitlist's allocator (listings the waitlist has first call on, places whose
+			// window ended, interrupted allocations, voids) every 2 s, with caps per person as in the
+			// core; the resale close sweep, lottery sealing and upgrade-return retries.
+			wire.Step9Loops(lctx, sweep.Checkout, sweep.Payments, rdb, snaps, log)
 			cleaner := &simulation.Cleaner{Pool: pool, Redis: rdb, Sales: salesSvc, Log: log}
 			go every(lctx, 30*time.Second, func() {
 				if _, err := cleaner.RunOnce(lctx); err != nil {

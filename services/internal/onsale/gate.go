@@ -442,3 +442,34 @@ func (g *Gate) OTPNeeded(ctx context.Context, o *checkout.Order) bool {
 	sale, err := g.saleOf(ctx, o)
 	return err == nil && sale != nil && o.OTPRequired && sale.Settings.OTPOn && o.OTPVerified == nil
 }
+
+// CapForOne checks one more ticket for a person outside a sale moment's pass (step 9: a resale
+// buy, a waitlist allocation, a lottery registration): the cap is the stricter of every live sale
+// moment's cap per person and the snapshot's per-account maximum (0 and nothing recorded when
+// neither applies). It returns the cap identity hashes the order records, so payment checks the
+// cap ledger again, the cap and how many the person may still buy, and refuses a person already at
+// the cap.
+func (g *Gate) CapForOne(ctx context.Context, org, event string, b checkout.Buyer, maxPerAccount int) (string, int, int, error) {
+	capN := maxPerAccount
+	list, err := g.Sales.Live(ctx, org, event)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	for _, s := range list {
+		if c := s.Settings.CapPerPerson; c > 0 && (capN <= 0 || c < capN) {
+			capN = c
+		}
+	}
+	ids := g.IdentitiesOf(org, b)
+	if capN <= 0 {
+		return strings.Join(ids, ","), 0, 0, nil
+	}
+	paid, err := g.PaidTickets(ctx, org, event, b, ids)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if paid+1 > capN {
+		return "", 0, 0, capReached(capN, max(0, capN-paid))
+	}
+	return strings.Join(ids, ","), capN, capN - paid, nil
+}

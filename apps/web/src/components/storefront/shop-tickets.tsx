@@ -28,6 +28,7 @@ import { fromPriceAt, instalmentsAt, priceAt } from "@/lib/storefront/sale-view"
 import type { Locale } from "@/lib/storefront/schema";
 import { AllInPrice, Money, PriceNotes, money, shopDate } from "./all-in-price";
 import { useAvailability, useNow } from "./availability";
+import { ResaleOffers, Waitlist } from "./resale-offers";
 
 type Props = { event: ShopEvent; labels: ShopLabels; locale: Locale; base: string; showPerks: boolean };
 
@@ -180,6 +181,20 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                   </select>
                 </label>
               )}
+              {a?.lotteryId && (
+                <p className="text-sm" data-testid="lottery-held" data-lottery={a.lotteryId}>
+                  <span className="font-semibold">{labels.lotteryShopNote}</span> ·{" "}
+                  <a className="underline" href={`${base}/lottery?id=${a.lotteryId}`} data-testid="lottery-link">
+                    {labels.lotteryShopRegister}
+                  </a>
+                </p>
+              )}
+              {event.sale?.resale && p.type !== "add_on" && (
+                <ResaleOffers event={event} product={p} instance={inst} soldOut={status === "sold_out"} labels={labels} locale={locale} base={base} />
+              )}
+              {status === "sold_out" && event.sale?.resale && p.type !== "add_on" && (
+                <Waitlist event={event} product={p} instance={inst} priceMinor={price.allInMinor} labels={labels} locale={locale} />
+              )}
               <div className="flex items-center gap-3">
                 <button type="button" className={stepBtn} aria-label={fill(labels.removeOne, { product: name })} disabled={qty === 0} onClick={() => setLines(removeOne(lines, p.id, inst))} data-testid="minus">
                   −
@@ -191,7 +206,7 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
                   type="button"
                   className={stepBtn}
                   aria-label={fill(labels.addOne, { product: name })}
-                  disabled={paused || (blocked !== null && blocked !== "limit" && blocked !== "account_limit")}
+                  disabled={paused || !!a?.lotteryId || (blocked !== null && blocked !== "limit" && blocked !== "account_limit")}
                   onClick={() => {
                     if (blocked === "limit" || blocked === "account_limit") setLimitHit(p.id);
                     else {

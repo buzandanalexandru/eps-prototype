@@ -1,7 +1,7 @@
 // Sale-snapshots spec: compiling at publish, design-only publishes, restores, pool instances, the
 // precomputed amounts, concurrent publishes, and the shared schema for every seeded event.
 import { expect, it, describe } from "vitest";
-import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools, setSquad } from "@/lib/catalogue/domain";
+import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools, setResale, setSquad, setUpgrades } from "@/lib/catalogue/domain";
 import { zonedToUtc, dateRange } from "@/lib/catalogue/time";
 import { compileTerms, slotStarts } from "@/lib/snapshot/compile";
 import { compileExtras, snapshotHook, noSalesBeforeFirstPublish, type CompiledEvent } from "@/lib/snapshot/publish";
@@ -102,6 +102,28 @@ describeDb("sale snapshot compiler", () => {
     const { _version: _v, ...doc } = v3; // eslint-disable-line @typescript-eslint/no-unused-vars
     expect(validateSnapshot(doc)).toBeNull();
     await expect(tx(o.scope, (c) => setSquad(c, o.f.ev.id, { enabled: true, windowMinutes: 5 }))).rejects.toThrow();
+  });
+
+  // Step 9: the resale policy and the upgrade paths are sale terms, in the snapshot after a publish
+  // (closing at the start less the closing minutes); off by default, with no upgrade paths.
+  it("resale policy and upgrade paths are in the snapshot, changed only by a publish", async () => {
+    const o = await shopOrganiser();
+    await publish(o, 1);
+    const v1 = await liveSnapshot(o, o.f.ev.id);
+    expect(v1.rules.resale).toBeUndefined();
+    expect(v1.rules.upgrades).toBeUndefined();
+    const products = v1.products.map((p) => p.productId);
+    await tx(o.scope, (c) => setResale(c, o.f.ev.id, { enabled: true, closeMinutes: 120, feeMinor: 1500 }));
+    if (products.length > 1) await tx(o.scope, (c) => setUpgrades(c, o.f.ev.id, [{ fromProductId: products[0], toProductId: products[1], feeMinor: 2000 }]));
+    expect((await liveSnapshot(o, o.f.ev.id)).rules.resale).toBeUndefined();
+    await publish(o, 1);
+    const v2 = await liveSnapshot(o, o.f.ev.id);
+    expect(v2.rules.resale).toEqual({ enabled: true, closesAt: new Date(Date.parse(v2.event.startsAt) - 120 * 60_000).toISOString(), feeMinor: 1500 });
+    if (products.length > 1) expect(v2.rules.upgrades).toEqual([{ fromProductId: products[0], toProductId: products[1], feeMinor: 2000 }]);
+    const { _version: _v, ...doc } = v2; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(validateSnapshot(doc)).toBeNull();
+    await expect(tx(o.scope, (c) => setUpgrades(c, o.f.ev.id, [{ fromProductId: products[0], toProductId: products[0], feeMinor: 0 }]))).rejects.toThrow();
+    await expect(tx(o.scope, (c) => setResale(c, o.f.ev.id, { enabled: true, closeMinutes: -1, feeMinor: 0 }))).rejects.toThrow();
   });
 
   it("an event the shop no longer sells goes off sale: no live version, nothing for the core or the shop", async () => {

@@ -121,6 +121,13 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
   const pools: SnapshotPool[] = [...g.pools]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((pool) => ({ poolId: pool.id, name: pool.name, scope: pool.scope, instances: poolInstances(g, pool) }));
+  // Upgrade paths between products this snapshot sells (a path to or from a product not in it is
+  // left out), in a fixed order.
+  const sold = new Set(products.map((p) => p.productId));
+  const upgrades = (Array.isArray(ev.upgrade_paths) ? ev.upgrade_paths : [])
+    .filter((u) => sold.has(u.fromProductId) && sold.has(u.toProductId) && u.fromProductId !== u.toProductId)
+    .map((u) => ({ fromProductId: u.fromProductId, toProductId: u.toProductId, feeMinor: Number(u.feeMinor) }))
+    .sort((a, b) => a.fromProductId.localeCompare(b.fromProductId) || a.toProductId.localeCompare(b.toProductId));
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     organiserId: x.organiserId,
@@ -152,6 +159,18 @@ export function compileTerms(g: EventGraph, x: CompileExtras): SaleTerms {
       checkoutQuestions: { afterContact: [...x.checkoutQuestions.afterContact], consents: [...x.checkoutQuestions.consents] },
       // Step 8: only when switched on, so events without squad buy keep their terms (no new version).
       ...(ev.squad_enabled ? { squad: { enabled: true, windowMinutes: ev.squad_window_minutes ?? 30 } } : {}),
+      // Step 9: only when switched on (or when paths exist), so other events keep their terms.
+      ...(ev.resale_enabled
+        ? {
+            resale: {
+              enabled: true,
+              ...(ev.resale_opens_at ? { opensAt: new Date(ev.resale_opens_at).toISOString() } : {}),
+              closesAt: new Date(ev.starts_at.getTime() - (ev.resale_close_minutes ?? 120) * 60_000).toISOString(),
+              feeMinor: Number(ev.resale_fee_minor ?? 0),
+            },
+          }
+        : {}),
+      ...(upgrades.length ? { upgrades } : {}),
     },
     pools,
     products,

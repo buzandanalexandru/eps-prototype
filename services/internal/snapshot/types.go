@@ -135,6 +135,79 @@ type Rules struct {
 	} `json:"checkoutQuestions"`
 	// Squad is squad buy's switch and window (step 8): nil when the organiser left it off.
 	Squad *SquadRule `json:"squad,omitempty"`
+	// Resale is the event's resale policy (step 9): nil when resale is off.
+	Resale *ResaleRule `json:"resale,omitempty"`
+	// Upgrades are the published upgrade paths between the event's products (step 9).
+	Upgrades []UpgradePath `json:"upgrades,omitempty"`
+}
+
+// ResaleRule is face-value resale and transfers on one event (step 9, design D2): listing and
+// transfer are possible from OpensAt (or at once) until ClosesAt; FeeMinor is the published resale
+// fee per ticket, taken from the seller's payout.
+type ResaleRule struct {
+	Enabled  bool    `json:"enabled"`
+	OpensAt  *string `json:"opensAt,omitempty"`
+	ClosesAt string  `json:"closesAt"`
+	FeeMinor int64   `json:"feeMinor"`
+}
+
+// UpgradePath lets a ticket of one product become another of the same event (step 9, design D9)
+// for the difference in all-in price plus the published fee.
+type UpgradePath struct {
+	FromProductID string `json:"fromProductId"`
+	ToProductID   string `json:"toProductId"`
+	FeeMinor      int64  `json:"feeMinor"`
+}
+
+// OnSaleAt reports whether a product's own sales window (salesFrom, salesUntil) includes t.
+func (p *Product) OnSaleAt(t time.Time) bool {
+	if from, ok := parseTime(p.SalesFrom); ok && t.Before(from) {
+		return false
+	}
+	if until, ok := parseTime(p.SalesUntil); ok && !t.Before(until) {
+		return false
+	}
+	return true
+}
+
+// UpgradesCloseAt is when upgrades close (step 9 review 28): with resale, as resale and transfers
+// close; otherwise two hours before the event starts. Zero when unknown.
+func (s *Snapshot) UpgradesCloseAt() time.Time {
+	if r := s.Rules.Resale; r != nil {
+		if c, ok := parseTime(&r.ClosesAt); ok {
+			return c
+		}
+	}
+	if st, ok := parseTime(&s.Event.StartsAt); ok {
+		return st.Add(-2 * time.Hour)
+	}
+	return time.Time{}
+}
+
+// Open reports whether listing and transfers are possible at t, and the closing time.
+func (r *ResaleRule) Open(t time.Time) (bool, time.Time) {
+	if r == nil || !r.Enabled {
+		return false, time.Time{}
+	}
+	closes, ok := parseTime(&r.ClosesAt)
+	if !ok {
+		return false, time.Time{}
+	}
+	if from, ok := parseTime(r.OpensAt); ok && t.Before(from) {
+		return false, closes
+	}
+	return t.Before(closes), closes
+}
+
+// UpgradeFrom lists the published upgrade paths from a product.
+func (s *Snapshot) UpgradeFrom(productID string) []UpgradePath {
+	var out []UpgradePath
+	for _, u := range s.Rules.Upgrades {
+		if u.FromProductID == productID && u.ToProductID != productID {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // SquadRule is squad buy on one event (step 8): on or off, and how long a started squad holds its

@@ -21,6 +21,9 @@ export type SampleEvent = {
   /** Every date from `from` to `to`, with the same hours. */
   days: { from: string; to: string; opens: string; closes: string };
   rules?: RulesInput;
+  /** Step 9: face-value resale and transfers (fee per ticket in minor units), and upgrade paths [from, to, fee]. */
+  resale?: { closeMinutes: number; feeMinor: number };
+  upgrades?: [string, string, number][];
   lineup?: { day: string; artist: string; stage: string; starts: string }[];
   pools: (PoolInput & { key: string })[];
   products: SampleProduct[];

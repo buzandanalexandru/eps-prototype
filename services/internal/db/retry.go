@@ -36,7 +36,8 @@ func IsLockConflict(err error) bool {
 // Retry runs f up to attempts times while it fails with a lock conflict, waiting base, 2·base,
 // 4·base ... (with up to 50% jitter) between tries. Any other error, or success, returns at once.
 // A migration that failed rolled back as a whole (goose runs each one in a transaction), so it is
-// safe to run again.
+// safe to run again; the few marked NO TRANSACTION (concurrent index builds) are written so every
+// statement can be re-run.
 func Retry(ctx context.Context, attempts int, base time.Duration, onRetry func(try int, err error, wait time.Duration), f func() error) error {
 	if attempts < 1 {
 		attempts = 1

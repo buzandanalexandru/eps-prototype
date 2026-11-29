@@ -10,7 +10,7 @@ import { getAppPool } from "../db/pool";
 import { coreBaseUrl } from "../core/url";
 import { withTx } from "../db/tx";
 
-export type CoreAnswer<T> = { ok: true; data: T } | { ok: false; status: number; code: string };
+export type CoreAnswer<T> = { ok: true; data: T } | { ok: false; status: number; code: string; reason?: string };
 
 export async function fanCore<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<CoreAnswer<T>> {
   const base = coreBaseUrl();
@@ -30,7 +30,8 @@ export async function fanCore<T>(method: "GET" | "POST" | "PUT", path: string, b
     });
     const json = await res.json().catch(() => null);
     if (res.ok) return { ok: true, data: json as T };
-    return { ok: false, status: res.status, code: (json && typeof json.code === "string" && json.code) || "EPS-UNAVAILABLE" };
+    const reason = json && json.data && typeof json.data.reason === "string" ? (json.data.reason as string) : undefined;
+    return { ok: false, status: res.status, code: (json && typeof json.code === "string" && json.code) || "EPS-UNAVAILABLE", reason };
   } catch {
     return { ok: false, status: 503, code: "EPS-UNAVAILABLE" };
   }

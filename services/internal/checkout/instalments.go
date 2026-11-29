@@ -41,7 +41,9 @@ func (s *Service) Offer(ctx context.Context, o *Order) (*Offer, error) {
 
 // OfferFor is Offer on a known snapshot and time.
 func OfferFor(snap *snapshot.Snapshot, o *Order, now time.Time) *Offer {
-	if len(o.Lines) == 0 {
+	// Step 9 review 1: resale and upgrade orders are paid in one payment (their completion needs
+	// the whole amount; a deposit would reissue the ticket for part of the price).
+	if len(o.Lines) == 0 || (o.Kind != "" && o.Kind != KindSale) {
 		return nil
 	}
 	var deposit int64

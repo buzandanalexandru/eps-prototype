@@ -36,6 +36,8 @@ type CreateRequest struct {
 	Version int    `json:"version"`
 	Items   []Item `json:"items"`
 	Locale  string `json:"locale"`
+	// AccessCode is a lottery winner's code (step 9), never stored with the request.
+	AccessCode string `json:"-"`
 }
 
 var holdsCreated = metrics.NewCounter("eps_holds_created_total", "Holds taken for new orders.")
@@ -146,7 +148,7 @@ func (s *Service) ProductSold(ctx context.Context, org, eventID string) (map[str
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select l.product_id::text, sum(l.qty)::bigint from sales.order_lines l
 			join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
-			where o.event_id = $1 and o.state in ('paid', 'issued') group by l.product_id`, eventID)
+			where o.event_id = $1 and o.state in ('paid', 'issued') and o.kind <> 'resale' group by l.product_id`, eventID)
 		if err != nil {
 			return err
 		}
@@ -162,6 +164,23 @@ func (s *Service) ProductSold(ctx context.Context, org, eventID string) (map[str
 		return rows.Err()
 	})
 	return out, err
+}
+
+// CurrentStep is a product's price step now, with the real units sold for a ladder by sales (as a
+// hold prices it; step 9 review 8: upgrades, waitlist pre-authorisations and lottery prices).
+func (s *Service) CurrentStep(ctx context.Context, live *snapshot.Snapshot, p *snapshot.Product, now time.Time) (snapshot.PriceStep, error) {
+	if p == nil || len(p.PriceSteps) == 0 {
+		return snapshot.PriceStep{}, errors.New("checkout: product has no price")
+	}
+	var sold int64
+	if ladderBySold(live) {
+		m, err := s.ProductSold(ctx, live.OrganiserID, live.EventID)
+		if err != nil {
+			return snapshot.PriceStep{}, err
+		}
+		sold = m[p.ProductID]
+	}
+	return p.PriceSteps[snapshot.ActiveStep(p.PriceSteps, now, sold)], nil
 }
 
 // stored is what an idempotency record keeps for order creation.
@@ -437,7 +456,15 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		o.BuyerEmail = &e
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		return InsertOrderTx(ctx, tx, o, "hold")
+		if err := InsertOrderTx(ctx, tx, o, "hold"); err != nil {
+			return err
+		}
+		// Step 9: a product a lottery holds is sold only with a winner's access code, checked and
+		// bound in this transaction (a code holds one live order at a time).
+		if s.Access != nil {
+			return s.Access.CheckTx(ctx, tx, req.EventID, b, lines, req.AccessCode, o.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		_, _ = s.Inv.Release(context.WithoutCancel(ctx), org, req.EventID, id)
@@ -487,17 +514,22 @@ func productDrawing(s *snapshot.Snapshot, products []string, instance string) st
 // order.held event inside tx. The order carries its own inventory hold (o.HoldRef) and deadlines.
 func InsertOrderTx(ctx context.Context, tx pgx.Tx, o *Order, reason string) error {
 	dj, _ := json.Marshal(o.Draws)
+	kind := o.Kind
+	if kind == "" {
+		kind = KindSale
+		o.Kind = kind
+	}
 	base := o.HoldBaseExpiresAt
 	if base.IsZero() {
 		base = o.HoldExpiresAt
 	}
 	if _, err := tx.Exec(ctx, `insert into sales.orders (id, organiser_id, event_id, snapshot_version, buyer_kind, buyer_id, buyer_email, locale, currency, state,
 		total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, created_at,
-		sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id, squad_id, buyer_name, details_given)
-		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)`,
+		sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id, squad_id, buyer_name, details_given, kind, ticket_id, listing_id)
+		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)`,
 		o.ID, o.OrganiserID, o.EventID, o.SnapshotVersion, o.BuyerKind, o.BuyerID, o.BuyerEmail, o.Locale, o.Currency, o.TotalMinor, o.FaceMinor, o.FanFeeMinor, o.OrganiserNetMinor,
 		dj, o.HoldExpiresAt, base, o.HoldRef, o.CreatedAt,
-		o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID, o.SquadID, o.BuyerName, o.DetailsGiven); err != nil {
+		o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID, o.SquadID, o.BuyerName, o.DetailsGiven, kind, o.TicketID, o.ListingID); err != nil {
 		return err
 	}
 	for _, l := range o.Lines {
@@ -536,7 +568,7 @@ func TicketsOfTx(ctx context.Context, tx pgx.Tx, eventID, buyer string, live *sn
 	}
 	var n, seats, claimedIn, claimedOut int
 	if err := tx.QueryRow(ctx, `select coalesce(sum(l.qty), 0) from sales.order_lines l join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
-		where o.event_id = $1 and o.buyer_id = $2 and o.state in ('held', 'paying', 'payment_failed', 'paid', 'issued') and not (l.product_id::text = any($3))`,
+		where o.event_id = $1 and o.buyer_id = $2 and o.state in ('held', 'paying', 'payment_failed', 'paid', 'issued') and not (l.product_id::text = any($3)) and o.kind <> 'upgrade'`,
 		eventID, buyer, addOns).Scan(&n); err != nil {
 		return 0, err
 	}
@@ -592,6 +624,7 @@ func (s *Service) rebuild(ctx context.Context, org, eventID string) error {
 	used := map[string]int64{}
 	sold := map[string]int64{}
 	var holds []Hold
+	var returns []string
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select hold_ref, state, draws, hold_expires_at from sales.orders
 			where event_id = $1 and state in ('held', 'paying', 'payment_failed', 'paid', 'issued')`, eventID)
@@ -618,12 +651,45 @@ func (s *Service) rebuild(ctx context.Context, org, eventID string) error {
 				holds = append(holds, Hold{OrganiserID: org, EventID: eventID, ID: ref, Draws: d, Deadline: dl})
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Step 9 review 28: upgrades whose original unit is not marked returned yet. These counts
+		// already free it (the paid transaction took it off its order), so they are marked
+		// returned after the rebuild.
+		rows.Close()
+		r2, err := tx.Query(ctx, "select order_id::text from sales.upgrade_returns where event_id = $1 and returned_at is null", eventID)
+		if err != nil {
+			return err
+		}
+		defer r2.Close()
+		for r2.Next() {
+			var id string
+			if err := r2.Scan(&id); err != nil {
+				return err
+			}
+			returns = append(returns, id)
+		}
+		return r2.Err()
 	})
 	if err != nil {
 		return err
 	}
-	return s.Inv.Rebuild(ctx, org, eventID, used, sold, holds)
+	if err := s.Inv.Rebuild(ctx, org, eventID, used, sold, holds); err != nil {
+		return err
+	}
+	if ur, ok := s.Inv.(UnitReturner); ok && len(returns) > 0 {
+		for _, id := range returns {
+			if err := ur.MarkReturned(ctx, org, eventID, "up-"+id); err != nil {
+				return err
+			}
+		}
+		return db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "update sales.upgrade_returns set returned_at = now() where order_id = any($1::uuid[]) and returned_at is null", returns)
+			return err
+		})
+	}
+	return nil
 }
 
 func parseTS(v *string) (time.Time, bool) {
@@ -656,4 +722,10 @@ func ladderBySold(s *snapshot.Snapshot) bool {
 		}
 	}
 	return false
+}
+
+// DrawsOf is the pool instances one unit of a product draws on for a day or slot (step 9: the
+// waitlist's sold-out check and upgrades).
+func DrawsOf(s *snapshot.Snapshot, p *snapshot.Product, instance string) ([]string, error) {
+	return drawsOf(s, p, instance)
 }

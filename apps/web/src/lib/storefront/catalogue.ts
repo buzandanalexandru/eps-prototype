@@ -58,6 +58,8 @@ export type ShopEvent = {
     maxPerAccount: number | null;
     /** Squad buy (step 8): on with this window in minutes, or null when off. */
     squad?: { windowMinutes: number } | null;
+    /** Step 9: face-value resale and the waitlist (sold-out products), when the organiser has them on. */
+    resale?: { feeMinor: number; closesAt: string } | null;
     pools: { poolId: string; scope: "event" | "day" | "slot"; capacity: number }[];
     /** When the page was rendered (cached pages show it until the browser works out the present). */
     renderedAt: string;

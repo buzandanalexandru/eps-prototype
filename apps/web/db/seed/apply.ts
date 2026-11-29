@@ -22,6 +22,8 @@ import {
   setLadder,
   setProductPools,
   setRules,
+  setResale,
+  setUpgrades,
   updateEvent,
   updatePool,
   updateProduct,
@@ -229,6 +231,13 @@ async function applyCatalogue(c: pg.ClientBase, o: SampleOrganiser, opts: { now:
       }
       await setInstalmentPlan(c, pid, stored, opts.now);
     }
+    // Step 9: resale on (closing 2 hours before the start, a published fee) and upgrade paths.
+    await setResale(c, eid, e.resale ? { enabled: true, closeMinutes: e.resale.closeMinutes, feeMinor: e.resale.feeMinor } : { enabled: false });
+    await setUpgrades(
+      c,
+      eid,
+      (e.upgrades ?? []).map(([from, to, fee]) => ({ fromProductId: productIds.get(from)!, toProductId: productIds.get(to)!, feeMinor: fee })),
+    );
     const g = await loadEventGraph(c, eid);
     events.push({ key: e.key, id: eid, problems: eventReadiness(g!, opts.now) });
   }
@@ -287,6 +296,9 @@ export async function applySeed(
     }
     out.push(
       await withTx(pool, { organiserId: id }, async (c) => {
+        // Two seed runs of one organiser at once (CI runs test files in parallel) take turns, so
+        // their event and storefront updates never wait on each other in a cycle.
+        await c.query("select pg_advisory_xact_lock(hashtext('eps-seed:' || $1::text))", [id]);
         const r = await applyCatalogue(c, o, { now, userId });
         const notReady = r.events.filter((e) => e.problems.length);
         if (notReady.length) {

@@ -25,6 +25,14 @@ const ROUTES: { method: string; path: RegExp }[] = [
   { method: "POST", path: new RegExp(`^squads/${UUID}/seats/([2-9]|10)/(link|release|cover|give)$`) },
   { method: "GET", path: /^squad-links\/[A-Za-z0-9_-]{22}$/ },
   { method: "POST", path: /^squad-links\/[A-Za-z0-9_-]{22}\/(join|claim)$/ },
+  // Resale, the waitlist and lotteries (step 9).
+  { method: "POST", path: new RegExp(`^resale/${UUID}/hold$`) },
+  { method: "GET", path: /^waitlist$/ },
+  { method: "POST", path: /^waitlist$/ },
+  { method: "POST", path: new RegExp(`^waitlist/${UUID}/leave$`) },
+  { method: "GET", path: new RegExp(`^lotteries/${UUID}$`) },
+  { method: "GET", path: new RegExp(`^lotteries/${UUID}/order$`) },
+  { method: "POST", path: new RegExp(`^lotteries/${UUID}/(register|buy)$`) },
 ];
 
 // The waiting room (step 5) is the gateway's, not the core's.
@@ -46,10 +54,13 @@ export function isQueueRoute(method: string, path: string): boolean {
 /** The query parameters the core reads (everything else is dropped). */
 export function forwardQuery(search: URLSearchParams): string {
   const out = new URLSearchParams();
-  for (const k of ["organiserId", "currency", "v"]) {
+  for (const k of ["organiserId", "currency", "v", "eventId", "productId"]) {
     const v = search.get(k);
     if (v && /^[A-Za-z0-9-]{1,64}$/.test(v)) out.set(k, v);
   }
+  // A day or slot (the waitlist of a day ticket): YYYY-MM-DD[THH:MM].
+  const inst = search.get("instance");
+  if (inst && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(inst)) out.set("instance", inst);
   const s = out.toString();
   return s ? `?${s}` : "";
 }

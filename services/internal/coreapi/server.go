@@ -45,6 +45,8 @@ type Server struct {
 	Tickets *Tickets
 	// Squad buy (step 8): nil without a database.
 	Squads *squad.Service
+	// Resale, transfers, waitlists, lotteries and upgrades (step 9): nil without a database.
+	Resale *Resale
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -183,6 +185,7 @@ func NewHandler(s *Server, o Options) (http.Handler, error) {
 		httpx.WithRecover(o.Log),
 		httpx.WithAccessLog(o.Log, s.Service),
 		o.CORS.Middleware,
+		withConnAddr,
 		auth.Middleware(o.Verifier, o.Log),
 		simGuard,
 		validator,

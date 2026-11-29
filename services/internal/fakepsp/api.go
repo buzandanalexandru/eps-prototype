@@ -61,6 +61,7 @@ func (p *Provider) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/charges/{id}/challenge", p.api(p.challengeAPI))
 	mux.HandleFunc("POST /v1/refunds", p.api(p.refund))
 	mux.HandleFunc("DELETE /v1/payment-methods/{token}", p.api(p.revoke))
+	p.authRoutes(mux)
 	mux.HandleFunc("GET /admin/knobs", p.admin(p.getKnobs))
 	mux.HandleFunc("PUT /admin/knobs", p.admin(p.putKnobs))
 	mux.HandleFunc("GET /admin/stats", p.admin(func(w http.ResponseWriter, r *http.Request) { httpx.WriteJSON(w, http.StatusOK, p.Stats()) }))

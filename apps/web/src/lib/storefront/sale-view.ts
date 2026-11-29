@@ -16,6 +16,8 @@ export type Availability = {
   opensAt?: string;
   /** Sold out for now but held, not sold (step 5): some may come back. */
   allHeld?: boolean;
+  /** Step 9: the lottery holding the product (sold only to its winners; the card links to it). */
+  lotteryId?: string;
 };
 
 /** The step in force at `now` by date (a sales ladder stays on its first step until the core says otherwise). */

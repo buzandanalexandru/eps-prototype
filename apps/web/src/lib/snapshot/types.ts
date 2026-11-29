@@ -106,6 +106,10 @@ export type SaleSnapshot = {
     checkoutQuestions: { afterContact: string[]; consents: string[] };
     /** Squad buy (step 8): present only when switched on; the window a started squad holds its seats. */
     squad?: { enabled: boolean; windowMinutes: number };
+    /** Face-value resale and transfers (step 9): present only when switched on. */
+    resale?: { enabled: boolean; opensAt?: string; closesAt: string; feeMinor: number };
+    /** Upgrade paths between products of the event (step 9): present only when there are any. */
+    upgrades?: { fromProductId: string; toProductId: string; feeMinor: number }[];
   };
   pools: SnapshotPool[];
   products: SnapshotProduct[];

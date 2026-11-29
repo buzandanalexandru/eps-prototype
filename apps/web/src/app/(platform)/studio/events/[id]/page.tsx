@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { lt } from "@/lib/studio/text";
 import { listVenues, loadEventGraph } from "@/lib/catalogue/domain";
 import { groupLineup } from "@/lib/catalogue/lineup";
 import { eventReadiness } from "@/lib/catalogue/readiness";
@@ -25,7 +26,14 @@ import {
   setEventFeePolicyAction,
   setRulesAction,
   setSquadAction,
+  setResaleAction,
+  addUpgradeAction,
+  removeUpgradeAction,
 } from "../../actions";
+import { toLocalInput } from "@/lib/catalogue/time";
+import { organiserCore } from "@/lib/checkout/studio-core";
+import type { components } from "@/lib/core/schema";
+import { formatMoney, type Currency } from "@/lib/pricing/money";
 
 export const metadata = { title: "Event" };
 
@@ -35,6 +43,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const s = await requireStudio();
   const t = await getTranslations("events");
   const tf = await getTranslations("fees");
+  const locale = await getLocale();
   const data = await studioTx(s, async (c) => {
     const g = await loadEventGraph(c, id);
     if (!g) return null;
@@ -48,6 +57,11 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const owner = s.active.role === "owner";
   const defaultOffset = nextYearOffset(ev.starts_at, ev.timezone);
   const many = g.days.length > 14;
+  // Review 15: the event's resale, transfer, waitlist and upgrade figures (when resale or upgrades are on).
+  const stats =
+    ev.resale_enabled || (Array.isArray(ev.upgrade_paths) && ev.upgrade_paths.length > 0)
+      ? await organiserCore<components["schemas"]["ResaleStats"]>("GET", `/v1/organiser/events/${id}/resale-stats`)
+      : null;
   return (
     <section className="space-y-6">
       <EventNav g={g} current="details" />
@@ -217,6 +231,117 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </Label>
           </div>
           <Hint>{t("squadPublishHint")}</Hint>
+        </ActionForm>
+      </Card>
+
+      <Card id="resale">
+        <h2 className="font-semibold">{t("resaleTitle")}</h2>
+        <Hint>{t("resaleHint")}</Hint>
+        <p className="text-sm" data-testid="resale-summary">
+          {ev.resale_enabled ? t("resaleOn", { minutes: ev.resale_close_minutes, fee: (Number(ev.resale_fee_minor) / 100).toFixed(2) }) : t("resaleOff")}
+        </p>
+        <ActionForm action={setResaleAction.bind(null, ev.id, ev.timezone)} submit={t("saveResale")} testId="resale-form">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Check name="resaleEnabled" label={t("resaleEnabled")} defaultChecked={ev.resale_enabled} data-testid="resale-enabled" />
+            <Label>
+              {t("resaleOpensAt")}
+              <Input type="datetime-local" name="resaleOpensAt" defaultValue={ev.resale_opens_at ? toLocalInput(new Date(ev.resale_opens_at), ev.timezone) : ""} />
+              <FieldError name="opensAt" />
+            </Label>
+            <Label>
+              {t("resaleCloseMinutes")}
+              <Input name="resaleCloseMinutes" inputMode="numeric" defaultValue={ev.resale_close_minutes} data-testid="resale-close" />
+              <FieldError name="closeMinutes" />
+            </Label>
+            <Label>
+              {t("resaleFee")}
+              <Input name="resaleFee" inputMode="decimal" defaultValue={(Number(ev.resale_fee_minor) / 100).toFixed(2)} data-testid="resale-fee" />
+              <FieldError name="feeMinor" />
+            </Label>
+          </div>
+          <Hint>{t("resalePublishHint")}</Hint>
+        </ActionForm>
+      </Card>
+
+      {stats && (
+        <Card id="resale-stats">
+          <h2 className="font-semibold">{t("statsTitle")}</h2>
+          {stats.ok ? (
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3" data-testid="resale-stats">
+              {(
+                [
+                  ["statsListed", String(stats.data.listed)],
+                  ["statsSold", String(stats.data.sold)],
+                  ["statsPayouts", formatMoney(stats.data.payoutsMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                  ["statsFees", formatMoney(stats.data.feesMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                  ["statsTransfers", `${stats.data.transfers} (+${stats.data.pendingTransfers})`],
+                  ["statsWaiting", String(stats.data.waiting)],
+                  ["statsAllocated", String(stats.data.allocated)],
+                  ["statsFailedCaptures", String(stats.data.failedCaptures)],
+                  ["statsUpgrades", String(stats.data.upgrades)],
+                  ["statsUpgradeRevenue", formatMoney(stats.data.upgradeRevenueMinor, stats.data.currency as Currency, locale === "en" ? "en" : "ro")],
+                ] as const
+              ).map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-muted-foreground">{t(k)}</dt>
+                  <dd className="font-semibold" data-testid={k}>
+                    {v}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <Hint>{t("statsUnavailable")}</Hint>
+          )}
+        </Card>
+      )}
+
+      <Card id="upgrades">
+        <h2 className="font-semibold">{t("upgradesTitle")}</h2>
+        <Hint>{t("upgradesHint")}</Hint>
+        <ul className="space-y-2" data-testid="upgrade-paths">
+          {(ev.upgrade_paths ?? []).map((u) => {
+            const name = (id: string) => {
+              const p = g.products.find((x) => x.id === id);
+              return p ? lt(p.name, locale) || p.id : id;
+            };
+            return (
+              <li key={`${u.fromProductId}>${u.toProductId}`} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="upgrade-path">
+                <span>{t("upgradePath", { from: name(u.fromProductId), to: name(u.toProductId), fee: (u.feeMinor / 100).toFixed(2) })}</span>
+                <ActionForm action={removeUpgradeAction.bind(null, ev.id, u.fromProductId, u.toProductId)} submit={t("removeUpgrade")} variant="outline" />
+              </li>
+            );
+          })}
+          {(ev.upgrade_paths ?? []).length === 0 && <li className="text-sm text-muted-foreground">{t("noUpgrades")}</li>}
+        </ul>
+        <ActionForm action={addUpgradeAction.bind(null, ev.id)} submit={t("addUpgrade")} testId="upgrade-form">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Label>
+              {t("upgradeFrom")}
+              <Select name="upgradeFrom" data-testid="upgrade-from">
+                {g.products.filter((p) => p.type !== "add_on").map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {lt(p.name, locale) || p.id}
+                  </option>
+                ))}
+              </Select>
+            </Label>
+            <Label>
+              {t("upgradeTo")}
+              <Select name="upgradeTo" data-testid="upgrade-to">
+                {g.products.filter((p) => p.type !== "add_on").map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {lt(p.name, locale) || p.id}
+                  </option>
+                ))}
+              </Select>
+            </Label>
+            <Label>
+              {t("upgradeFee")}
+              <Input name="upgradeFee" inputMode="decimal" defaultValue="0" data-testid="upgrade-fee" />
+            </Label>
+          </div>
+          <FieldError name="form" />
         </ActionForm>
       </Card>
 

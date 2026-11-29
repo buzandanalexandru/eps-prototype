@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { EventGraph } from "@/lib/catalogue/domain";
 import { lt } from "@/lib/studio/text";
 
-export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" | "door" }) {
+export async function EventNav({ g, current }: { g: EventGraph; current: "details" | "products" | "pools" | "sales" | "door" | "lottery" }) {
   const t = await getTranslations("events");
   const td = await getTranslations("door");
   const locale = await getLocale();
@@ -13,6 +13,7 @@ export async function EventNav({ g, current }: { g: EventGraph; current: "detail
     ["products", `${base}/products`, t("tabs.products")],
     ["pools", `${base}/pools`, t("tabs.pools")],
     ["sales", `${base}/sales`, t("tabs.sales")],
+    ["lottery", `${base}/lottery`, t("tabs.lottery")],
   ] as const;
   return (
     <div className="space-y-2">

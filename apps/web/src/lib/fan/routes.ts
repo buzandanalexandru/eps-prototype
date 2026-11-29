@@ -14,6 +14,10 @@ export const FAN_ROUTES: Route[] = [
   { method: "GET", path: new RegExp(`^me/tickets/${UUID}/codes$`), token: "account" },
   { method: "PUT", path: new RegExp(`^me/tickets/${UUID}/name$`), token: "account" },
   { method: "POST", path: new RegExp(`^me/tickets/${UUID}/(check-in|pick-day)$`), token: "account" },
+  // Step 9: resale, transfers and upgrades of the holder's ticket; a transfer link and its accept.
+  { method: "POST", path: new RegExp(`^me/tickets/${UUID}/(resale|resale/withdraw|transfer|transfer/cancel|upgrade)$`), token: "account" },
+  { method: "GET", path: /^ticket-transfers\/[A-Za-z0-9_-]{22}$/, token: "none" },
+  { method: "POST", path: /^ticket-transfers\/[A-Za-z0-9_-]{22}\/accept$/, token: "account" },
   { method: "GET", path: new RegExp(`^ticket-links/${LINK}$`), token: "none" },
   { method: "GET", path: new RegExp(`^ticket-links/${LINK}/tickets/${UUID}/codes$`), token: "none" },
   { method: "PUT", path: new RegExp(`^ticket-links/${LINK}/tickets/${UUID}/name$`), token: "none" },

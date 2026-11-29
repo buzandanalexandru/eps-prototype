@@ -94,7 +94,10 @@ func TestReviewWalletPayAtTheDeadline(t *testing.T) {
 		var wg sync.WaitGroup
 		var payErr, settleErr error
 		wg.Add(2)
-		go func() { defer wg.Done(); _, payErr = ws.PayOrder(context.Background(), friend, o, "wallet-key-"+o.ID[:8]) }()
+		go func() {
+			defer wg.Done()
+			_, payErr = ws.PayOrder(context.Background(), friend, o, "wallet-key-"+o.ID[:8])
+		}()
 		go func() {
 			defer wg.Done()
 			settleErr = r.svc.Settle(context.Background(), r.sale.Org, c.Squad.ID)
@@ -129,7 +132,10 @@ func TestReviewLateSuccessVersusJoin(t *testing.T) {
 			defer wg.Done()
 			out, payErr = r.env.Svc.Complete(context.Background(), r.sale.Org, a.OrderID, "late-"+a.OrderID[:8], "late", nil)
 		}()
-		go func() { defer wg.Done(); _, joinErr = r.svc.Join(context.Background(), salestest.Buyer(), link, "c", "B") }()
+		go func() {
+			defer wg.Done()
+			_, joinErr = r.svc.Join(context.Background(), salestest.Buyer(), link, "c", "B")
+		}()
 		wg.Wait()
 		if payErr != nil || isDeadlock(joinErr) {
 			t.Fatalf("round %d: pay %v join %v", i, payErr, joinErr)

@@ -11,6 +11,7 @@ import { fmtDate, fmtDay } from "@/lib/trip/format";
 import { headerAction, nextAction, timeline, type NextAction, type TicketItem, type Trip, type TripEvent } from "@/lib/trip/timeline";
 import { pollTrip } from "@/lib/trip/poll";
 import { call } from "./api";
+import { formatMoney, type Currency } from "@/lib/pricing";
 
 const FALLBACK: BrandLook = { brandId: "", slug: "", name: "", primary: "#1f2937", onPrimary: "#ffffff", surface: "#ffffff", onSurface: "#111827", logo: null };
 
@@ -31,6 +32,7 @@ export function actionLabel(t: ReturnType<typeof useTranslations>, a: NextAction
 }
 
 function stateLabel(t: ReturnType<typeof useTranslations>, i: TicketItem): string {
+  if (i.state === "suspended" && i.resale?.listing) return t("stateListed");
   if (i.state === "suspended") return t("stateSuspended");
   if (i.state === "cancelled") return t("stateCancelled");
   if (i.named && i.needsName) return t("stateNeedsName");
@@ -92,6 +94,25 @@ export function TripWallet({ initial, looks, locale, unreachable }: { initial: T
       {groups.map(({ event, items }) => (
         <EventGroup key={event.eventId} event={event} items={items} look={looks[event.brandId] ?? FALLBACK} locale={locale} now={now} />
       ))}
+      {(trip.moved ?? []).length > 0 && (
+        <section className="space-y-2 rounded-2xl border p-4" data-testid="trip-moved">
+          <h2 className="font-semibold">{t("movedTitle")}</h2>
+          <ul className="divide-y">
+            {(trip.moved ?? []).map((m) => (
+              <li key={m.ticketId + m.at} className="py-2 text-sm" data-testid="moved-ticket" data-reason={m.reason}>
+                <p className="font-semibold break-words">
+                  {m.productName[locale] || m.productName.en} · {m.eventName[locale] || m.eventName.en}
+                </p>
+                <p>
+                  {m.reason === "sold" && m.payoutMinor != null
+                    ? t("movedSold", { price: formatMoney(m.priceMinor ?? m.payoutMinor, m.currency as Currency, locale), payout: formatMoney(m.payoutMinor, m.currency as Currency, locale) })
+                    : t("movedTransferred")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
