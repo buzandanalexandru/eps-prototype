@@ -35,14 +35,14 @@ export function bucharestInput(minutes: number): string {
 export async function publishedEvent(page: Page) {
   await setLocale(page, "en");
   await signInFreshUser(page);
-  const { brandSlug } = await onboard(page, { brand: "On-sale Test" });
+  const { brandSlug, brandUrl } = await onboard(page, { brand: "On-sale Test" });
   const eventSlug = uniqueSlug("drop");
   const { eventUrl } = await createSellableEvent(page, eventSlug);
   await openBuilder(page);
   await page.getByTestId("tab-publish").click();
   await page.getByTestId("publish").click();
   await expect(page.getByTestId("publish-message")).toHaveText("Version 1 is live.");
-  return { brandSlug, eventSlug, eventUrl };
+  return { brandSlug, eventSlug, eventUrl, brandUrl };
 }
 
 /** Fills a sale form (new or existing) with the options given. */

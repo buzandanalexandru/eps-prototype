@@ -33,6 +33,8 @@ tags:
     description: Squad buy (step 8).
   - name: resale
     description: Face-value resale, transfers, waitlists, lotteries and upgrades (step 9).
+  - name: growth
+    description: Sales figures, promoters and codes, audience and webhooks (step 10).
 paths:
   /healthz:
     get:
@@ -2004,8 +2006,459 @@ paths:
                 $ref: "#/components/schemas/Lottery"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/shop/codes/check:
+    post:
+      operationId: checkPromoCode
+      summary: Check a promo, influencer or access code for a shop's cart (step 10)
+      description: |
+        The discount per unit of each product at each price step (so the cart shows the all-in price
+        the hold will charge), the shop an access code opens and the hidden products it unlocks
+        (public terms only). Wrong codes are counted per connection and session; after 10 in 10
+        minutes every code check and hold with a code is refused (429 EPS-CODE-RATE). The hold checks
+        the code again.
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/Session"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeCheckRequest"
+      responses:
+        "200":
+          description: The code's terms for this event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/sales-summary:
+    get:
+      operationId: getSalesSummary
+      summary: An event's sales figures by product, day, shop and promoter (owner, admin, finance, staff)
+      description: |
+        From the sales roll-up (paid and issued orders; refunds and cancelled plans taken out again):
+        orders, tickets, gross (all-in paid), platform fee (recorded on each order at sale time) and
+        net in minor units of the event's currency; days in Europe/Bucharest. New-ticket sales,
+        upgrades and resale are separate lines. Simulated (rehearsal) sales only with simulated=true,
+        and then also as their own subtotal. Other order states as counts.
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: simulated
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/payouts:
+    get:
+      operationId: listPayouts
+      summary: The organiser's simulated weekly payouts (owner, admin, finance)
+      tags: [growth]
+      responses:
+        "200":
+          description: Weekly net revenue with a scheduled or paid (simulated) status. No money moves.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/promoters:
+    get:
+      operationId: listPromoters
+      summary: An event's promoters with their codes, links, figures and commission (owner, admin, finance, staff)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Promoters and every code of the event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createPromoter
+      summary: Add a promoter, influencer or partner to an event (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPromoter"
+      responses:
+        "201":
+          description: The new promoter's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/codes:
+    post:
+      operationId: createPromoCode
+      summary: Add a promo, influencer or access code to an event (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPromoCode"
+      responses:
+        "201":
+          description: The new code's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/codes/{codeId}/disable:
+    post:
+      operationId: disablePromoCode
+      summary: Stop a code (owner, admin); holds already made keep their price
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/CodeId"
+      responses:
+        "200":
+          description: Stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/promoters/{promoterId}/links:
+    post:
+      operationId: createPromoLink
+      summary: Add a tracked link for a promoter, to the event or one of its shops (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/PromoterId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPromoLink"
+      responses:
+        "201":
+          description: The link and its ref slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/promoters/{promoterId}/mark-paid:
+    post:
+      operationId: markPromoterPaid
+      summary: Record that the commission owed to a promoter was paid outside EPS (owner, admin, finance); no money moves
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/PromoterId"
+      responses:
+        "200":
+          description: The amount recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/promoters/{promoterId}/stats-link:
+    post:
+      operationId: createPromoterStatsLink
+      summary: Make a new read-only stats link for a promoter (owner, admin); the token is in the answer once
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/PromoterId"
+      responses:
+        "200":
+          description: The link's token (any earlier link is revoked).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/events/{eventId}/promoters/{promoterId}/stats-link/revoke:
+    post:
+      operationId: revokePromoterStatsLink
+      summary: Revoke a promoter's stats link (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/PromoterId"
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/public/promoter-stats/{statsToken}:
+    get:
+      operationId: getPromoterStats
+      summary: One promoter's own codes, links and sales, by their read-only link (public)
+      tags: [public]
+      security: []
+      parameters:
+        - name: statsToken
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{22}$"
+      responses:
+        "200":
+          description: The promoter's figures only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/audience:
+    get:
+      operationId: listAudience
+      summary: A page of the organiser's buyers with their marketing consent (owner, admin)
+      tags: [growth]
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [consenting, all]
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: Buyers in email order and the next page's cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/audience/exports:
+    get:
+      operationId: listAudienceExports
+      summary: The organiser's last audited export pages (owner, admin)
+      tags: [growth]
+      responses:
+        "200":
+          description: Who exported what, and when.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: exportAudience
+      summary: One audited page (2,000 buyers at most) of the audience export (consenting buyers by owner or admin; every buyer by the owner only)
+      tags: [growth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AudienceExportRequest"
+      responses:
+        "200":
+          description: The page's buyers and the next page's cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: The organiser's webhook endpoints with their recent deliveries (owner, admin)
+      tags: [growth]
+      responses:
+        "200":
+          description: Endpoints (never their secrets) and the event types offered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWebhook
+      summary: Add an HTTPS webhook endpoint (owner, admin); its signing secret is in the answer once
+      description: Refused (422 EPS-WEBHOOK-TARGET) for http:// or an address that resolves to a private, loopback, link-local or reserved IP; the same check runs before every delivery.
+      tags: [growth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewWebhook"
+      responses:
+        "201":
+          description: The endpoint and its secret (shown once).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhooks/{endpointId}:
+    delete:
+      operationId: deleteWebhook
+      summary: Remove a webhook endpoint and its log (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhooks/{endpointId}/rotate:
+    post:
+      operationId: rotateWebhookSecret
+      summary: Give an endpoint a new secret (shown once); the previous one also signs for 24 hours (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+      responses:
+        "200":
+          description: The new secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhooks/{endpointId}/state:
+    post:
+      operationId: setWebhookState
+      summary: Turn an endpoint on or off (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active:
+                  type: boolean
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhooks/{endpointId}/test:
+    post:
+      operationId: testWebhook
+      summary: Send a test.ping event to an endpoint (owner, admin)
+      tags: [growth]
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+      responses:
+        "200":
+          description: The test delivery's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organiser/webhook-deliveries/{deliveryId}/redeliver:
+    post:
+      operationId: redeliverWebhook
+      summary: Send a delivery again with the same event id (owner, admin)
+      tags: [growth]
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthAnswer"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
+    CodeId:
+      name: codeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PromoterId:
+      name: promoterId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EndpointId:
+      name: endpointId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ListingId:
       name: listingId
       in: path
@@ -2205,6 +2658,122 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    GrowthAnswer:
+      type: object
+      description: A step 10 answer (sales summary, promoters, audience, webhooks); its fields are described by the operation.
+      additionalProperties: true
+    CodeCheckRequest:
+      type: object
+      required: [eventId, code]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+    NewPromoter:
+      type: object
+      required: [name, kind, commissionBps]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          type: string
+          enum: [influencer, promoter, partner]
+        commissionBps:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          description: Commission on attributed net revenue, in basis points (1000 = 10%).
+    NewPromoCode:
+      type: object
+      required: [code, kind]
+      properties:
+        code:
+          type: string
+          minLength: 5
+          maxLength: 32
+          description: 5 to 32 letters, digits, - or _; case-insensitive and unique per event.
+        kind:
+          type: string
+          enum: [discount, access]
+        promoterId:
+          type: string
+          format: uuid
+        percentBps:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: An amount off each eligible unit.
+        productIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        shop:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
+          description: An access code's shop.
+        unlockProductIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        maxUses:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    NewPromoLink:
+      type: object
+      properties:
+        shop:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
+    AudienceExportRequest:
+      type: object
+      required: [scope, page]
+      properties:
+        scope:
+          type: string
+          enum: [consenting, all]
+        after:
+          type: string
+          maxLength: 200
+        page:
+          type: integer
+          minimum: 1
+          maximum: 10000
+    NewWebhook:
+      type: object
+      required: [url, eventTypes]
+      properties:
+        url:
+          type: string
+          minLength: 8
+          maxLength: 500
+        eventTypes:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            enum: [order.paid, order.issued, order.expired, order.refunded, order.cancelled]
     ListTicketRequest:
       type: object
       required: [priceMinor]
@@ -3403,6 +3972,18 @@ components:
           type: integer
           minimum: 60
           maximum: 600
+        refs:
+          type: array
+          maxItems: 5
+          description: Tracked links' refs (step 10); a share of the virtual fans arrives through them, so the promoter leaderboard moves with the run.
+          items:
+            type: string
+            pattern: "^[a-z0-9]{8,24}$"
+        refShare:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The share of fans who arrive through refs (default 0.5).
     SimulationRun:
       type: object
       required: [id, saleId, eventId, state, knobs, createdAt]
@@ -3761,6 +4342,18 @@ components:
               instance:
                 type: string
                 description: The day (YYYY-MM-DD) or slot start (YYYY-MM-DDTHH:MM) for day and slot products.
+        shop:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
+          description: The event's shop the fan buys in (step 10); omitted for the main shop. The order records it.
+        promoCode:
+          type: string
+          maxLength: 40
+          description: A promo, influencer or access code (step 10), checked at hold time; the discount is in the order's all-in total.
+        ref:
+          type: string
+          maxLength: 40
+          description: The tracked link's ref the fan arrived through (step 10, last click in 7 days); a promoter's code wins over it.
     OrderDetails:
       type: object
       required: [name, email]
@@ -3971,6 +4564,8 @@ components:
         unitFaceMinor:
           $ref: "#/components/schemas/Money"
         unitFanFeeMinor:
+          $ref: "#/components/schemas/Money"
+        unitDiscountMinor:
           $ref: "#/components/schemas/Money"
     L10n:
       type: object
@@ -4373,6 +4968,11 @@ components:
         rehearsal:
           type: boolean
           description: A rehearsal order (step 6, simulated fans; kept out of reports).
+        channel:
+          type: string
+          description: The event's shop the order was sold in (step 10); absent for the main shop.
+        discountMinor:
+          $ref: "#/components/schemas/Money"
         id:
           type: string
           format: uuid

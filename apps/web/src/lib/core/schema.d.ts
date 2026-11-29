@@ -1634,10 +1634,405 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shop/codes/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a promo, influencer or access code for a shop's cart (step 10)
+         * @description The discount per unit of each product at each price step (so the cart shows the all-in price
+         *     the hold will charge), the shop an access code opens and the hidden products it unlocks
+         *     (public terms only). Wrong codes are counted per connection and session; after 10 in 10
+         *     minutes every code check and hold with a code is refused (429 EPS-CODE-RATE). The hold checks
+         *     the code again.
+         */
+        post: operations["checkPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/sales-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An event's sales figures by product, day, shop and promoter (owner, admin, finance, staff)
+         * @description From the sales roll-up (paid and issued orders; refunds and cancelled plans taken out again):
+         *     orders, tickets, gross (all-in paid), platform fee (recorded on each order at sale time) and
+         *     net in minor units of the event's currency; days in Europe/Bucharest. New-ticket sales,
+         *     upgrades and resale are separate lines. Simulated (rehearsal) sales only with simulated=true,
+         *     and then also as their own subtotal. Other order states as counts.
+         */
+        get: operations["getSalesSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organiser's simulated weekly payouts (owner, admin, finance) */
+        get: operations["listPayouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/promoters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An event's promoters with their codes, links, figures and commission (owner, admin, finance, staff) */
+        get: operations["listPromoters"];
+        put?: never;
+        /** Add a promoter, influencer or partner to an event (owner, admin) */
+        post: operations["createPromoter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a promo, influencer or access code to an event (owner, admin) */
+        post: operations["createPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/codes/{codeId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a code (owner, admin); holds already made keep their price */
+        post: operations["disablePromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/promoters/{promoterId}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a tracked link for a promoter, to the event or one of its shops (owner, admin) */
+        post: operations["createPromoLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/promoters/{promoterId}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the commission owed to a promoter was paid outside EPS (owner, admin, finance); no money moves */
+        post: operations["markPromoterPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/promoters/{promoterId}/stats-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a new read-only stats link for a promoter (owner, admin); the token is in the answer once */
+        post: operations["createPromoterStatsLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/events/{eventId}/promoters/{promoterId}/stats-link/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a promoter's stats link (owner, admin) */
+        post: operations["revokePromoterStatsLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/promoter-stats/{statsToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One promoter's own codes, links and sales, by their read-only link (public) */
+        get: operations["getPromoterStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the organiser's buyers with their marketing consent (owner, admin) */
+        get: operations["listAudience"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/audience/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organiser's last audited export pages (owner, admin) */
+        get: operations["listAudienceExports"];
+        put?: never;
+        /** One audited page (2,000 buyers at most) of the audience export (consenting buyers by owner or admin; every buyer by the owner only) */
+        post: operations["exportAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organiser's webhook endpoints with their recent deliveries (owner, admin) */
+        get: operations["listWebhooks"];
+        put?: never;
+        /**
+         * Add an HTTPS webhook endpoint (owner, admin); its signing secret is in the answer once
+         * @description Refused (422 EPS-WEBHOOK-TARGET) for http:// or an address that resolves to a private, loopback, link-local or reserved IP; the same check runs before every delivery.
+         */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhooks/{endpointId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a webhook endpoint and its log (owner, admin) */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhooks/{endpointId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an endpoint a new secret (shown once); the previous one also signs for 24 hours (owner, admin) */
+        post: operations["rotateWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhooks/{endpointId}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn an endpoint on or off (owner, admin) */
+        post: operations["setWebhookState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhooks/{endpointId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test.ping event to an endpoint (owner, admin) */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organiser/webhook-deliveries/{deliveryId}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a delivery again with the same event id (owner, admin) */
+        post: operations["redeliverWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A step 10 answer (sales summary, promoters, audience, webhooks); its fields are described by the operation. */
+        GrowthAnswer: {
+            [key: string]: unknown;
+        };
+        CodeCheckRequest: {
+            /** Format: uuid */
+            eventId: string;
+            code: string;
+        };
+        NewPromoter: {
+            name: string;
+            /** @enum {string} */
+            kind: "influencer" | "promoter" | "partner";
+            /** @description Commission on attributed net revenue, in basis points (1000 = 10%). */
+            commissionBps: number;
+        };
+        NewPromoCode: {
+            /** @description 5 to 32 letters, digits, - or _; case-insensitive and unique per event. */
+            code: string;
+            /** @enum {string} */
+            kind: "discount" | "access";
+            /** Format: uuid */
+            promoterId?: string;
+            percentBps?: number;
+            /**
+             * Format: int64
+             * @description An amount off each eligible unit.
+             */
+            amountMinor?: number;
+            productIds?: string[];
+            /** @description An access code's shop. */
+            shop?: string;
+            unlockProductIds?: string[];
+            maxUses?: number;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+        };
+        NewPromoLink: {
+            shop?: string;
+        };
+        AudienceExportRequest: {
+            /** @enum {string} */
+            scope: "consenting" | "all";
+            after?: string;
+            page: number;
+        };
+        NewWebhook: {
+            url: string;
+            eventTypes: ("order.paid" | "order.issued" | "order.expired" | "order.refunded" | "order.cancelled")[];
+        };
         ListTicketRequest: {
             /** Format: int64 */
             priceMinor: number;
@@ -2265,6 +2660,10 @@ export interface components {
                 failureRate?: number;
             };
             durationSeconds?: number;
+            /** @description Tracked links' refs (step 10); a share of the virtual fans arrives through them, so the promoter leaderboard moves with the run. */
+            refs?: string[];
+            /** @description The share of fans who arrive through refs (default 0.5). */
+            refShare?: number;
         };
         SimulationRun: {
             /** Format: uuid */
@@ -2484,6 +2883,12 @@ export interface components {
                 /** @description The day (YYYY-MM-DD) or slot start (YYYY-MM-DDTHH:MM) for day and slot products. */
                 instance?: string;
             }[];
+            /** @description The event's shop the fan buys in (step 10); omitted for the main shop. The order records it. */
+            shop?: string;
+            /** @description A promo, influencer or access code (step 10), checked at hold time; the discount is in the order's all-in total. */
+            promoCode?: string;
+            /** @description The tracked link's ref the fan arrived through (step 10, last click in 7 days); a promoter's code wins over it. */
+            ref?: string;
         };
         OrderDetails: {
             name: string;
@@ -2595,6 +3000,7 @@ export interface components {
             unitAllInMinor: components["schemas"]["Money"];
             unitFaceMinor?: components["schemas"]["Money"];
             unitFanFeeMinor?: components["schemas"]["Money"];
+            unitDiscountMinor?: components["schemas"]["Money"];
         };
         L10n: {
             ro: string;
@@ -2811,6 +3217,9 @@ export interface components {
             ticketId?: string;
             /** @description A rehearsal order (step 6, simulated fans; kept out of reports). */
             rehearsal?: boolean;
+            /** @description The event's shop the order was sold in (step 10); absent for the main shop. */
+            channel?: string;
+            discountMinor?: components["schemas"]["Money"];
             /** Format: uuid */
             id: string;
             organiserId: string;
@@ -2912,6 +3321,9 @@ export interface components {
         };
     };
     parameters: {
+        CodeId: string;
+        PromoterId: string;
+        EndpointId: string;
         ListingId: string;
         LotteryId: string;
         EntryId: string;
@@ -5336,6 +5748,541 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lottery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkPromoCode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The browser's session secret the pass is bound to. */
+                "X-EPS-Session"?: components["parameters"]["Session"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The code's terms for this event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSalesSummary: {
+        parameters: {
+            query?: {
+                simulated?: boolean;
+            };
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPayouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Weekly net revenue with a scheduled or paid (simulated) status. No money moves. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPromoters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Promoters and every code of the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPromoter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPromoter"];
+            };
+        };
+        responses: {
+            /** @description The new promoter's id. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPromoCode"];
+            };
+        };
+        responses: {
+            /** @description The new code's id. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    disablePromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                codeId: components["parameters"]["CodeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPromoLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                promoterId: components["parameters"]["PromoterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPromoLink"];
+            };
+        };
+        responses: {
+            /** @description The link and its ref slug. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    markPromoterPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                promoterId: components["parameters"]["PromoterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The amount recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPromoterStatsLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                promoterId: components["parameters"]["PromoterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link's token (any earlier link is revoked). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokePromoterStatsLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+                promoterId: components["parameters"]["PromoterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPromoterStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statsToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promoter's figures only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAudience: {
+        parameters: {
+            query?: {
+                scope?: "consenting" | "all";
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Buyers in email order and the next page's cursor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAudienceExports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who exported what, and when. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The page's buyers and the next page's cursor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Endpoints (never their secrets) and the event types offered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewWebhook"];
+            };
+        };
+        responses: {
+            /** @description The endpoint and its secret (shown once). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpointId: components["parameters"]["EndpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpointId: components["parameters"]["EndpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setWebhookState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpointId: components["parameters"]["EndpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    active: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpointId: components["parameters"]["EndpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The test delivery's id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    redeliverWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthAnswer"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -253,6 +253,10 @@ func (s *Service) eraseIn(ctx context.Context, tx pgx.Tx, org, sub, email string
 			and not exists (select 1 from sales.squad_seats s where s.organiser_id = c.organiser_id and s.order_id = c.order_id and s.claimed_by is not null and s.claimed_by <> $2)`, orders, sub); err != nil {
 			return err
 		}
+		// Step 10: the consents they gave go too (the audience never lists them again).
+		if _, err := tx.Exec(ctx, "delete from sales.order_consents where order_id = any($1::uuid[])", orders); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `update sales.orders set buyer_id = 'erased:' || id::text, buyer_email = null, buyer_name = null, answers = '{}'::jsonb,
 			cap_identity = null, updated_at = now() where id = any($1::uuid[])`, orders)
 		if err != nil {

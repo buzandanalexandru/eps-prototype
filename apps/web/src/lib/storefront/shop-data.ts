@@ -18,5 +18,6 @@ export const getPublishedShop = shopLoader(nextCache, (k) => withTx(getAppPool()
 
 /** After a publish: the next request to any of the brand's shop addresses renders the new version. */
 export function revalidateShop(tags: string[]): void {
-  for (const t of tags) revalidateTag(t, { expire: 0 });
+  // Step 10: the marketplace lists published events, so any publish refreshes it too.
+  for (const t of [...tags, "marketplace"]) revalidateTag(t, { expire: 0 });
 }

@@ -39,6 +39,9 @@ import {
   squadSchema,
   resaleSchema,
   upgradesSchema,
+  shopsSchema,
+  type ShopRow,
+  type ShopsInput,
   type ResaleInput,
   type UpgradesInput,
 } from "./schema";
@@ -130,12 +133,14 @@ export type EventRow = {
   resale_close_minutes: number;
   resale_fee_minor: string | number;
   upgrade_paths: UpgradePathRow[];
+  /** Step 10: the event's extra shops (B11), compiled into rules.shops at publish. */
+  shops: ShopRow[];
 };
 
 export type UpgradePathRow = { fromProductId: string; toProductId: string; feeMinor: number };
 
 const EVENT_COLS =
-  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes, squad_enabled, squad_window_minutes, resale_enabled, resale_opens_at, resale_close_minutes, resale_fee_minor, upgrade_paths";
+  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes, squad_enabled, squad_window_minutes, resale_enabled, resale_opens_at, resale_close_minutes, resale_fee_minor, upgrade_paths, shops";
 
 export async function createEvent(c: ClientBase, raw: EventInput, fixedId?: string): Promise<EventRow> {
   const e = eventSchema.parse(raw);
@@ -235,6 +240,20 @@ export async function setUpgrades(c: ClientBase, eventId: string, raw: UpgradesI
     if (found.rows.length !== ids.length) throw new DomainError("upgrade_product_invalid");
   }
   const res = await c.query("update control.events set upgrade_paths = $2::jsonb, updated_at = now() where id = $1", [eventId, JSON.stringify(paths)]);
+  if (!res.rowCount) throw new DomainError("not_found");
+}
+
+/** The event's extra shops (step 10): visible products of the event only (a hidden product's id is
+ * never published; access codes unlock hidden products instead). */
+export async function setShops(c: ClientBase, eventId: string, raw: ShopsInput): Promise<void> {
+  requireUuid(eventId);
+  const shops = shopsSchema.parse(raw);
+  const ids = [...new Set(shops.flatMap((s) => s.productIds))];
+  if (ids.length) {
+    const found = await c.query<{ id: string }>("select id::text from control.products where event_id = $1 and id = any($2::uuid[]) and visible", [eventId, ids]);
+    if (found.rows.length !== ids.length) throw new DomainError("shop_product_invalid");
+  }
+  const res = await c.query("update control.events set shops = $2::jsonb, updated_at = now() where id = $1", [eventId, JSON.stringify(shops)]);
   if (!res.rowCount) throw new DomainError("not_found");
 }
 

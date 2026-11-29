@@ -65,6 +65,7 @@ export function shopEventFromSnapshot(snap: SaleSnapshot, map: string | null, re
     days: snap.event.days,
     lineup: snap.event.lineup,
     products,
+    shops: (snap.rules.shops ?? []).map((x) => ({ slug: x.slug, name: x.name, accessCode: x.accessCode })),
     sale: {
       snapshotId: snap.snapshotId,
       version: snap.version,
@@ -75,4 +76,15 @@ export function shopEventFromSnapshot(snap: SaleSnapshot, map: string | null, re
       renderedAt: renderedAt.toISOString(),
     },
   };
+}
+
+/**
+ * The event as one of its extra shops sells it (step 10): only the shop's products, with the shop
+ * named. Null when the event has no such shop.
+ */
+export function shopEventForChannel(ev: ShopEvent, snap: SaleSnapshot, slug: string): ShopEvent | null {
+  const sh = (snap.rules.shops ?? []).find((x) => x.slug === slug);
+  if (!sh) return null;
+  const ids = new Set(sh.productIds);
+  return { ...ev, products: ev.products.filter((p) => ids.has(p.id)), channel: { slug: sh.slug, name: sh.name, accessCode: sh.accessCode } };
 }

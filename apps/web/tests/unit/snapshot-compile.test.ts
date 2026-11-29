@@ -1,7 +1,7 @@
 // Sale-snapshots spec: compiling at publish, design-only publishes, restores, pool instances, the
 // precomputed amounts, concurrent publishes, and the shared schema for every seeded event.
 import { expect, it, describe } from "vitest";
-import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools, setResale, setSquad, setUpgrades } from "@/lib/catalogue/domain";
+import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools, setResale, setShops, setSquad, setUpgrades } from "@/lib/catalogue/domain";
 import { zonedToUtc, dateRange } from "@/lib/catalogue/time";
 import { compileTerms, slotStarts } from "@/lib/snapshot/compile";
 import { compileExtras, snapshotHook, noSalesBeforeFirstPublish, type CompiledEvent } from "@/lib/snapshot/publish";
@@ -124,6 +124,40 @@ describeDb("sale snapshot compiler", () => {
     expect(validateSnapshot(doc)).toBeNull();
     await expect(tx(o.scope, (c) => setUpgrades(c, o.f.ev.id, [{ fromProductId: products[0], toProductId: products[0], feeMinor: 0 }]))).rejects.toThrow();
     await expect(tx(o.scope, (c) => setResale(c, o.f.ev.id, { enabled: true, closeMinutes: -1, feeMinor: 0 }))).rejects.toThrow();
+  });
+
+  // Step 10 (sales-channels): an event's extra shops are sale terms, published with the snapshot;
+  // a shop keeps only visible products (a hidden product's id is never published), and the public
+  // snapshot carries the shops (no access codes: those live in the sales schema).
+  it("extra shops are in the snapshot after a publish, with visible products only", async () => {
+    const o = await shopOrganiser();
+    await publish(o, 1);
+    const v1 = await liveSnapshot(o, o.f.ev.id);
+    expect(v1.rules.shops).toBeUndefined();
+    const visible = v1.products.filter((p) => p.visible).map((p) => p.productId);
+    await tx(o.scope, (c) => setShops(c, o.f.ev.id, [{ slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: true }]));
+    expect((await liveSnapshot(o, o.f.ev.id)).rules.shops).toBeUndefined();
+    await publish(o, 1);
+    const v2 = await liveSnapshot(o, o.f.ev.id);
+    expect(v2.rules.shops).toEqual([{ slug: "vip", name: { ro: "VIP", en: "VIP" }, productIds: [visible[0]], accessCode: true }]);
+    const { _version: _v, ...doc } = v2; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(validateSnapshot(doc)).toBeNull();
+    const pub = await asOwner(async (c) => {
+      await c.query("begin; set local role eps_web");
+      const r = (await c.query("select document from control.public_snapshot($1)", [o.f.ev.id])).rows[0];
+      await c.query("rollback");
+      return r.document;
+    });
+    expect(pub.rules.shops[0].slug).toBe("vip");
+    // Refused: a reserved or duplicate address, an unknown or hidden product, no products.
+    for (const bad of [
+      [{ slug: "checkout", name: { ro: "X", en: "X" }, productIds: [visible[0]], accessCode: false }],
+      [{ slug: "vip", name: { ro: "X", en: "X" }, productIds: [visible[0]], accessCode: false }, { slug: "vip", name: { ro: "Y", en: "Y" }, productIds: [visible[0]], accessCode: false }],
+      [{ slug: "x", name: { ro: "X", en: "X" }, productIds: ["00000000-0000-4000-8000-000000000000"], accessCode: false }],
+      [{ slug: "x", name: { ro: "X", en: "X" }, productIds: [], accessCode: false }],
+    ]) {
+      await expect(tx(o.scope, (c) => setShops(c, o.f.ev.id, bad))).rejects.toThrow();
+    }
   });
 
   it("an event the shop no longer sells goes off sale: no live version, nothing for the core or the shop", async () => {

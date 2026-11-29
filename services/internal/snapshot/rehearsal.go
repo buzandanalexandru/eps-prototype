@@ -71,6 +71,9 @@ func Rehearse(doc []byte, eventID string) ([]byte, error) {
 	if err := dec.Decode(&m); err != nil {
 		return nil, err
 	}
+	if src, ok := m["eventId"].(string); ok && src != eventID {
+		m["rehearsalOf"] = src
+	}
 	m["eventId"] = eventID
 	m["version"] = RehearsalVersion
 	m["rehearsal"] = true

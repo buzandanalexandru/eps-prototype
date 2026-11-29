@@ -11,12 +11,12 @@ import type { PublishedShop, ShopKey } from "@/lib/storefront/published";
 import { keyFromParam, shopBase } from "@/lib/storefront/routing";
 import type { Page } from "@/lib/storefront/schema";
 import { getPublishedShop } from "@/lib/storefront/shop-data";
-import { shopEventFromSnapshot } from "@/lib/storefront/shop-view";
+import { shopEventForChannel, shopEventFromSnapshot } from "@/lib/storefront/shop-view";
 import { pagePath, StorefrontView } from "@/components/storefront/storefront";
 import { shopFontClass } from "@/components/storefront/fonts";
 import { FromPrice } from "@/components/storefront/shop-tickets";
 
-export type ShopRoute = { kind: "home" } | { kind: "event"; slug: string } | { kind: "info"; slug: string } | { kind: "checkout" } | { kind: "wallet" } | { kind: "queue" } | { kind: "squad" } | { kind: "lottery" };
+export type ShopRoute = { kind: "home" } | { kind: "event"; slug: string; shop?: string } | { kind: "info"; slug: string } | { kind: "checkout" } | { kind: "wallet" } | { kind: "queue" } | { kind: "squad" } | { kind: "lottery" };
 
 /**
  * The shop a request names, or null. Pages are static and read no request headers: the proxy
@@ -35,7 +35,7 @@ export function catalogueOf(shop: PublishedShop, now: Date): ShopCatalogue {
 }
 
 function routePath(r: ShopRoute): string {
-  return r.kind === "home" ? "" : r.kind === "event" ? `/e/${r.slug}` : r.kind === "info" ? `/${r.slug}` : r.kind === "wallet" ? "/wallet" : r.kind === "queue" ? "/queue" : r.kind === "squad" ? "/squad" : r.kind === "lottery" ? "/lottery" : "/checkout";
+  return r.kind === "home" ? "" : r.kind === "event" ? `/e/${r.slug}${r.shop ? `/${r.shop}` : ""}` : r.kind === "info" ? `/${r.slug}` : r.kind === "wallet" ? "/wallet" : r.kind === "queue" ? "/queue" : r.kind === "squad" ? "/squad" : r.kind === "lottery" ? "/lottery" : "/checkout";
 }
 
 /**
@@ -83,6 +83,11 @@ export function EventSummary({ ev, locale, labels }: { ev: ShopEvent; locale: Lo
       <p className="font-[family-name:var(--eps-font-heading)] text-2xl font-bold break-words sm:text-3xl" data-testid="event-name">
         {ev.name[locale] || ev.name.ro || ev.name.en}
       </p>
+      {ev.channel && (
+        <p className="mt-1 text-sm font-semibold" data-testid="shop-channel" data-shop={ev.channel.slug}>
+          {labels.shopChannel.replace("{shop}", ev.channel.name[locale] || ev.channel.name.ro || ev.channel.slug)}
+        </p>
+      )}
       <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <div>
           <dt className="sr-only">{labels.eventDates}</dt>
@@ -122,6 +127,13 @@ export async function renderShop(
   const cat = catalogueOf(shop, now);
   const page = findPage(shop, cat, route);
   if (!page) notFound();
+  // Step 10: an extra shop of the event sells only its own products (from the same pools).
+  if (route.kind === "event" && route.shop) {
+    const id = page.eventId ?? "";
+    const view = cat[id] && shop.snapshots[id] ? shopEventForChannel(cat[id], shop.snapshots[id], route.shop) : null;
+    if (!view) notFound();
+    cat[id] = view;
+  }
   const labels = SHOP_LABELS[loc];
   const base = shopBase(key, loc);
   const tool = route.kind === "checkout" || route.kind === "wallet" || route.kind === "queue" || route.kind === "squad" || route.kind === "lottery";

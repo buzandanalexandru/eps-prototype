@@ -44,6 +44,8 @@ core:
   # Step 7: the ticket signing key (an Ed25519 seed), the core only: it signs the rotating entry
   # codes and publishes the public key; the core stops without it outside EPS_ENV=dev.
   ticketKeys: [TICKET_SIGNING_KEY]
+  # Step 10: the key of webhook endpoints' signing secrets (AES-256-GCM); core and worker only.
+  growthKeys: [WEBHOOK_SECRET_KEY]
   internalPort: 8089
   scrapeInterval: 2s
   extraEnv:
@@ -94,6 +96,8 @@ worker:
   # The reconciler and instalment runner call the providers; the worker builds the same checkout
   # service as the core, which requires the order-link key outside dev (no webhook keys needed).
   paymentSecrets: [ORDER_LINK_KEY, PSP_API_KEY]
+  # Step 10: the webhook sender decrypts endpoint secrets to sign deliveries.
+  growthKeys: [WEBHOOK_SECRET_KEY]
   pdb: { enabled: true }
   database: { enabled: true, maxConns: 3 }
   scrapeInterval: 2s

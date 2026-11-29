@@ -131,3 +131,14 @@ const (
 	SquadOwnSeat   = "EPS-SQUAD-OWN-SEAT"   // the leader opened a seat link of their own squad
 	SquadLive      = "EPS-SQUAD-LIVE"       // the leader already leads a live squad for this sale
 )
+
+// Step 10 codes: promo, influencer and access codes, and shops.
+const (
+	CodeInvalid      = "EPS-CODE-INVALID"       // no such code for this event (or disabled)
+	CodeUsedUp       = "EPS-CODE-USED-UP"       // the code's usage limit is reached
+	CodeExpired      = "EPS-CODE-EXPIRED"       // the code's window has not started or has ended
+	CodeRate         = "EPS-CODE-RATE"          // too many wrong codes from this connection
+	ShopCodeRequired = "EPS-SHOP-CODE-REQUIRED" // an access-only shop without its access code
+	ShopUnknown      = "EPS-SHOP-UNKNOWN"       // no such shop on the event
+	ShopProduct      = "EPS-SHOP-PRODUCT"       // a product the shop does not sell
+)

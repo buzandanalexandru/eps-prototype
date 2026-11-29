@@ -46,6 +46,7 @@ import {
   setSquad,
   setResale,
   setUpgrades,
+  setShops,
 } from "@/lib/catalogue/domain";
 import { copyAsEdition } from "@/lib/catalogue/editions";
 import { PRODUCT_TYPES, type ProductType } from "@/lib/catalogue/schema";
@@ -378,6 +379,31 @@ export async function removeUpgradeAction(eventId: string, from: string, to: str
   });
 }
 
+/** Step 10: add a shop (slug, names, products, access code) to the event's list (read again in the transaction). */
+export async function addShopAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return act(async (s, c) => {
+    const ev = await getEvent(c, eventId);
+    if (!ev) throw new DomainError("not_found");
+    const list = [...(ev.shops ?? [])];
+    list.push({
+      slug: str(fd, "shopSlug").toLowerCase(),
+      name: { ro: str(fd, "shopNameRo"), en: str(fd, "shopNameEn") || str(fd, "shopNameRo") },
+      productIds: fd.getAll("shopProducts").map((v) => String(v)),
+      accessCode: checked(fd, "shopAccessCode"),
+    });
+    await setShops(c, eventId, list);
+  });
+}
+
+/** Step 10: remove a shop (orders already sold in it keep it). */
+export async function removeShopAction(eventId: string, slug: string): Promise<FormState> {
+  return act(async (s, c) => {
+    const ev = await getEvent(c, eventId);
+    if (!ev) throw new DomainError("not_found");
+    await setShops(c, eventId, (ev.shops ?? []).filter((x) => x.slug !== slug));
+  });
+}
+
 export async function copyEditionAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
   return act(async (s, c) => {
     const raw = str(fd, "offsetDays");
@@ -504,4 +530,13 @@ export async function savePoolAction(eventId: string, poolId: string | null, pre
 
 export async function deletePoolAction(eventId: string, poolId: string): Promise<FormState> {
   return act(async (s, c) => deletePool(c, eventId, poolId));
+}
+
+/** Step 10: the organiser's marketplace listing switch (owners and admins; on by default). */
+export async function setMarketplaceListedAction(listed: boolean) {
+  const s = await requireActive();
+  if (s.active.role !== "owner" && s.active.role !== "admin") throw new DomainError("forbidden");
+  await studioTx(s, (c) => c.query("update control.organisers set marketplace_listed = $2 where id = $1", [s.active.id, listed]));
+  revalidateShop([]); // the marketplace's cache (tag "marketplace")
+  redirect("/studio");
 }

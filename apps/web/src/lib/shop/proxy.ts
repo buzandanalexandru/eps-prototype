@@ -33,6 +33,8 @@ const ROUTES: { method: string; path: RegExp }[] = [
   { method: "GET", path: new RegExp(`^lotteries/${UUID}$`) },
   { method: "GET", path: new RegExp(`^lotteries/${UUID}/order$`) },
   { method: "POST", path: new RegExp(`^lotteries/${UUID}/(register|buy)$`) },
+  // Promo, influencer and access codes (step 10).
+  { method: "POST", path: /^codes\/check$/ },
 ];
 
 // The waiting room (step 5) is the gateway's, not the core's.

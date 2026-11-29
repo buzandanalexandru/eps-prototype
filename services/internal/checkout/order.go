@@ -92,6 +92,8 @@ type Line struct {
 	UnitFaceMinor         int64         `json:"unitFaceMinor"`
 	UnitFanFeeMinor       int64         `json:"unitFanFeeMinor"`
 	UnitOrganiserNetMinor int64         `json:"-"`
+	// Step 10: the code's discount on each unit (inside UnitAllInMinor already).
+	UnitDiscountMinor int64 `json:"unitDiscountMinor"`
 }
 
 // HistoryEntry is one state change.
@@ -146,11 +148,19 @@ type Order struct {
 	SquadID *string `json:"squadId,omitempty"`
 	// Step 9: what the order buys (sale, resale or upgrade), the ticket a resale or upgrade order
 	// is for and the listing a resale order buys.
-	Kind      string         `json:"kind"`
-	TicketID  *string        `json:"ticketId,omitempty"`
-	ListingID *string        `json:"listingId,omitempty"`
-	Lines     []Line         `json:"lines"`
-	History   []HistoryEntry `json:"history"`
+	Kind      string  `json:"kind"`
+	TicketID  *string `json:"ticketId,omitempty"`
+	ListingID *string `json:"listingId,omitempty"`
+	// Step 10: the shop it was sold in (nil: the main shop), its attribution (decided once, at
+	// hold time; the organiser's side only) and the discount inside its total.
+	Channel       *string        `json:"channel,omitempty"`
+	PromoterID    *string        `json:"-"`
+	AttrSource    *string        `json:"-"`
+	CodeID        *string        `json:"-"`
+	LinkID        *string        `json:"-"`
+	DiscountMinor int64          `json:"discountMinor"`
+	Lines         []Line         `json:"lines"`
+	History       []HistoryEntry `json:"history"`
 }
 
 // SnapshotSource is the published sale terms (snapshot.Store).
@@ -180,6 +190,8 @@ type Service struct {
 	Specials map[string]Special
 	// Access checks a lottery's access code before a hold of a product a lottery holds (step 9).
 	Access AccessGate
+	// Promo resolves codes, links and access-only shops at hold time (step 10).
+	Promo Promo
 
 	rebuilds singleflight.Group
 }
@@ -220,7 +232,7 @@ func (s *Service) OrganiserOf(ctx context.Context, orderID string) (string, erro
 const orderCols = `id::text, organiser_id::text, event_id::text, snapshot_version, buyer_kind, buyer_id, buyer_email, buyer_name, locale, currency, state,
 	total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, pay_plan, answers, details_given, last_error_code, created_at, paid_at,
 	sale_id::text, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, otp_verified_at, rehearsal, sim_run_id::text, squad_id::text,
-	kind, ticket_id::text, listing_id::text`
+	kind, ticket_id::text, listing_id::text, channel, promoter_id::text, attr_source, code_id::text, link_id::text, discount_minor`
 
 func scanOrder(row pgx.Row) (*Order, error) {
 	var o Order
@@ -228,7 +240,7 @@ func scanOrder(row pgx.Row) (*Order, error) {
 	err := row.Scan(&o.ID, &o.OrganiserID, &o.EventID, &o.SnapshotVersion, &o.BuyerKind, &o.BuyerID, &o.BuyerEmail, &o.BuyerName, &o.Locale, &o.Currency, &o.State,
 		&o.TotalMinor, &o.FaceMinor, &o.FanFeeMinor, &o.OrganiserNetMinor, &draws, &o.HoldExpiresAt, &o.HoldBaseExpiresAt, &o.HoldRef, &o.PayPlan, &answers, &o.DetailsGiven, &o.LastErrorCode, &o.CreatedAt, &o.PaidAt,
 		&o.SaleID, &o.PassQID, &o.CapIdentity, &o.CapPerPerson, &o.CapTickets, &o.OTPRequired, &o.OTPVerified, &o.Rehearsal, &o.SimRunID, &o.SquadID,
-		&o.Kind, &o.TicketID, &o.ListingID)
+		&o.Kind, &o.TicketID, &o.ListingID, &o.Channel, &o.PromoterID, &o.AttrSource, &o.CodeID, &o.LinkID, &o.DiscountMinor)
 	if err != nil {
 		return nil, err
 	}
@@ -253,14 +265,14 @@ func LoadTx(ctx context.Context, tx pgx.Tx, orderID string, lock bool) (*Order, 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `select line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor
+	rows, err := tx.Query(ctx, `select line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_discount_minor
 		from sales.order_lines where order_id = $1 order by line_no`, orderID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var l Line
-		if err := rows.Scan(&l.LineNo, &l.ProductID, &l.Qty, &l.Instance, &l.PriceStepIndex, &l.UnitAllInMinor, &l.UnitFaceMinor, &l.UnitFanFeeMinor, &l.UnitOrganiserNetMinor); err != nil {
+		if err := rows.Scan(&l.LineNo, &l.ProductID, &l.Qty, &l.Instance, &l.PriceStepIndex, &l.UnitAllInMinor, &l.UnitFaceMinor, &l.UnitFanFeeMinor, &l.UnitOrganiserNetMinor, &l.UnitDiscountMinor); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -361,7 +373,15 @@ func Transition(ctx context.Context, tx pgx.Tx, orderID, to, reason string, set 
 
 // emit writes an order event inside tx.
 func emit(ctx context.Context, tx pgx.Tx, o *Order, typ string, extra map[string]any) error {
-	payload := map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "totalMinor": o.TotalMinor, "currency": o.Currency}
+	payload := map[string]any{"orderId": o.ID, "eventId": o.EventID, "snapshotVersion": o.SnapshotVersion, "totalMinor": o.TotalMinor, "currency": o.Currency,
+		// Step 10: what the roll-ups, the leaderboard and webhooks read (each recomputes from the order).
+		"kind": o.Kind, "simulated": o.Rehearsal, "discountMinor": o.DiscountMinor}
+	if o.Channel != nil {
+		payload["channel"] = *o.Channel
+	}
+	if o.PromoterID != nil && o.AttrSource != nil {
+		payload["attribution"] = map[string]any{"promoterId": *o.PromoterID, "source": *o.AttrSource}
+	}
 	for k, v := range extra {
 		payload[k] = v
 	}
