@@ -172,7 +172,9 @@ func (s *Service) BeginPayingTx(ctx context.Context, tx pgx.Tx, orderID, plan st
 	if o.State != Held && o.State != PaymentFailed {
 		return o, time.Time{}, stateProblem(o.State)
 	}
-	if !o.HoldExpiresAt.After(now) {
+	if !o.HoldExpiresAt.After(now) || (o.SquadID != nil && !o.HoldBaseExpiresAt.After(now)) {
+		// A squad seat past its squad's deadline takes no new payment (step 8 review corr L4): only
+		// an attempt already in progress keeps its seat.
 		return o, time.Time{}, apperr.New(http.StatusConflict, apperr.HoldExpired, "The hold ended and the tickets were released.", false)
 	}
 	deadline := o.HoldExpiresAt

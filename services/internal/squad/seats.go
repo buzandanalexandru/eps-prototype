@@ -15,6 +15,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/apperr"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/checkout"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/db"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/redisx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 )
@@ -57,6 +58,9 @@ func newSeatOrder(sq *Squad, b checkout.Buyer, gate *checkout.GateResult) *check
 	if gate != nil && gate.CapIdentity != "" {
 		ci, cp, ct := gate.CapIdentity, gate.CapPerPerson, 1
 		o.CapIdentity, o.CapPerPerson, o.CapTickets = &ci, &cp, &ct
+	}
+	if gate != nil {
+		o.OTPRequired = gate.OTPRequired // a risky friend enters the one-time code (review D-d)
 	}
 	return o
 }
@@ -145,6 +149,9 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, token, client, dis
 	} else if id != "" {
 		return nil, orderOpen(id)
 	}
+	if !s.handoverAllowed(ctx, sq.ID, no) {
+		return nil, handoverLimited()
+	}
 	orderID := uuid.NewString()
 	g, err := s.seatCap(ctx, sq, st, b, orderID)
 	if err != nil {
@@ -176,9 +183,11 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, token, client, dis
 		if lock.After(cur.Deadline) {
 			lock = cur.Deadline
 		}
-		_, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = $4, lock_until = $5, display_name = $6, covered = false where squad_id = $1 and seat_no = $2`,
-			sq.ID, no, next.ID, b.ID, lock, name)
-		return err
+		if _, err := tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = $4, lock_until = $5, display_name = $6, covered = false, last_joined_by = $4
+			where squad_id = $1 and seat_no = $2`, sq.ID, no, next.ID, b.ID, lock, name); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, sq.ID)
 	})
 	if err != nil {
 		undoCap(ctx, g)
@@ -190,6 +199,7 @@ func (s *Service) Join(ctx context.Context, b checkout.Buyer, token, client, dis
 		return nil, err
 	}
 	seatsJoined.Inc()
+	s.log().Info("squad seat joined", "squad", sq.ID, "seat", no)
 	if old != nil && !isPlaceholder(old.BuyerID) {
 		s.end(ctx, old, "revoked") // the previous friend's cap entry
 	}
@@ -249,6 +259,9 @@ func (s *Service) Leave(ctx context.Context, b checkout.Buyer, o *checkout.Order
 		if st.OrderState != checkout.Held && st.OrderState != checkout.PaymentFailed {
 			return seatStateProblem(st.Status(sq, s.now()))
 		}
+		if !s.handoverAllowed(ctx, sq.ID, st.No) {
+			return handoverLimited()
+		}
 		if old, err = checkout.LoadTx(ctx, tx, st.OrderID, false); err != nil {
 			return err
 		}
@@ -271,8 +284,37 @@ func (s *Service) unbindTx(ctx context.Context, tx pgx.Tx, sq *Squad, st *Seat, 
 	if !moved {
 		return seatTaken()
 	}
-	_, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = null, lock_until = null, display_name = null, covered = false where squad_id = $1 and seat_no = $2`, sq.ID, st.No, next.ID)
+	if _, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = null, lock_until = null, display_name = null, covered = false where squad_id = $1 and seat_no = $2`, sq.ID, st.No, next.ID); err != nil {
+		return err
+	}
+	return touchTx(ctx, tx, sq.ID)
+}
+
+// touchTx marks a squad changed (review D-f: polls answer "unchanged" until then).
+func touchTx(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, "update sales.squads set updated_at = now() where id = $1", id)
 	return err
+}
+
+// handoverAllowed limits how often one seat changes hands (review D-d): 8 times in 10 minutes.
+func (s *Service) handoverAllowed(ctx context.Context, squadID string, no int) bool {
+	if s.Redis == nil {
+		return true
+	}
+	k, err := redisx.PlatformKey("rl", "squad-seat", squadID, fmt.Sprint(no), fmt.Sprint(s.now().Unix()/600))
+	if err != nil {
+		return true
+	}
+	n, err := s.Redis.Incr(ctx, k).Result()
+	if err != nil {
+		return true
+	}
+	_ = s.Redis.Expire(ctx, k, 11*time.Minute).Err()
+	return n <= HandoversPer10Min
+}
+
+func handoverLimited() *apperr.Problem {
+	return apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "This spot changed hands too often. Try again in a few minutes.", true)
 }
 
 // leaderSquad loads a squad for its leader inside tx (lock), or refuses.
@@ -321,13 +363,15 @@ func (s *Service) ReplaceLink(ctx context.Context, b checkout.Buyer, id string, 
 		if sq.State != Forming && sq.State != Active {
 			return squadEnded(sq.State)
 		}
-		if st.OrderState != checkout.Held && st.OrderState != checkout.PaymentFailed {
-			return seatStateProblem(st.Status(sq, s.now()))
+		status := st.Status(sq, s.now())
+		covered := status == SeatCovered // a covered, unclaimed seat's claim link can be replaced too (review D-c)
+		if !covered && st.OrderState != checkout.Held && st.OrderState != checkout.PaymentFailed {
+			return seatStateProblem(status)
 		}
 		if st.TokenVersion >= 1000 {
 			return invalid("This spot's link was replaced too many times.")
 		}
-		if !isPlaceholder(st.OrderBuyer) {
+		if !covered && !isPlaceholder(st.OrderBuyer) {
 			if old, err = checkout.LoadTx(ctx, tx, st.OrderID, false); err != nil {
 				return err
 			}
@@ -335,9 +379,12 @@ func (s *Service) ReplaceLink(ctx context.Context, b checkout.Buyer, id string, 
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `update sales.squad_seats set token_version = token_version + 1, token_hash = $3 where squad_id = $1 and seat_no = $2`,
-			id, no, hashToken(s.tokenFor(id, no, st.TokenVersion+1)))
-		return err
+		if _, err = tx.Exec(ctx, `update sales.squad_seats set token_version = token_version + 1, token_hash = $3,
+			claim_requested_by = null, claim_requested_name = null, claim_requested_at = null, claim_requested_ids = null where squad_id = $1 and seat_no = $2`,
+			id, no, hashToken(s.tokenFor(id, no, st.TokenVersion+1))); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, id)
 	})
 	if err != nil {
 		return nil, err
@@ -380,13 +427,16 @@ func (s *Service) Release(ctx context.Context, b checkout.Buyer, id string, no i
 			return seatTaken()
 		}
 		hold = st.HoldRef
-		_, err = tx.Exec(ctx, `update sales.squad_seats set released_at = now(), lock_until = null where squad_id = $1 and seat_no = $2`, id, no)
-		return err
+		if _, err = tx.Exec(ctx, `update sales.squad_seats set released_at = now(), lock_until = null where squad_id = $1 and seat_no = $2`, id, no); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, id)
 	})
 	if err != nil {
 		return nil, err
 	}
 	seatsReleased.Inc()
+	s.log().Info("squad seat released by the leader", "squad", id, "seat", no)
 	s.Checkout.ReleaseHolds(ctx, org, list)
 	s.dropLeaderEntry(ctx, org, id, hold)
 	if old != nil && !isPlaceholder(old.BuyerID) {
@@ -446,6 +496,9 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 	} else if other != "" {
 		return nil, orderOpen(other)
 	}
+	if !s.handoverAllowed(ctx, sq.ID, no) {
+		return nil, handoverLimited()
+	}
 	// The seat already counts against the leader (review D-b): its cap entry, keyed by the seat's
 	// hold, stays until the seat is paid or released, so the cover takes no new entry (nothing to
 	// undo if the cover is abandoned) and without sale moments the seat is not counted twice. The
@@ -487,9 +540,17 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 		if lock.After(cur.Deadline) {
 			lock = cur.Deadline
 		}
-		_, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = $4, lock_until = $5, display_name = null, covered = true where squad_id = $1 and seat_no = $2`,
-			id, no, next.ID, b.ID, lock)
-		return err
+		// A fresh link for the seat, shown only to the leader (review D-c): the link a friend may
+		// already have stops working, so a covered ticket goes only where the leader sends it.
+		if cst.TokenVersion >= 1000 {
+			return invalid("This spot's link was replaced too many times.")
+		}
+		if _, err = tx.Exec(ctx, `update sales.squad_seats set order_id = $3, payer_id = $4, lock_until = $5, display_name = null, covered = true,
+			token_version = token_version + 1, token_hash = $6 where squad_id = $1 and seat_no = $2`,
+			id, no, next.ID, b.ID, lock, hashToken(s.tokenFor(id, no, cst.TokenVersion+1))); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, id)
 	})
 	if err != nil {
 		var pe *pgconn.PgError
@@ -500,6 +561,7 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 		return nil, err
 	}
 	seatsCovered.Inc()
+	s.log().Info("squad seat covered by the leader", "squad", id, "seat", no)
 	if old != nil && !isPlaceholder(old.BuyerID) {
 		s.end(ctx, old, "revoked")
 	}
@@ -510,12 +572,36 @@ func (s *Service) Cover(ctx context.Context, b checkout.Buyer, id string, no int
 	return &Joined{OrderID: next.ID, Squad: v}, nil
 }
 
-// Claim gives the friend the ticket the leader covered for their seat (design D6): the ticket is
-// reissued to them at a new generation (the leader's codes stop), its name cleared so they name
-// it, and its count under the cap per person moves from the leader to them. A claim needs a
+// Claimed is the answer to a claim: the link's view, and whether the leader must still confirm.
+type Claimed struct {
+	Squad   *View `json:"squad"`
+	Pending bool  `json:"pending"`
+}
+
+// claimWindow refuses a claim after the product's personalisation deadline or the event's end.
+func (s *Service) claimWindow(ctx context.Context, sq *Squad) (*snapshot.Snapshot, error) {
+	snap := s.snapshotOf(ctx, sq)
+	if snap == nil {
+		return nil, nil
+	}
+	until, _ := time.Parse(time.RFC3339Nano, snap.Event.EndsAt)
+	if p := snap.Product(sq.ProductID); p != nil && p.PersonaliseBy != nil {
+		if t, err := time.Parse(time.RFC3339Nano, *p.PersonaliseBy); err == nil {
+			until = t
+		}
+	}
+	if !until.IsZero() && !s.now().Before(until) {
+		return snap, problem(http.StatusConflict, apperr.SquadClaimNot, "The time to claim this ticket is over.").With("status", "closed")
+	}
+	return snap, nil
+}
+
+// Claim asks for the ticket the leader covered on this seat (design D6, review D-c). The friend
+// who last took the seat before the leader covered it gets the ticket at once; anyone else with the
+// link asks, and the leader gives it from the squad page ("Give it to …"). A claim needs a
 // signed-in account (the ticket lives in their trip wallet) and works until the product's
-// personalisation deadline, or the event's end.
-func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client string) (*View, error) {
+// personalisation deadline, or the event's end, and never once the ticket was scanned in.
+func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client, displayName string) (*Claimed, error) {
 	if b.ID == "" || b.Kind != "account" {
 		return nil, apperr.New(http.StatusUnauthorized, apperr.SignInRequired, "Sign in to claim your ticket.", false)
 	}
@@ -527,48 +613,121 @@ func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client str
 		return nil, problem(http.StatusConflict, apperr.SquadOwnSeat, "You lead this squad: send this link to the friend the ticket is for.")
 	}
 	st := sq.seat(no)
-	now := s.now()
 	if st.ClaimedBy != nil && *st.ClaimedBy == b.ID {
-		return s.linkView(ctx, sq, no, b), nil
+		return &Claimed{Squad: s.linkView(ctx, sq, no, b)}, nil
 	}
-	if st.Status(sq, now) != SeatCovered {
-		return nil, problem(http.StatusConflict, apperr.SquadClaimNot, "There is no ticket to claim on this spot.").With("status", st.Status(sq, now))
+	if status := st.Status(sq, s.now()); status != SeatCovered {
+		return nil, problem(http.StatusConflict, apperr.SquadClaimNot, "There is no ticket to claim on this spot.").With("status", status)
 	}
-	snap := s.snapshotOf(ctx, sq)
-	if snap != nil {
-		until, _ := time.Parse(time.RFC3339Nano, snap.Event.EndsAt)
-		if p := snap.Product(sq.ProductID); p != nil && p.PersonaliseBy != nil {
-			if t, err := time.Parse(time.RFC3339Nano, *p.PersonaliseBy); err == nil {
-				until = t
-			}
-		}
-		if !until.IsZero() && !now.Before(until) {
-			return nil, problem(http.StatusConflict, apperr.SquadClaimNot, "The time to claim this ticket is over.").With("status", "closed")
-		}
+	if _, err := s.claimWindow(ctx, sq); err != nil {
+		return nil, err
 	}
-	// The friend's cap: one more ticket for the event (with a sale moment).
-	var ids []string
-	if st.OrderSale != nil && s.Seats != nil {
-		maxAcct := 0
-		if snap != nil && snap.Rules.MaxPerAccount != nil {
-			maxAcct = *snap.Rules.MaxPerAccount
-		}
-		capN, err := s.Seats.CapOf(ctx, sq.OrganiserID, sq.EventID, *st.OrderSale, maxAcct)
-		if err != nil {
+	if st.LastJoinedBy != nil && *st.LastJoinedBy == b.ID {
+		if err := s.transfer(ctx, sq, no, b.ID, s.identitiesOf(sq, b), b.Email); err != nil {
 			return nil, err
 		}
-		ids = s.Seats.IdentitiesOf(sq.OrganiserID, b)
-		if capN > 0 {
-			paid, err := s.Seats.PaidTickets(ctx, sq.OrganiserID, sq.EventID, b, ids)
-			if err != nil {
-				return nil, err
-			}
-			if paid+1 > capN {
-				return nil, apperr.New(http.StatusUnprocessableEntity, apperr.CapReached, "You have reached the most tickets one person can buy for this event.", false).With("max", capN).With("left", 0)
-			}
+		return &Claimed{Squad: s.linkViewByToken(ctx, b, token, client)}, nil
+	}
+	name, ok := cleanName(displayName)
+	if !ok {
+		return nil, invalid("Give a first name or initials of 1 to 40 characters.").With("field", "displayName")
+	}
+	err = db.WithTx(ctx, s.Pool, db.RoleCore, sq.OrganiserID, func(tx pgx.Tx) error {
+		cur, err := loadTx(ctx, tx, sq.ID, true)
+		if err != nil {
+			return err
+		}
+		if cur.seat(no).Status(cur, s.now()) != SeatCovered {
+			return problem(http.StatusConflict, apperr.SquadClaimNot, "There is no ticket to claim on this spot.")
+		}
+		if _, err := tx.Exec(ctx, `update sales.squad_seats set claim_requested_by = $3, claim_requested_name = $4, claim_requested_at = now(), claim_requested_ids = $5
+			where squad_id = $1 and seat_no = $2`, sq.ID, no, b.ID, name, strings.Join(s.identitiesOf(sq, b), ",")); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, sq.ID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.log().Info("squad ticket asked for", "squad", sq.ID, "seat", no)
+	return &Claimed{Squad: s.linkViewByToken(ctx, b, token, client), Pending: true}, nil
+}
+
+// Give hands a covered seat's ticket to the person who asked for it (the leader's confirmation).
+func (s *Service) Give(ctx context.Context, b checkout.Buyer, id string, no int) (*View, error) {
+	org, err := s.orgFor(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var sq *Squad
+	if err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		var err error
+		sq, _, err = leaderSquadTx(ctx, tx, id, b, no)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	st := sq.seat(no)
+	if st.Status(sq, s.now()) != SeatCovered || st.ClaimRequestedBy == nil {
+		return nil, problem(http.StatusConflict, apperr.SquadClaimNot, "Nobody asked for this ticket.")
+	}
+	if _, err := s.claimWindow(ctx, sq); err != nil {
+		return nil, err
+	}
+	var ids []string
+	if st.ClaimRequestedIDs != nil && *st.ClaimRequestedIDs != "" {
+		ids = strings.Split(*st.ClaimRequestedIDs, ",")
+	}
+	if err := s.transfer(ctx, sq, no, *st.ClaimRequestedBy, ids, ""); err != nil {
+		return nil, err
+	}
+	return s.View(ctx, b, id)
+}
+
+func (s *Service) identitiesOf(sq *Squad, b checkout.Buyer) []string {
+	if s.Seats == nil {
+		return nil
+	}
+	return s.Seats.IdentitiesOf(sq.OrganiserID, b)
+}
+
+func (s *Service) linkViewByToken(ctx context.Context, b checkout.Buyer, token, client string) *View {
+	v, err := s.LinkView(ctx, b, token, client)
+	if err != nil {
+		return nil
+	}
+	return v
+}
+
+// transfer moves a covered seat's ticket to an account (design D6, review D-b, D-c): under the
+// claimant's advisory lock and the squad's row lock, the claimant's cap is checked (the sale's cap
+// per person when the seat's sale moment exists, else the snapshot's per-account maximum), a
+// ticket already scanned in is refused, the ticket is reissued at a new generation with its name
+// cleared, and the cap ledger rows move from the leader to the claimant.
+func (s *Service) transfer(ctx context.Context, sq *Squad, no int, claimant string, ids []string, email string) error {
+	st := sq.seat(no)
+	live, err := s.Checkout.Snaps.Load(ctx, sq.EventID)
+	if err != nil && !errors.Is(err, snapshot.ErrNotFound) {
+		return err
+	}
+	if live == nil {
+		live = s.snapshotOf(ctx, sq)
+	}
+	maxAcct := 0
+	if live != nil && live.Rules.MaxPerAccount != nil {
+		maxAcct = *live.Rules.MaxPerAccount
+	}
+	capN := 0
+	if st.OrderSale != nil && s.Seats != nil {
+		if capN, err = s.Seats.CapOf(ctx, sq.OrganiserID, sq.EventID, *st.OrderSale, maxAcct); err != nil {
+			return err
 		}
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, sq.OrganiserID, func(tx pgx.Tx) error {
+		// One claim at a time per person (two claims cannot both pass the cap).
+		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('squad-claim:' || $1, 0))", claimant); err != nil {
+			return err
+		}
 		cur, err := loadTx(ctx, tx, sq.ID, true)
 		if err != nil {
 			return err
@@ -576,6 +735,29 @@ func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client str
 		cst := cur.seat(no)
 		if cst.Status(cur, s.now()) != SeatCovered {
 			return problem(http.StatusConflict, apperr.SquadClaimNot, "There is no ticket to claim on this spot.")
+		}
+		switch {
+		case capN > 0 && len(ids) > 0:
+			var have int
+			if err := tx.QueryRow(ctx, `select coalesce(max(n), 0) from (select sum(tickets) as n from sales.cap_ledger
+				where event_id = $1 and identity_hash = any($2) group by identity_hash) x`, cur.EventID, ids).Scan(&have); err != nil {
+				return err
+			}
+			legacy, err := checkout.LegacyTicketsTx(ctx, tx, cur.EventID, claimant, email, "")
+			if err != nil {
+				return err
+			}
+			if have+legacy+1 > capN {
+				return apperr.New(http.StatusUnprocessableEntity, apperr.CapReached, "You have reached the most tickets one person can buy for this event.", false).With("max", capN).With("left", 0)
+			}
+		case maxAcct > 0 && live != nil:
+			have, err := checkout.TicketsOfTx(ctx, tx, cur.EventID, claimant, live)
+			if err != nil {
+				return err
+			}
+			if have+1 > maxAcct {
+				return apperr.New(http.StatusUnprocessableEntity, apperr.CapReached, fmt.Sprintf("At most %d tickets per person for this event.", maxAcct), false).With("max", maxAcct).With("left", 0)
+			}
 		}
 		var tid string
 		var gen int
@@ -586,7 +768,14 @@ func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client str
 		if err != nil {
 			return err
 		}
-		if _, err := tickets.ReissueTx(ctx, tx, tid, gen, tickets.Change{Reason: "squad_claimed", HolderKind: "account", HolderID: b.ID, ClearName: true}); err != nil {
+		var scanned bool
+		if err := tx.QueryRow(ctx, `select exists (select 1 from sales.ticket_scans where ticket_id = $1 and result = 'admitted')`, tid).Scan(&scanned); err != nil {
+			return err
+		}
+		if scanned {
+			return problem(http.StatusConflict, apperr.SquadClaimNot, "This ticket was already used at the door.").With("status", "scanned")
+		}
+		if _, err := tickets.ReissueTx(ctx, tx, tid, gen, tickets.Change{Reason: "squad_claimed", HolderKind: "account", HolderID: claimant, ClearName: true}); err != nil {
 			return err
 		}
 		if len(ids) > 0 {
@@ -600,12 +789,17 @@ func (s *Service) Claim(ctx context.Context, b checkout.Buyer, token, client str
 				}
 			}
 		}
-		_, err = tx.Exec(ctx, `update sales.squad_seats set claimed_by = $3, claimed_ticket_id = $4, claimed_at = now() where squad_id = $1 and seat_no = $2`, sq.ID, no, b.ID, tid)
-		return err
+		if _, err := tx.Exec(ctx, `update sales.squad_seats set claimed_by = $3, claimed_ticket_id = $4, claimed_at = now(),
+			claim_requested_by = null, claim_requested_name = null, claim_requested_at = null, claim_requested_ids = null where squad_id = $1 and seat_no = $2`,
+			sq.ID, no, claimant, tid); err != nil {
+			return err
+		}
+		return touchTx(ctx, tx, sq.ID)
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	seatsClaimed.Inc()
-	return s.LinkView(ctx, b, token, client)
+	s.log().Info("squad ticket claimed", "squad", sq.ID, "seat", no)
+	return nil
 }

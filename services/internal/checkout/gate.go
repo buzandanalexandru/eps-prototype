@@ -39,6 +39,8 @@ type GateResult struct {
 	CapPerPerson int
 	CapTickets   int
 	OTPRequired  bool
+	// QueueOn: the sale uses the waiting room (step 8 caps a squad's window then).
+	QueueOn bool
 	// HoldMinutes is the sale's hold length (0: the snapshot's).
 	HoldMinutes int
 	// Taken reserves the person's cap for the order until the deadline; Undo gives it back when the

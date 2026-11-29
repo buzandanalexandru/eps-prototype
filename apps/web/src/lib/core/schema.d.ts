@@ -545,8 +545,29 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Claim the ticket the leader covered for this seat (signed-in accounts) */
+        /**
+         * Claim the ticket the leader covered for this seat (signed-in accounts)
+         * @description The friend who last took the seat gets the ticket at once; anyone else asks, and the leader
+         *     gives it from the squad page (`pending`).
+         */
         post: operations["claimSquadSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/squads/{squadId}/seats/{seatNo}/give": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The leader gives a covered seat's ticket to the person who asked for it */
+        post: operations["giveSquadSeat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2041,9 +2062,18 @@ export interface components {
         SquadSeat: {
             no: number;
             /** @enum {string} */
-            status: "open" | "joined" | "paying" | "paid" | "covered" | "claimed" | "released";
+            status: "open" | "joined" | "paying" | "paid" | "covered" | "claimed" | "released" | "covering";
             /** @description Leader views only. */
             displayName?: string;
+            /** @enum {string} */
+            releasedBy?: "leader" | "deadline" | "squad";
+            /** @description Leader views, covered seats; the name of someone asking for the ticket. */
+            claimRequest?: string;
+            /**
+             * Format: uuid
+             * @description Leader views; the leader's own cover order in progress.
+             */
+            orderId?: string;
             /** @description Leader views only, unpaid and covered seats; the seat link's token. */
             link?: string;
             you?: boolean;
@@ -2057,6 +2087,11 @@ export interface components {
             orderId?: string;
             canJoin: boolean;
             canClaim: boolean;
+            claimPending: boolean;
+            /** Format: date-time */
+            lockUntil?: string;
+            /** @enum {string} */
+            releasedBy?: "leader" | "deadline" | "squad";
             /** @description The caller paid after the spot was released, and the payment was refunded. */
             refunded: boolean;
             leader: boolean;
@@ -2089,6 +2124,15 @@ export interface components {
             leaderOrderId?: string;
             seat?: components["schemas"]["SquadLinkSeat"];
             instalments: boolean;
+            version: string;
+        };
+        ClaimSquadRequest: {
+            displayName?: string;
+        };
+        SquadClaimed: {
+            squad: components["schemas"]["SquadView"];
+            /** @description The leader must still give the ticket. */
+            pending: boolean;
         };
         SquadCreated: {
             squad: components["schemas"]["SquadView"];
@@ -2211,6 +2255,8 @@ export interface components {
         SessionRequired: string;
         SquadId: string;
         SeatNo: number;
+        /** @description The squad version the page holds; 304 when it is still current. */
+        SquadVersion: string;
         SquadToken: string;
         OrderId: string;
         OrganiserId: string;
@@ -2837,7 +2883,10 @@ export interface operations {
     };
     getSquad: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The squad version the page holds; 304 when it is still current. */
+                v?: components["parameters"]["SquadVersion"];
+            };
             header?: never;
             path: {
                 squadId: components["parameters"]["SquadId"];
@@ -2854,6 +2903,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SquadView"];
                 };
+            };
+            /** @description Unchanged since the version the page holds. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -2932,7 +2988,10 @@ export interface operations {
     };
     getSquadLink: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The squad version the page holds; 304 when it is still current. */
+                v?: components["parameters"]["SquadVersion"];
+            };
             header?: never;
             path: {
                 squadToken: components["parameters"]["SquadToken"];
@@ -2949,6 +3008,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SquadView"];
                 };
+            };
+            /** @description Unchanged since the version the page holds. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -2989,9 +3055,37 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClaimSquadRequest"];
+            };
+        };
+        responses: {
+            /** @description The squad as this link shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadClaimed"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    giveSquadSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                squadId: components["parameters"]["SquadId"];
+                seatNo: components["parameters"]["SeatNo"];
+            };
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
-            /** @description The squad as this link shows it, the seat claimed. */
+            /** @description The squad. */
             200: {
                 headers: {
                     [name: string]: unknown;

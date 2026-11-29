@@ -2,6 +2,7 @@ package squad
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -39,8 +40,23 @@ type after struct {
 // ends complete (every seat paid) or closed (some released). Idempotent: every step is decided
 // from the orders' truth, and every event is written once.
 func (s *Service) Settle(ctx context.Context, org, id string) error {
+	return s.settle(ctx, org, id, false)
+}
+
+// settle is Settle; skipLocked (the sweep) passes over a squad another transaction is settling.
+func (s *Service) settle(ctx context.Context, org, id string, skipLocked bool) error {
 	var a after
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		if skipLocked {
+			var x int
+			err := tx.QueryRow(ctx, "select 1 from sales.squads where id = $1 for update skip locked", id).Scan(&x)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // being settled elsewhere (review D-g)
+			}
+			if err != nil {
+				return err
+			}
+		}
 		sq, err := loadTx(ctx, tx, id, true)
 		if err != nil {
 			return err
@@ -84,7 +100,7 @@ func (s *Service) settleTx(ctx context.Context, tx pgx.Tx, sq *Squad, a *after) 
 			for _, e := range ext {
 				a.extendEntries = append(a.extendEntries, e.HoldRef)
 			}
-			if _, err := tx.Exec(ctx, `update sales.squads set state = 'active', deadline = $2, check_at = $2, activated_at = now() where id = $1`, sq.ID, deadline); err != nil {
+			if _, err := tx.Exec(ctx, `update sales.squads set state = 'active', deadline = $2, check_at = $2, activated_at = now(), updated_at = now() where id = $1`, sq.ID, deadline); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `update sales.squad_seats set paid_at = now() where squad_id = $1 and seat_no = 1 and paid_at is null`, sq.ID); err != nil {
@@ -92,6 +108,7 @@ func (s *Service) settleTx(ctx context.Context, tx pgx.Tx, sq *Squad, a *after) 
 			}
 			sq.State, sq.Deadline = Active, deadline
 			seatsPaid.Inc()
+			s.log().Info("squad active", "squad", sq.ID, "size", sq.Size, "deadline", deadline)
 			if err := emitTx(ctx, tx, sq, "squad.seat_paid", map[string]any{"seatNo": 1, "deadline": deadline}); err != nil {
 				return err
 			}
@@ -131,11 +148,12 @@ func (s *Service) expireFormingTx(ctx context.Context, tx pgx.Tx, sq *Squad, a *
 	if _, err := tx.Exec(ctx, `update sales.squad_seats set released_at = now() where squad_id = $1 and released_at is null and paid_at is null`, sq.ID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `update sales.squads set state = 'expired', ended_at = now() where id = $1`, sq.ID); err != nil {
+	if _, err := tx.Exec(ctx, `update sales.squads set state = 'expired', ended_at = now(), updated_at = now() where id = $1`, sq.ID); err != nil {
 		return err
 	}
 	sq.State = Expired
 	seatsReleased.Add(int64(len(sq.Seats)))
+	s.log().Info("squad expired: the leader did not pay", "squad", sq.ID, "released", len(sq.Seats))
 	a.ended = Expired
 	return emitTx(ctx, tx, sq, "squad.expired", map[string]any{"released": len(sq.Seats), "reason": "leader_unpaid"})
 }
@@ -215,11 +233,12 @@ func (s *Service) settleActiveTx(ctx context.Context, tx pgx.Tx, sq *Squad, a *a
 	if released > 0 {
 		state, typ = Closed, "squad.expired"
 	}
-	if _, err := tx.Exec(ctx, `update sales.squads set state = $2, ended_at = now() where id = $1`, sq.ID, state); err != nil {
+	if _, err := tx.Exec(ctx, `update sales.squads set state = $2, ended_at = now(), updated_at = now() where id = $1`, sq.ID, state); err != nil {
 		return err
 	}
 	sq.State = state
 	a.ended = state
+	s.log().Info("squad ended", "squad", sq.ID, "state", state, "paid", sq.paidCount(), "released", released)
 	for _, st := range sq.Seats {
 		a.dropEntries = append(a.dropEntries, st.HoldRef)
 	}
@@ -275,7 +294,9 @@ var (
 	openGaugesMu sync.Mutex
 )
 
-func init() {
+// RegisterGauges registers the open-squad gauges; the worker calls it (its sweep keeps them
+// current), so the core never reports a stale zero (review D-g).
+func RegisterGauges() {
 	metrics.NewGauge("eps_squads_forming", func() float64 { openGaugesMu.Lock(); defer openGaugesMu.Unlock(); return float64(openForming) })
 	metrics.NewGauge("eps_squads_active", func() float64 { openGaugesMu.Lock(); defer openGaugesMu.Unlock(); return float64(openActive) })
 }
@@ -327,7 +348,7 @@ func (w *Sweeper) RunOnce(ctx context.Context) (int, error) {
 		go func(r ref) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if err := w.Svc.Settle(ctx, r.org, r.id); err != nil && w.Log != nil && ctx.Err() == nil {
+			if err := w.Svc.settle(ctx, r.org, r.id, true); err != nil && w.Log != nil && ctx.Err() == nil {
 				w.Log.Warn("squad sweep: settle failed", "squad", r.id, "error", err.Error())
 			}
 		}(r)

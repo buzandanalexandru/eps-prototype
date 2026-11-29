@@ -241,8 +241,12 @@ func (s *Service) create(ctx context.Context, b checkout.Buyer, req CreateReques
 		v := gate.SaleID
 		saleID = &v
 	}
+	window := Window(live)
+	if gate != nil && gate.QueueOn && window > QueuedWindowMax {
+		window = QueuedWindowMax // a waiting room's stock is not held for hours (review D-d)
+	}
 	sq := &Squad{ID: squadID, OrganiserID: org, EventID: req.EventID, SnapshotVersion: live.Version, SaleID: saleID, ProductID: req.ProductID, Size: n,
-		LeaderKind: b.Kind, LeaderID: b.ID, LeaderName: &name, State: Forming, WindowMinutes: Window(live), Deadline: leaderDeadline,
+		LeaderKind: b.Kind, LeaderID: b.ID, LeaderName: &name, State: Forming, WindowMinutes: window, Deadline: leaderDeadline,
 		UnitAllInMinor: line.UnitAllInMinor, Currency: live.Currency, Locale: locale, CreatedAt: now}
 	if req.Instance != "" {
 		v := req.Instance
@@ -277,6 +281,19 @@ func (s *Service) create(ctx context.Context, b checkout.Buyer, req CreateReques
 		orders[i] = o
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		// One live squad per leader per sale moment, or per event without sale moments (review D-d),
+		// decided under a per-leader lock.
+		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('squad-leader:' || $1 || ':' || $2, 0))", req.EventID, b.ID); err != nil {
+			return err
+		}
+		var other *string
+		if err := tx.QueryRow(ctx, `select id::text from sales.squads where event_id = $1 and leader_id = $2 and state in ('forming', 'active')
+			and sale_id is not distinct from $3::uuid limit 1`, req.EventID, b.ID, saleID).Scan(&other); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if other != nil {
+			return problem(http.StatusConflict, apperr.SquadLive, "You already lead a squad for this sale.").With("squadId", *other)
+		}
 		if _, err := tx.Exec(ctx, `insert into sales.squads (id, organiser_id, event_id, snapshot_version, sale_id, product_id, instance_id, size, leader_kind, leader_id, leader_name,
 			state, window_minutes, deadline, check_at, unit_all_in_minor, currency, locale, created_at)
 			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'forming', $12, $13, $13, $14, $15, $16, $17)`,
@@ -314,6 +331,7 @@ func (s *Service) create(ctx context.Context, b checkout.Buyer, req CreateReques
 		return nil, err
 	}
 	squadsCreated.Inc()
+	s.log().Info("squad created", "squad", squadID, "event", req.EventID, "size", n, "window", window)
 	v, err := s.View(ctx, b, squadID)
 	if err != nil {
 		return nil, err
