@@ -22,6 +22,23 @@ import (
 
 var squadLateRefunds = metrics.NewCounter("eps_squad_late_refunds_total", "Payments confirmed for a released squad spot, refunded.")
 
+// LockSquadOfTx takes the row lock of an order's squad, if it has one, before the order's own (the
+// one lock order: squad row, then order row; step 8 review D-a). An order's squad never changes.
+func LockSquadOfTx(ctx context.Context, tx pgx.Tx, orderID string) error {
+	var sq *string
+	if err := tx.QueryRow(ctx, "select squad_id::text from sales.orders where id = $1", orderID).Scan(&sq); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if sq == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "select 1 from sales.squads where id = $1 for update", *sq)
+	return err
+}
+
 // squadTouchTx asks the squad sweep to look at a seat order's squad now (its seat was paid).
 func squadTouchTx(ctx context.Context, tx pgx.Tx, o *Order) error {
 	if o.SquadID == nil {

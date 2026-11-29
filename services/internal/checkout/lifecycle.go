@@ -348,6 +348,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		ctx = context.WithValue(ctx, liveKey{}, &liveSnap{event: ev, snap: snap, err: lerr})
 	}
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		if err := LockSquadOfTx(ctx, tx, orderID); err != nil {
+			return err
+		}
 		o, err := LoadTx(ctx, tx, orderID, true)
 		if err != nil {
 			return err
@@ -468,6 +471,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 // MarkPaidTx marks a held or payment-failed order paid inside the caller's transaction without
 // touching the stock (the wallet pays this way; CommitStock follows after commit, review M4).
 func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason string) (*Order, error) {
+	if err := LockSquadOfTx(ctx, tx, orderID); err != nil {
+		return nil, err
+	}
 	o, err := LoadTx(ctx, tx, orderID, true)
 	if err != nil {
 		return nil, err
