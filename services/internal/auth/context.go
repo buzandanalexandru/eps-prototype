@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/buzandanalexandru/eps-prototype/services/internal/httpx"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/metrics"
 )
 
@@ -62,7 +63,7 @@ func Middleware(v *Verifier, log *slog.Logger) func(http.Handler) http.Handler {
 				// Rejections are counted always and logged only at Debug: a flood of bad tokens must
 				// not flood the log. The reason is bounded (key ids are cut in the verifier).
 				rejected.Inc()
-				log.Debug("token rejected", "reason", truncate(err.Error(), 200), "path", truncate(r.URL.Path, 200))
+				log.Debug("token rejected", "reason", truncate(err.Error(), 200), "path", truncate(httpx.LogPath(r.URL.Path), 200))
 				ctx = context.WithValue(ctx, authErrKey, err)
 			} else {
 				ctx = WithClaims(ctx, c)

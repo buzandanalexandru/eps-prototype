@@ -437,26 +437,7 @@ func (s *Service) create(ctx context.Context, b Buyer, req CreateRequest, live *
 		o.BuyerEmail = &e
 	}
 	err = db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		dj, _ := json.Marshal(draws)
-		if _, err := tx.Exec(ctx, `insert into sales.orders (id, organiser_id, event_id, snapshot_version, buyer_kind, buyer_id, buyer_email, locale, currency, state,
-			total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, created_at,
-			sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id)
-			values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $15, $1::text, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
-			id, org, req.EventID, req.Version, b.Kind, b.ID, o.BuyerEmail, locale, live.Currency, total, face, fanFee, net, dj, deadline, now,
-			o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID); err != nil {
-			return err
-		}
-		for _, l := range lines {
-			if _, err := tx.Exec(ctx, `insert into sales.order_lines (organiser_id, order_id, line_no, product_id, qty, instance_id, price_step_index,
-				unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-				org, id, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.Exec(ctx, `insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason) values ($1, $2, null, 'held', 'hold')`, org, id); err != nil {
-			return err
-		}
-		return emit(ctx, tx, o, "order.held", map[string]any{"holdExpiresAt": deadline})
+		return InsertOrderTx(ctx, tx, o, "hold")
 	})
 	if err != nil {
 		_, _ = s.Inv.Release(context.WithoutCancel(ctx), org, req.EventID, id)
@@ -502,21 +483,77 @@ func productDrawing(s *snapshot.Snapshot, products []string, instance string) st
 	return ""
 }
 
+// InsertOrderTx records a held order with its lines, its first history row (reason) and its
+// order.held event inside tx. The order carries its own inventory hold (o.HoldRef) and deadlines.
+func InsertOrderTx(ctx context.Context, tx pgx.Tx, o *Order, reason string) error {
+	dj, _ := json.Marshal(o.Draws)
+	base := o.HoldBaseExpiresAt
+	if base.IsZero() {
+		base = o.HoldExpiresAt
+	}
+	if _, err := tx.Exec(ctx, `insert into sales.orders (id, organiser_id, event_id, snapshot_version, buyer_kind, buyer_id, buyer_email, locale, currency, state,
+		total_minor, face_minor, fan_fee_minor, organiser_net_minor, draws, hold_expires_at, hold_base_expires_at, hold_ref, created_at,
+		sale_id, pass_qid, cap_identity, cap_per_person, cap_tickets, otp_required, rehearsal, sim_run_id, squad_id, buyer_name, details_given)
+		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, 'held', $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)`,
+		o.ID, o.OrganiserID, o.EventID, o.SnapshotVersion, o.BuyerKind, o.BuyerID, o.BuyerEmail, o.Locale, o.Currency, o.TotalMinor, o.FaceMinor, o.FanFeeMinor, o.OrganiserNetMinor,
+		dj, o.HoldExpiresAt, base, o.HoldRef, o.CreatedAt,
+		o.SaleID, o.PassQID, o.CapIdentity, o.CapPerPerson, o.CapTickets, o.OTPRequired, o.Rehearsal, o.SimRunID, o.SquadID, o.BuyerName, o.DetailsGiven); err != nil {
+		return err
+	}
+	for _, l := range o.Lines {
+		if _, err := tx.Exec(ctx, `insert into sales.order_lines (organiser_id, order_id, line_no, product_id, qty, instance_id, price_step_index,
+			unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			o.OrganiserID, o.ID, l.LineNo, l.ProductID, l.Qty, l.Instance, l.PriceStepIndex, l.UnitAllInMinor, l.UnitFaceMinor, l.UnitFanFeeMinor, l.UnitOrganiserNetMinor); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason) values ($1, $2, null, 'held', $3)`, o.OrganiserID, o.ID, reason); err != nil {
+		return err
+	}
+	return emit(ctx, tx, o, "order.held", map[string]any{"holdExpiresAt": o.HoldExpiresAt})
+}
+
 // ticketsOf counts tickets (not add-ons) a buyer holds or bought for an event.
 func (s *Service) ticketsOf(ctx context.Context, org, eventID, buyer string, live *snapshot.Snapshot) (int, error) {
+	var n int
+	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		var err error
+		n, err = TicketsOfTx(ctx, tx, eventID, buyer, live)
+		return err
+	})
+	return n, err
+}
+
+// TicketsOfTx is ticketsOf inside tx: the buyer's held and bought tickets (not add-ons), the unpaid
+// seats of squads they lead, and squad tickets claimed by them; a ticket the buyer covered and a
+// friend claimed counts for the friend, not the buyer (step 8 review D-b).
+func TicketsOfTx(ctx context.Context, tx pgx.Tx, eventID, buyer string, live *snapshot.Snapshot) (int, error) {
 	addOns := []string{}
 	for _, p := range live.Products {
 		if p.Type == "add_on" {
 			addOns = append(addOns, p.ProductID)
 		}
 	}
-	var n int
-	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `select coalesce(sum(l.qty), 0) from sales.order_lines l join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
-			where o.event_id = $1 and o.buyer_id = $2 and o.state in ('held', 'paying', 'payment_failed', 'paid', 'issued') and not (l.product_id::text = any($3))`,
-			eventID, buyer, addOns).Scan(&n)
-	})
-	return n, err
+	var n, seats, claimedIn, claimedOut int
+	if err := tx.QueryRow(ctx, `select coalesce(sum(l.qty), 0) from sales.order_lines l join sales.orders o on o.organiser_id = l.organiser_id and o.id = l.order_id
+		where o.event_id = $1 and o.buyer_id = $2 and o.state in ('held', 'paying', 'payment_failed', 'paid', 'issued') and not (l.product_id::text = any($3))`,
+		eventID, buyer, addOns).Scan(&n); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRow(ctx, `select count(*) from sales.squad_seats s join sales.squads q on q.organiser_id = s.organiser_id and q.id = s.squad_id
+		join sales.orders o on o.organiser_id = s.organiser_id and o.id = s.order_id
+		where q.event_id = $1 and q.leader_id = $2 and q.state in ('forming', 'active') and o.buyer_id <> $2 and o.state in ('held', 'paying', 'payment_failed')`,
+		eventID, buyer).Scan(&seats); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRow(ctx, `select count(*) filter (where s.claimed_by = $2), count(*) filter (where o.buyer_id = $2 and s.claimed_by <> $2)
+		from sales.squad_seats s join sales.squads q on q.organiser_id = s.organiser_id and q.id = s.squad_id
+		join sales.orders o on o.organiser_id = s.organiser_id and o.id = s.order_id
+		where q.event_id = $1 and s.claimed_by is not null and (s.claimed_by = $2 or o.buyer_id = $2) and o.state in ('paid', 'issued')`,
+		eventID, buyer).Scan(&claimedIn, &claimedOut); err != nil {
+		return 0, err
+	}
+	return n + seats + claimedIn - claimedOut, nil
 }
 
 // reserve takes a hold, loading the event's counters from Postgres first if Redis lost them.

@@ -196,30 +196,151 @@ func (g *Gate) BeforeHold(ctx context.Context, h checkout.GateHold) (*checkout.G
 		score = g.score(ctx, sale, c.QID)
 	}
 	res := &checkout.GateResult{SaleID: sale.ID, PassQID: c.QID, CapIdentity: strings.Join(ids, ","), CapPerPerson: capN, CapTickets: h.Tickets,
-		OTPRequired: st.OTPOn && (score >= botdefence.RiskyAt || h.Tickets > st.OTPThreshold), HoldMinutes: st.HoldMinutes}
-	var taken []string
+		OTPRequired: st.OTPOn && (score >= botdefence.RiskyAt || h.Tickets > st.OTPThreshold), HoldMinutes: st.HoldMinutes, QueueOn: st.QueueOn}
+	g.taking(res, h, ids, base, capN)
+	return res, nil
+}
+
+// taking gives a gate result its Taken and Undo: the person's cap entries, taken atomically per
+// identity once the deadline is known. A squad (step 8) takes one ticket per entry id.
+func (g *Gate) taking(res *checkout.GateResult, h checkout.GateHold, ids []string, base map[string]int, capN int) {
+	type entry struct {
+		id      string
+		tickets int
+	}
+	entries := []entry{{h.OrderID, h.Tickets}}
+	if len(h.Entries) > 0 {
+		entries = entries[:0]
+		for _, e := range h.Entries {
+			entries = append(entries, entry{e, 1})
+		}
+	}
+	type took struct{ identity, entry string }
+	var taken []took
 	undo := func(ctx context.Context) {
-		for _, id := range taken {
-			_ = g.Caps.Drop(ctx, h.Org, h.EventID, id, h.OrderID)
+		for _, t := range taken {
+			_ = g.Caps.Drop(ctx, h.Org, h.EventID, t.identity, t.entry)
 		}
 	}
 	res.Taken = func(ctx context.Context, until time.Time) error {
 		for _, id := range ids {
-			ok, left, err := g.Caps.Hold(ctx, h.Org, h.EventID, id, h.OrderID, h.Tickets, capN, base[id], until)
-			if err != nil {
-				undo(ctx)
-				return err
+			for _, e := range entries {
+				ok, left, err := g.Caps.Hold(ctx, h.Org, h.EventID, id, e.id, e.tickets, capN, base[id], until)
+				if err != nil {
+					undo(ctx)
+					return err
+				}
+				if !ok {
+					undo(ctx)
+					return capReached(capN, left)
+				}
+				taken = append(taken, took{id, e.id})
 			}
-			if !ok {
-				undo(ctx)
-				return capReached(capN, left)
-			}
-			taken = append(taken, id)
 		}
 		return nil
 	}
 	res.Undo = undo
+}
+
+// BeforeSeat checks a person taking one squad seat (step 8, design D4): no pass and no cap per
+// order (the seat's stock is already held under the leader's admission), only the person's own cap
+// for the event, counted under the new seat order. Nil when the seat's sale moment is gone or the
+// order has none (step 4's per-account rule then applies).
+func (g *Gate) BeforeSeat(ctx context.Context, h checkout.GateHold, saleID string) (*checkout.GateResult, error) {
+	if saleID == "" {
+		return nil, nil
+	}
+	list, err := g.Sales.Live(ctx, h.Org, h.EventID)
+	if err != nil {
+		return nil, err
+	}
+	var sale *sales.Sale
+	for i := range list {
+		if list[i].ID == saleID {
+			sale = &list[i]
+		}
+	}
+	if sale == nil {
+		return nil, nil
+	}
+	capN := sale.Settings.CapPerPerson
+	if h.MaxPerAccount > 0 && h.MaxPerAccount < capN {
+		capN = h.MaxPerAccount
+	}
+	ids := g.identities(h.Org, botdefence.Identities(h.Buyer.Kind, h.Buyer.ID, h.Buyer.Email))
+	legacy, err := g.Checkout.LegacyTickets(ctx, h.Org, h.EventID, h.Buyer.ID, h.Buyer.Email)
+	if err != nil {
+		return nil, err
+	}
+	base := map[string]int{}
+	paid := 0
+	for _, id := range ids {
+		n, err := g.paidTickets(ctx, h.Org, h.EventID, id)
+		if err != nil {
+			return nil, err
+		}
+		base[id] = n + legacy
+		paid = max(paid, n+legacy)
+	}
+	if paid+1 > capN {
+		return nil, capReached(capN, max(0, capN-paid))
+	}
+	res := &checkout.GateResult{SaleID: sale.ID, CapIdentity: strings.Join(ids, ","), CapPerPerson: capN, CapTickets: 1, QueueOn: sale.Settings.QueueOn}
+	// Bot defence (step 8 review D-d): a friend who has a place in this sale's waiting room is
+	// scored like a solo buyer, and a risky one is asked for the one-time code before paying.
+	if sale.Settings.BotDefence && sale.Settings.OTPOn && g.Redis != nil {
+		if k, err := queue.KeysOf(sale.OrganiserID, sale.EventID, sale.ID); err == nil {
+			if qid, _ := g.Redis.Get(ctx, k.Place(queue.IdentityHash(g.Secret, sale.ID, h.Buyer.ID))).Result(); qid != "" {
+				res.OTPRequired = g.score(ctx, sale, qid) >= botdefence.RiskyAt
+			}
+		}
+	}
+	h.Tickets, h.Entries = 1, nil
+	g.taking(res, h, ids, base, capN)
 	return res, nil
+}
+
+// IdentitiesOf are a buyer's cap identity hashes for an organiser (step 8: a claim moves a ticket's
+// cap ledger rows to the claimant).
+func (g *Gate) IdentitiesOf(org string, b checkout.Buyer) []string {
+	return g.identities(org, botdefence.Identities(b.Kind, b.ID, b.Email))
+}
+
+// PaidTickets is the most paid tickets for the event under any of these identities, plus the
+// buyer's purchases from before the event had sale moments.
+func (g *Gate) PaidTickets(ctx context.Context, org, event string, b checkout.Buyer, ids []string) (int, error) {
+	legacy, err := g.Checkout.LegacyTickets(ctx, org, event, b.ID, b.Email)
+	if err != nil {
+		return 0, err
+	}
+	paid := 0
+	for _, id := range ids {
+		n, err := g.paidTickets(ctx, org, event, id)
+		if err != nil {
+			return 0, err
+		}
+		paid = max(paid, n+legacy)
+	}
+	return paid, nil
+}
+
+// CapOf is the cap per person of a sale moment (the stricter of its own and the snapshot's), or 0
+// when the sale is gone.
+func (g *Gate) CapOf(ctx context.Context, org, event, saleID string, maxPerAccount int) (int, error) {
+	list, err := g.Sales.Live(ctx, org, event)
+	if err != nil {
+		return 0, err
+	}
+	for _, s := range list {
+		if s.ID == saleID {
+			c := s.Settings.CapPerPerson
+			if maxPerAccount > 0 && maxPerAccount < c {
+				c = maxPerAccount
+			}
+			return c, nil
+		}
+	}
+	return 0, nil
 }
 
 // identities hashes a buyer's cap identities with the environment's key.

@@ -1,7 +1,7 @@
 // Sale-snapshots spec: compiling at publish, design-only publishes, restores, pool instances, the
 // precomputed amounts, concurrent publishes, and the shared schema for every seeded event.
 import { expect, it, describe } from "vitest";
-import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools } from "@/lib/catalogue/domain";
+import { loadEventGraphs, saveEvent, savePool, saveProduct, saveVenue, setDays, setLadder, setProductPools, setSquad } from "@/lib/catalogue/domain";
 import { zonedToUtc, dateRange } from "@/lib/catalogue/time";
 import { compileTerms, slotStarts } from "@/lib/snapshot/compile";
 import { compileExtras, snapshotHook, noSalesBeforeFirstPublish, type CompiledEvent } from "@/lib/snapshot/publish";
@@ -79,6 +79,29 @@ describeDb("sale snapshot compiler", () => {
     expect(again).toEqual([expect.objectContaining({ eventId: o.f.ev.id, version: 2, created: true })]);
     expect((await tx(o.scope, (c) => getStorefront(c, o.sf.id)))!.live_number).toBe(1);
     expect((await liveSnapshot(o, o.f.ev.id)).products[0].priceSteps[0].allInMinor).toBe(61398);
+  });
+
+  // Squad-buy spec "Window comes from the snapshot" (step 8): the switch and the window are sale
+  // terms; a change is live only after the next publish, and an event with squad buy off carries
+  // no squad rule (so its terms, and its version, do not change).
+  it("squad buy's switch and window are in the snapshot, changed only by a publish", async () => {
+    const o = await shopOrganiser();
+    await publish(o, 1);
+    const v1 = await liveSnapshot(o, o.f.ev.id);
+    expect(v1.rules.squad).toEqual({ enabled: true, windowMinutes: 30 }); // new events start with it on
+    await tx(o.scope, (c) => setSquad(c, o.f.ev.id, { enabled: true, windowMinutes: 45 }));
+    expect((await liveSnapshot(o, o.f.ev.id)).rules.squad).toEqual({ enabled: true, windowMinutes: 30 });
+    await publish(o, 1);
+    const v2 = await liveSnapshot(o, o.f.ev.id);
+    expect(v2._version).toBe(2);
+    expect(v2.rules.squad).toEqual({ enabled: true, windowMinutes: 45 });
+    await tx(o.scope, (c) => setSquad(c, o.f.ev.id, { enabled: false, windowMinutes: 45 }));
+    await publish(o, 1);
+    const v3 = await liveSnapshot(o, o.f.ev.id);
+    expect(v3.rules.squad).toBeUndefined();
+    const { _version: _v, ...doc } = v3; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(validateSnapshot(doc)).toBeNull();
+    await expect(tx(o.scope, (c) => setSquad(c, o.f.ev.id, { enabled: true, windowMinutes: 5 }))).rejects.toThrow();
   });
 
   it("an event the shop no longer sells goes off sale: no live version, nothing for the core or the shop", async () => {

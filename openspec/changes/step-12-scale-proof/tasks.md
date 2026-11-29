@@ -12,6 +12,7 @@
 
 - [ ] 2.1 Write the shared k6 helper (queue join, pass handling, idempotency keys) and `load/smoke.js`; verify smoke passes against the preview and runs as a CI post-deploy step
 - [ ] 2.2 Write `load/queue-join.js` and `load/checkout.js` with stepped rates and thresholds, plus the in-cluster Job manifest `load/k8s/k6-job.yaml` with anti-affinity; verify a short dry run completes in namespace `eps-load`
+- [ ] 2.2a Add squad polling to the load plan (step 8 review D-f): `load/squad-poll.js` with open squad pages polling `GET /v1/shop/squads/{id}` and `squad-links/{token}` every 3 s with the page's version (mostly 304s), alongside the checkout scenario; verify the core's added latency and Postgres load at the planned number of open squads
 - [ ] 2.3 Write `load/failover.js` (provider A to 100% failure at minute 2, charges equal paid orders, zero oversold) and `load/autoscale.js` (records replicas every 15 s); verify both pass on the preview
 - [ ] 2.4 Add the manual GitHub Actions workflow that installs `eps-load` with HPA off and 1 replica, runs a scenario, uploads the summary and metadata as an artefact and tears down; verify one run end to end
 - [ ] 2.5 Run the four scenarios for real, commit the results to `load/results/` with metadata, then set the HPA rps targets to 60% of the measured per-pod maxima; verify the result files and the updated values

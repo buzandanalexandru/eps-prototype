@@ -17,6 +17,7 @@ import {
   maxFor,
   missingRequirements,
   removeOne,
+  squadHref,
   statusOf,
   total,
   type Line,
@@ -64,6 +65,9 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
   const paused = !ctx.availability;
   // Degraded mode (step 6): the page stays static with its prices; buying waits, honestly.
   const busy = ctx.availability?.degraded === true;
+  // Step 8: one ticket product, 2 to 10 of it, on an event with squad buy on.
+  const squad = squadHref(base, event, lines);
+  const squadSize = lines.reduce((n, l) => n + l.qty, 0);
 
   const instanceOf = (p: ShopProduct) => {
     const c = choice[p.id];
@@ -223,9 +227,16 @@ export function ShopTickets({ event, labels, locale, base, showPerks }: Props) {
           {load.state === "loading" && <p className="text-xs text-[var(--eps-muted)]">{labels.checking}</p>}
         </div>
         {!busy && canContinue(lines, ctx) ? (
-          <a href={checkoutHref(base, event, lines)} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
-            {labels.continue}
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            {squad && (
+              <a href={squad} className={`${btn} border-2 border-[var(--eps-primary)] text-[var(--eps-primary)]`} data-testid="squad-buy" title={fill(labels.squadBuyHint, { n: squadSize })}>
+                {labels.squadBuy}
+              </a>
+            )}
+            <a href={checkoutHref(base, event, lines)} className={`${btn} bg-[var(--eps-primary)] text-[var(--eps-on-primary)]`} data-testid="continue">
+              {labels.continue}
+            </a>
+          </div>
         ) : (
           <button type="button" disabled className={`${btn} cursor-not-allowed bg-[var(--eps-primary)] text-[var(--eps-on-primary)] opacity-50`} data-testid="continue">
             {labels.continue}

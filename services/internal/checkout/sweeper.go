@@ -122,6 +122,14 @@ func (w *Sweeper) SweepOrphans(ctx context.Context, grace time.Duration) (int, e
 		}
 		for _, hid := range ids {
 			orderID, _, _ := strings.Cut(hid, "_")
+			// A squad seat's hold is carried by the seat's current order (step 8, design D1).
+			cur, err := w.Svc.SeatOrderOfHold(ctx, org, hid)
+			if err != nil {
+				continue // never release a squad seat's hold on a failed lookup (review corr L3)
+			}
+			if cur != "" {
+				orderID = cur
+			}
 			o, err := w.Svc.GetIn(ctx, org, orderID)
 			if err != nil && err != ErrNotFound {
 				continue
@@ -138,6 +146,11 @@ func (w *Sweeper) SweepOrphans(ctx context.Context, grace time.Duration) (int, e
 					}
 				}
 			default:
+				// Re-check right before releasing: a hand-over may have given the hold to a new
+				// order since it was read (review corr L3).
+				if live, err := w.Svc.LiveHoldRefs(ctx, org, event, []string{hid}); err != nil || live[hid] {
+					continue
+				}
 				if r, _ := w.Svc.Inv.Release(ctx, org, event, hid); r == ReleaseDone {
 					n++
 				}

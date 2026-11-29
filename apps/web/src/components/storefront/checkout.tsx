@@ -56,14 +56,16 @@ function ErrorBox({ labels, problem, testId = "checkout-error" }: { labels: Shop
 }
 
 /** Seconds left on the hold, from the server's deadline and clock (not from page load). */
-function useHoldLeft(order: OrderView | null, skew: number): number {
+function useHoldLeft(order: OrderView | null, skew: number, lock = false): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, []);
   if (!order) return 0;
-  return Math.max(0, Math.floor((Date.parse(order.holdExpiresAt) - (now + skew)) / 1000));
+  // A friend's squad seat is theirs to pay until its lock ends, if that comes first (review D-e).
+  const end = lock && order.squadLockUntil ? Math.min(Date.parse(order.squadLockUntil), Date.parse(order.holdExpiresAt)) : Date.parse(order.holdExpiresAt);
+  return Math.max(0, Math.floor((end - (now + skew)) / 1000));
 }
 
 function clock(s: number): string {
@@ -332,6 +334,7 @@ type ScreenProps = { order: OrderView; labels: ShopLabels; locale: Locale; base:
 function OrderScreen(props: ScreenProps) {
   const { order, labels, locale, base, skew } = props;
   const left = useHoldLeft(order, skew);
+  const lockLeft = useHoldLeft(order, skew, true);
   const here = typeof window !== "undefined" ? window.location.pathname : `${base}/checkout`;
   const resumeHref = order.resumeToken && typeof window !== "undefined" ? `${window.location.origin}${here}?order=${order.id}&t=${encodeURIComponent(order.resumeToken)}` : null;
   const viewHref = order.viewToken && typeof window !== "undefined" ? `${window.location.origin}${here}?order=${order.id}&t=${encodeURIComponent(order.viewToken)}` : null;
@@ -347,9 +350,22 @@ function OrderScreen(props: ScreenProps) {
         </span>
       </p>
       <Lines order={order} labels={labels} locale={locale} />
+      {order.squadId && (
+        <div className={`${box} flex flex-wrap items-center justify-between gap-2`} data-testid="order-squad">
+          <p className="text-sm">{order.squadCover ? labels.squadCoverNote : labels.squadNote}</p>
+          {order.squadLockUntil && (order.state === "held" || order.state === "payment_failed") && (
+            <p className="w-full text-sm font-semibold" data-testid="order-squad-lock">
+              {labels.squadSeatNote}
+            </p>
+          )}
+          <a href={`${base}/squad?id=${order.squadId}`} className={secondary} data-testid="order-squad-link">
+            {labels.squadNoteLink}
+          </a>
+        </div>
+      )}
       {(order.state === "held" || order.state === "payment_failed" || order.state === "paying") && !ended && (
         <p className="text-lg font-semibold" role="timer" data-testid="hold-timer" data-seconds={left}>
-          {fill(labels.holdTimer, { time: clock(left) })}
+          {fill(labels.holdTimer, { time: clock(lockLeft) })}
         </p>
       )}
       {order.state === "payment_failed" && lastCode && <ErrorBox labels={labels} problem={{ code: lastCode, messageKey: `err_${lastCode.slice(4).toLowerCase().replaceAll("-", "_")}` }} testId="payment-error" />}

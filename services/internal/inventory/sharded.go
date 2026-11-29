@@ -349,7 +349,10 @@ func (s *Sharded) ensure(ctx context.Context, k keys, insts []string, capacity m
 	for i, in := range insts {
 		parts[i] = part(in)
 	}
-	for try := 0; try < 200; try++ {
+	// Bounded by the lock wait, with the locks' backoff (step 8 review: under CPU load 200 short
+	// tries could run out while another core's resize was still legitimately in progress).
+	deadline := time.Now().Add(lockWait)
+	for try := 0; ; {
 		ready, ms, err := s.readMeta(ctx, k, parts)
 		if err != nil {
 			return nil, err
@@ -369,11 +372,13 @@ func (s *Sharded) ensure(ctx context.Context, k keys, insts []string, capacity m
 		if !again {
 			return ms, nil
 		}
-		if try > 0 {
-			time.Sleep(10 * time.Millisecond)
+		if err := lockPause(ctx, deadline, &try); err != nil {
+			if errors.Is(err, errLockWait) {
+				return nil, errors.New("inventory: instance split is taking too long")
+			}
+			return nil, err
 		}
 	}
-	return nil, errors.New("inventory: instance split is taking too long")
 }
 
 // takeShard runs one shard reserve, waiting out a running resize.
@@ -586,14 +591,14 @@ func (s *Sharded) Commit(ctx context.Context, org, event, holdID string, capacit
 	}
 	// Every capped instance is checked against its capacity under its commit lock (review corr L1:
 	// a resize takes the same lock), so nothing ever sells above the capacity.
+	// A commit never re-splits an instance to its own capacity (step 8 review): the capacity it was
+	// handed may be stale, and the hold's units are already counted. An instance split for another
+	// capacity, or "over", goes straight to the exclusive capacity check below.
 	var checked []string
 	for _, p := range insts {
 		in, ok := ids[p]
 		if !ok {
 			continue // not capped (an instance the live version no longer has)
-		}
-		if _, err := s.ensure(ctx, k, []string{in}, capacity); err != nil {
-			return err
 		}
 		checked = append(checked, in)
 	}

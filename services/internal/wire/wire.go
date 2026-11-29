@@ -30,6 +30,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/sales"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/tickets"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/wallet"
 )
@@ -143,6 +144,20 @@ func OnSale(pool *pgxpool.Pool, rdb *redis.Client, snaps *snapshot.Store, co *ch
 	life := &onsale.Lifecycle{Checkout: co, Engine: &queue.Engine{Redis: rdb}, Caps: g.Caps}
 	co.Ended = func(ctx context.Context, o *checkout.Order, how string) { _ = life.End(ctx, o, how) }
 	return &coreapi.OnSale{Sales: sv, Gate: g, Redis: rdb}
+}
+
+// Squads wires squad buy (step 8) into a core's checkout: the on-sale gate checks the leader's
+// pass and caps and each friend's cap (nil gate: no sale moments engine), seat links are derived
+// from ORDER_LINK_KEY (no new secret), and a paid seat settles its squad at once.
+func Squads(pool *pgxpool.Pool, rdb *redis.Client, co *checkout.Service, gate *onsale.Gate, log *slog.Logger) *squad.Service {
+	sv := &squad.Service{Pool: pool, Checkout: co, Snaps: co.Snaps, Redis: rdb, LinkKey: co.Links.Key, Log: log, Ended: co.Ended}
+	if gate != nil {
+		sv.Gate, sv.Seats, sv.Caps = gate, gate, gate.Caps
+	} else if rdb != nil {
+		sv.Caps = &botdefence.Caps{Redis: rdb}
+	}
+	co.SquadPaid = sv.SettleOrder
+	return sv
 }
 
 // IdentitySecret keys the stored identity and address hashes of the waiting rooms and caps

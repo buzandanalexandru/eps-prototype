@@ -43,6 +43,7 @@ import {
   setLadder,
   setProductPools,
   setRules,
+  setSquad,
 } from "@/lib/catalogue/domain";
 import { copyAsEdition } from "@/lib/catalogue/editions";
 import { PRODUCT_TYPES, type ProductType } from "@/lib/catalogue/schema";
@@ -327,6 +328,10 @@ export async function deleteLineupAction(eventId: string, slotId: string): Promi
 
 export async function setRulesAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
   return act(async (s, c) => setRules(c, eventId, { minAge: str(fd, "minAge"), consentUnderAge: str(fd, "consentUnderAge"), maxPerAccount: str(fd, "maxPerAccount") }));
+}
+
+export async function setSquadAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {
+  return act(async (s, c) => setSquad(c, eventId, { enabled: fd.get("squadEnabled") === "on", windowMinutes: str(fd, "squadWindow") || "30" }));
 }
 
 export async function copyEditionAction(eventId: string, prev: FormState, fd: FormData): Promise<FormState> {

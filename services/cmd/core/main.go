@@ -21,6 +21,7 @@ import (
 	"github.com/buzandanalexandru/eps-prototype/services/internal/service"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/simulation"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/snapshot"
+	"github.com/buzandanalexandru/eps-prototype/services/internal/squad"
 	"github.com/buzandanalexandru/eps-prototype/services/internal/wire"
 )
 
@@ -44,6 +45,7 @@ func main() {
 	var onSale *coreapi.OnSale
 	var sim *simulation.Service
 	var tix *coreapi.Tickets
+	var squads *squad.Service
 	// Step 7: the ticket signing key; outside EPS_ENV=dev the core stops without it.
 	ticketKeys := wire.TicketKeys(log)
 	if pool != nil {
@@ -57,6 +59,7 @@ func main() {
 			sim = wire.Simulation(pool, rdb, snaps, onSale.Sales, shop.Knobs, log)
 			ts := wire.Tickets(pool, rdb, snaps, &wire.Services{Checkout: shop.Checkout, Payments: shop.Payments, Wallet: shop.Wallet}, ticketKeys, log)
 			tix = &coreapi.Tickets{Svc: ts, Door: wire.Door(pool, snaps)}
+			squads = wire.Squads(pool, rdb, shop.Checkout, onSale.Gate, log)
 		}
 		avail = &snapshot.AvailabilityService{Store: snaps, Usage: usage, Redis: rdb}
 		if u, ok := usage.(checkout.Usage); ok {
@@ -74,6 +77,7 @@ func main() {
 		OnSale:       onSale,
 		Sim:          sim,
 		Tickets:      tix,
+		Squads:       squads,
 		Service:      "core",
 		Pool:         pool,
 		Checks: []health.Checker{

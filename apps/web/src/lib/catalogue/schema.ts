@@ -81,6 +81,13 @@ export const rulesSchema = z
   });
 export type RulesInput = z.input<typeof rulesSchema>;
 
+/** Squad buy on an event (step 8): the switch and the squad window, 10 minutes to 48 hours. */
+export const squadSchema = z.object({
+  enabled: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()),
+  windowMinutes: z.coerce.number({ error: "number_invalid" }).int("number_invalid").min(10, "squad_window_range").max(2880, "squad_window_range").default(30),
+});
+export type SquadInput = z.input<typeof squadSchema>;
+
 // ---------------------------------------------------------------- products
 
 const passConfig = z.object({ zone: z.string().trim().min(1, "required").max(60, "too_long"), days: z.array(date).min(1, "days_required") });

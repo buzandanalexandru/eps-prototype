@@ -34,7 +34,9 @@ import {
   type ProductInput,
   type ProductType,
   type RulesInput,
+  type SquadInput,
   type VenueInput,
+  squadSchema,
 } from "./schema";
 import { localDate } from "./time";
 
@@ -115,10 +117,13 @@ export type EventRow = {
   consent_under_age: number | null;
   max_per_account: number | null;
   hold_minutes: number;
+  /** Step 8: squad buy on this event, and the window a started squad holds its seats (minutes). */
+  squad_enabled: boolean;
+  squad_window_minutes: number;
 };
 
 const EVENT_COLS =
-  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes";
+  "id, brand_id, venue_id, slug, name, description, timezone, starts_at, ends_at, status, edition_of, fee_policy, min_age, consent_under_age, max_per_account, hold_minutes, squad_enabled, squad_window_minutes";
 
 export async function createEvent(c: ClientBase, raw: EventInput, fixedId?: string): Promise<EventRow> {
   const e = eventSchema.parse(raw);
@@ -186,6 +191,14 @@ export async function setRules(c: ClientBase, eventId: string, raw: RulesInput):
     "update control.events set min_age = $2, consent_under_age = $3, max_per_account = $4, updated_at = now() where id = $1",
     [eventId, r.minAge, r.consentUnderAge, r.maxPerAccount],
   );
+  if (!res.rowCount) throw new DomainError("not_found");
+}
+
+/** Squad buy's switch and window (step 8): compiled into the next snapshot (rules.squad). */
+export async function setSquad(c: ClientBase, eventId: string, raw: SquadInput): Promise<void> {
+  requireUuid(eventId);
+  const r = squadSchema.parse(raw);
+  const res = await c.query("update control.events set squad_enabled = $2, squad_window_minutes = $3, updated_at = now() where id = $1", [eventId, r.enabled, r.windowMinutes]);
   if (!res.rowCount) throw new DomainError("not_found");
 }
 

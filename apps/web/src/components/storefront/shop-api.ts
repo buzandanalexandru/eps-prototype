@@ -11,7 +11,8 @@ export type Answer<T> = { ok: true; status: number; data: T } | { ok: false; sta
 
 export async function shopApi<T>(path: string, init: { method?: string; body?: unknown; key?: string; orderToken?: string; headers?: Record<string, string> } = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = { ...(init.headers ?? {}) };
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  // Every change is JSON from our own pages (step 8 review sec L3: the route refuses anything else).
+  if (init.body !== undefined || (init.method ?? "GET") !== "GET") headers["Content-Type"] = "application/json";
   if (init.key) headers["Idempotency-Key"] = init.key;
   if (init.orderToken) headers["X-Order-Token"] = init.orderToken;
   try {

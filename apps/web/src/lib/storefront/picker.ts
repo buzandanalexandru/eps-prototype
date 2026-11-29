@@ -148,6 +148,26 @@ export function checkoutHref(base: string, ev: ShopEvent, lines: Line[]): string
   return `${base}/checkout?${q.toString()}`;
 }
 
+/** Squads are 2 to 10 people (step 8). */
+export const SQUAD_MIN = 2;
+export const SQUAD_MAX = 10;
+
+/**
+ * The squad hand-off for the picker's lines, or null: squad buy on for the event and exactly one
+ * ticket product (one day or slot) chosen, 2 to 10 of it. The squad page starts the squad.
+ */
+export function squadHref(base: string, ev: ShopEvent, lines: Line[]): string | null {
+  if (!ev.sale?.squad) return null;
+  const picked = lines.filter((l) => l.qty > 0);
+  if (picked.length !== 1) return null;
+  const [l] = picked;
+  const p = ev.products.find((x) => x.id === l.productId);
+  if (!p || p.type === "add_on" || l.qty < SQUAD_MIN || l.qty > SQUAD_MAX) return null;
+  const q = new URLSearchParams({ start: "1", event: ev.id, v: String(ev.sale.version), product: l.productId, size: String(l.qty) });
+  if (l.instance) q.set("instance", l.instance);
+  return `${base}/squad?${q.toString()}`;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const INSTANCE = /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/;
 

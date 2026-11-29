@@ -112,7 +112,7 @@ type raw struct {
 }
 
 func (r raw) write(w http.ResponseWriter) error {
-	if r.status == http.StatusNoContent {
+	if r.status == http.StatusNoContent || r.status == http.StatusNotModified {
 		w.WriteHeader(r.status)
 		return nil
 	}
@@ -227,6 +227,11 @@ type OrderView struct {
 	TicketsToken    string                 `json:"ticketsToken,omitempty"`
 	Wallet          *walletOption          `json:"wallet,omitempty"`
 	SavedCards      []payments.SavedMethod `json:"savedCards"`
+	// Step 8 review D-e: a squad seat order's own time to pay (the seat's lock) and whether it is the
+	// leader's cover of a friend's seat.
+	SquadLockUntil *time.Time `json:"squadLockUntil,omitempty"`
+	SquadCover     bool       `json:"squadCover,omitempty"`
+	SquadSeatNo    int        `json:"squadSeatNo,omitempty"`
 }
 
 type planView struct {
@@ -320,6 +325,17 @@ func (s *Server) viewOf(ctx context.Context, o *checkout.Order, access string) O
 		}
 		if a, err := payments.LatestAttemptTx(ctx, tx, o.ID); err == nil && a != nil {
 			v.Payment = a
+		}
+		if o.SquadID != nil {
+			var lock *time.Time
+			var covered bool
+			var no int
+			if err := tx.QueryRow(ctx, "select lock_until, covered, seat_no from sales.squad_seats where squad_id = $1 and order_id = $2", *o.SquadID, o.ID).Scan(&lock, &covered, &no); err == nil {
+				if no > 1 && lock != nil && lock.Before(o.HoldExpiresAt) && o.State == checkout.Held {
+					v.SquadLockUntil = lock
+				}
+				v.SquadCover, v.SquadSeatNo = covered && no > 1, no
+			}
 		}
 		if account && !o.Rehearsal { // a rehearsal offers no wallet or saved card (review D-a)
 			if w, err := wallet.WalletTx(ctx, tx, o.OrganiserID, b.ID, o.Currency); err == nil {
@@ -538,6 +554,7 @@ func (s *Server) PayOrder(ctx context.Context, req api.PayOrderRequestObject) (a
 		if err != nil {
 			return s.fail(ctx, err), nil
 		}
+		s.settleSquad(ctx, paid)
 		return okRaw(map[string]any{"order": s.viewOf(ctx, paid, access)}), nil
 	}
 	ret, allowed := s.returnURL(ctx, o.OrganiserID, token(body.ReturnUrl))
@@ -577,10 +594,22 @@ func (s *Server) CancelOrder(ctx context.Context, req api.CancelOrderRequestObje
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
+	// Step 8: a friend's seat order goes back to the squad (its unit stays held for it).
+	if o.SquadID != nil {
+		if r := s.handoverAllowed(ctx); r.status != 0 {
+			return r, nil
+		}
+	}
+	if left, handled, err := s.leaveSquad(ctx, o); err != nil {
+		return s.fail(ctx, err), nil
+	} else if handled {
+		return okRaw(s.viewOf(ctx, left, access)), nil
+	}
 	o, err = s.Shop.Checkout.Cancel(ctx, o)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
+	s.settleSquad(ctx, o)
 	return okRaw(s.viewOf(ctx, o, access)), nil
 }
 

@@ -16,3 +16,14 @@ func TestLogPathFoldsTicketLinks(t *testing.T) {
 		t.Fatal("other paths changed")
 	}
 }
+
+// Step 8: a squad seat link's token is folded in the log and in the route label.
+func TestLogPathFoldsSquadLinks(t *testing.T) {
+	got := LogPath("/v1/shop/squad-links/AbCdEfGhIjKlMnOpQrStUv/join")
+	if got != "/v1/shop/squad-links/:token/join" {
+		t.Fatalf("log path %q", got)
+	}
+	if Route("/v1/shop/squad-links/AbCdEfGhIjKlMnOpQrStUv") != "/v1/shop/squad-links/:token" {
+		t.Fatal("route label carries the token")
+	}
+}

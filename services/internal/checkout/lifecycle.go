@@ -172,7 +172,9 @@ func (s *Service) BeginPayingTx(ctx context.Context, tx pgx.Tx, orderID, plan st
 	if o.State != Held && o.State != PaymentFailed {
 		return o, time.Time{}, stateProblem(o.State)
 	}
-	if !o.HoldExpiresAt.After(now) {
+	if !o.HoldExpiresAt.After(now) || (o.SquadID != nil && !o.HoldBaseExpiresAt.After(now)) {
+		// A squad seat past its squad's deadline takes no new payment (step 8 review corr L4): only
+		// an attempt already in progress keeps its seat.
 		return o, time.Time{}, apperr.New(http.StatusConflict, apperr.HoldExpired, "The hold ended and the tickets were released.", false)
 	}
 	deadline := o.HoldExpiresAt
@@ -348,6 +350,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		ctx = context.WithValue(ctx, liveKey{}, &liveSnap{event: ev, snap: snap, err: lerr})
 	}
 	err := db.WithTx(ctx, s.Pool, db.RoleCore, org, func(tx pgx.Tx) error {
+		if err := LockSquadOfTx(ctx, tx, orderID); err != nil {
+			return err
+		}
 		o, err := LoadTx(ctx, tx, orderID, true)
 		if err != nil {
 			return err
@@ -360,6 +365,23 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		case Refunded:
 			out = Outcome{Refund: true}
 			return nil
+		case Expired, Cancelled:
+			// Step 8 (squad buy, design D5): a seat that was released (or handed to someone else)
+			// is never taken again by a late payment; the payment is refunded and no ticket issued.
+			if o.SquadID != nil {
+				_, moved, err := Transition(ctx, tx, orderID, Refunded, "paid after the squad spot was released", ", last_error_code = $4", apperr.SquadSpotGone)
+				if err != nil {
+					return err
+				}
+				if moved {
+					if err := emit(ctx, tx, o, "order.refunded", map[string]any{"reason": apperr.SquadSpotGone}); err != nil {
+						return err
+					}
+				}
+				squadLateRefunds.Inc()
+				out = Outcome{Refund: true}
+				return nil
+			}
 		}
 		// Step 5 (D-7): the cap per person is checked again on the record of truth.
 		if over, err := capOverTx(ctx, tx, o); err != nil {
@@ -374,7 +396,13 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 					return err
 				}
 			}
-			releaseRef = o.HoldRef
+			// Step 8 review D-b: a squad seat goes back to the squad (another friend may take it)
+			// instead of releasing its unit, while the squad is still open.
+			if reopened, err := reopenSeatTx(ctx, tx, o, s.now()); err != nil {
+				return err
+			} else if !reopened {
+				releaseRef = o.HoldRef
+			}
 			out = Outcome{Refund: true}
 			return nil
 		}
@@ -419,6 +447,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 		if err := capLedgerTx(ctx, tx, o); err != nil {
 			return err
 		}
+		if err := squadTouchTx(ctx, tx, o); err != nil {
+			return err
+		}
 		return emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason})
 	})
 	if err != nil {
@@ -430,6 +461,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 	out.Order, err = s.GetIn(ctx, org, orderID)
 	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil {
 		CountPaid(out.Order)
+	}
+	if err == nil && out.Paid && !out.AlreadyPaid && out.Order != nil && out.Order.SquadID != nil && s.SquadPaid != nil {
+		s.SquadPaid(context.WithoutCancel(ctx), out.Order)
 	}
 	if err == nil && s.Ended != nil && out.Order != nil && out.Order.SaleID != nil {
 		switch {
@@ -445,6 +479,9 @@ func (s *Service) Complete(ctx context.Context, org, orderID, ref, reason string
 // MarkPaidTx marks a held or payment-failed order paid inside the caller's transaction without
 // touching the stock (the wallet pays this way; CommitStock follows after commit, review M4).
 func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason string) (*Order, error) {
+	if err := LockSquadOfTx(ctx, tx, orderID); err != nil {
+		return nil, err
+	}
 	o, err := LoadTx(ctx, tx, orderID, true)
 	if err != nil {
 		return nil, err
@@ -470,6 +507,9 @@ func (s *Service) MarkPaidTx(ctx context.Context, tx pgx.Tx, orderID, reason str
 		if err == nil {
 			err = errors.New("checkout: order changed state during payment")
 		}
+		return nil, err
+	}
+	if err := squadTouchTx(ctx, tx, o); err != nil {
 		return nil, err
 	}
 	if err := emit(ctx, tx, o, "order.paid", map[string]any{"reason": reason}); err != nil {

@@ -11,6 +11,7 @@ import { getAuth } from "@/lib/auth/server";
 import { getAppPool } from "@/lib/db/pool";
 import { coreBaseUrl, gatewayBaseUrl } from "@/lib/core/url";
 import { allowedShopRoute, forwardHeaders, forwardQuery, isQueueRoute } from "@/lib/shop/proxy";
+import { sameOriginJson } from "@/lib/fan/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ function problem(status: number, code: string) {
 async function forward(req: Request, { params }: P) {
   const path = (await params).path.join("/");
   if (!allowedShopRoute(req.method, path)) return problem(404, "not_found");
+  // Changes come only from our own pages, as JSON (step 8 review sec L3).
+  if (!sameOriginJson(req)) return problem(403, "EPS-FORBIDDEN");
   // The waiting room (step 5) is served by the gateway; everything else by the core.
   const queue = isQueueRoute(req.method, path);
   const base = queue ? gatewayBaseUrl() : coreBaseUrl();
@@ -43,14 +46,19 @@ async function forward(req: Request, { params }: P) {
         { headers: req.headers, guest: true },
       );
   if (tok.status !== 200) return problem(401, "unauthenticated");
-  const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.text();
+  const sent = req.method === "GET" || req.method === "DELETE" ? undefined : await req.text();
+  const body = sent ? sent : undefined;
   if (body && body.length > 32_000) return problem(413, "invalid_request");
   let res: Response;
   try {
     const target = queue ? `${base}/v1/${path}` : `${base}/v1/shop/${path}${forwardQuery(new URL(req.url).searchParams)}`;
     res = await fetch(target, {
       method: req.method,
-      headers: forwardHeaders(req.headers, tok.token),
+      headers: (() => {
+        const h = forwardHeaders(req.headers, tok.token);
+        if (!body) h.delete("Content-Type");
+        return h;
+      })(),
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),

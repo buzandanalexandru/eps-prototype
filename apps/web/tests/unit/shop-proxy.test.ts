@@ -23,6 +23,19 @@ describe("shop proxy", () => {
     expect(isQueueRoute("POST", `orders/${ID}/payments`)).toBe(false);
     expect(allowedShopRoute("GET", `queue/${ID}/join`)).toBe(false);
     expect(allowedShopRoute("POST", "queue/not-a-sale/join")).toBe(false);
+    // Step 8: squad buy.
+    expect(allowedShopRoute("POST", "squads")).toBe(true);
+    expect(allowedShopRoute("GET", `squads/${ID}`)).toBe(true);
+    expect(allowedShopRoute("POST", `squads/${ID}/seats/2/link`)).toBe(true);
+    expect(allowedShopRoute("POST", `squads/${ID}/seats/10/cover`)).toBe(true);
+    expect(allowedShopRoute("POST", `squads/${ID}/seats/1/release`)).toBe(false);
+    expect(allowedShopRoute("POST", `squads/${ID}/seats/11/release`)).toBe(false);
+    expect(allowedShopRoute("DELETE", `squads/${ID}`)).toBe(false);
+    expect(allowedShopRoute("GET", "squad-links/AAAAAAAAAAAAAAAAAAAAAA")).toBe(true);
+    expect(allowedShopRoute("POST", "squad-links/AAAAAAAAAAAAAAAAAAAAAA/join")).toBe(true);
+    expect(allowedShopRoute("POST", "squad-links/AAAAAAAAAAAAAAAAAAAAAA/claim")).toBe(true);
+    expect(allowedShopRoute("GET", "squad-links/short")).toBe(false);
+    expect(allowedShopRoute("POST", "squad-links/AAAAAAAAAAAAAAAAAAAAAA/../x")).toBe(false);
   });
 
   it("passes the waiting room's pass, queue token and session, and the user agent", () => {

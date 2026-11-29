@@ -191,7 +191,8 @@
     "event_page_slug": "Adresa paginii unui eveniment este adresa evenimentului.",
     "too_many_events": "Un magazin arată cel mult 60 de evenimente.",
     "length_required": "Cererea nu avea lungime.",
-    "stale": "Ciorna a fost înlocuită între timp."
+    "stale": "Ciorna a fost înlocuită între timp.",
+    "squad_window_range": "Fereastra grupului este de la 10 minute la 48 de ore (2.880 de minute)."
   },
   "onboarding": {
     "step": "Pasul {n} din {of}",
@@ -413,7 +414,15 @@
     "offsetDays": "Mută datele cu (zile)",
     "copy": "Copiază ca ediție nouă",
     "deleteTitle": "Șterge această ciornă",
-    "delete": "Șterge evenimentul"
+    "delete": "Șterge evenimentul",
+    "squadTitle": "Cumpărare în grup",
+    "squadHint": "Un fan rezervă bilete pentru un grup; fiecare prieten își plătește partea dintr-un link. Părțile neplătite revin la vânzare la termenul grupului.",
+    "squadOn": "Activă · grupurile își păstrează locurile {n} minute",
+    "squadOff": "Oprită",
+    "squadEnabled": "Oferă cumpărarea în grup",
+    "squadWindow": "Fereastra grupului (minute, 10 până la 2.880)",
+    "saveSquad": "Salvează cumpărarea în grup",
+    "squadPublishHint": "Se aplică în magazin la următoarea publicare."
   },
   "readiness": {
     "title": "Gata de publicare?",
@@ -1113,7 +1122,9 @@
       "b": "B"
     },
     "unavailable": "Nu am putut contacta nucleul platformei ({code}), de exemplu sub încărcarea unei repetiții. Reîncercăm la câteva secunde.",
-    "issuing": "Bilete în emitere (comenzi · cea mai lungă așteptare)"
+    "issuing": "Bilete în emitere (comenzi · cea mai lungă așteptare)",
+    "squads": "Grupuri deschise · bilete rezervate",
+    "squadsToday": "Grupuri azi: complete / închise · rambursări întârziate"
   },
   "trip": {
     "title": "Biletele mele",
