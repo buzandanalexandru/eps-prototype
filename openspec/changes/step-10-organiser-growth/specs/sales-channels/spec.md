@@ -33,7 +33,7 @@ The system SHALL sell products of every shop from the same capacity pools, so a 
 - Test: services/internal/growth/channels_test.go
 
 ### Requirement: Access-only shop
-The system SHALL refuse to show products or take holds in a shop that requires an access code until a valid access code for that shop is applied, using the checkout's code check at hold time.
+The system SHALL refuse to show products or prices, or take holds, in a shop that requires an access code until a valid access code for that shop is applied, using the checkout's code check at hold time; an access-only shop SHALL list no public products, so it sells only the hidden products its access codes unlock and no other shop sells them without a code.
 
 #### Scenario: Partner shop without a code
 - **WHEN** a fan opens an access-only partner shop without a code, or holds with a discount code or another shop's access code
@@ -42,8 +42,13 @@ The system SHALL refuse to show products or take holds in a shop that requires a
 
 #### Scenario: Partner shop with its code
 - **WHEN** the fan applies the shop's access code
-- **THEN** the shop's products appear and can be bought
+- **THEN** the hidden products the code unlocks appear and can be bought, and the main shop never shows them
 - Test: apps/web/tests/e2e/sales-channels.spec.ts
+
+#### Scenario: Access-only shop with public products refused
+- **WHEN** the organiser saves an access-only shop that lists a visible product
+- **THEN** Studio refuses it (a visible product is sold in the main shop anyway), and the published access shop carries no products of its own
+- Test: apps/web/tests/unit/snapshot-compile.test.ts
 
 ### Requirement: Channel recorded on orders
 The system SHALL record the shop on every order (none for the main shop) and show sales per shop on the sales dashboard.

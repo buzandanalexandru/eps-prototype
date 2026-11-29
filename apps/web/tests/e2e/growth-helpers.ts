@@ -1,6 +1,6 @@
 // Step 10 helpers: a fresh organiser's published event, its republish after a Studio change, and a
 // fan's purchase on any of its shops (card approved at the simulated provider).
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import { openBuilder } from "./builder-helpers";
 import { expectOrderState, giveDetails, pressPay } from "./checkout-helpers";
 import { publishedEvent } from "./onsale-helpers";
@@ -21,8 +21,8 @@ export async function republish(page: Page) {
 }
 
 /** A fan in a fresh browser context (a guest), in English or Romanian. */
-export async function guest(browser: Browser, locale: "en" | "ro" = "en") {
-  const ctx = await browser.newContext();
+export async function guest(browser: Browser, locale: "en" | "ro" = "en", opts: BrowserContextOptions = {}) {
+  const ctx = await browser.newContext(opts);
   const p = await ctx.newPage();
   await setLocale(p, locale);
   return { ctx, page: p };

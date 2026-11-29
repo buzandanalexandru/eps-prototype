@@ -15,13 +15,13 @@ The system SHALL let an owner or admin add up to 10 HTTPS webhook endpoints with
 - Test: apps/web/tests/e2e/webhooks.spec.ts
 
 #### Scenario: Private address refused
-- **WHEN** an admin enters an `http://` URL or a URL that is, or resolves to, a private, loopback, link-local (such as the cloud metadata address), carrier-grade NAT or reserved address
+- **WHEN** an admin enters an `http://` URL, a port other than 443 or 8443, or a URL that is, or resolves to, a private, loopback, link-local (such as the cloud metadata address), carrier-grade NAT or reserved address, an IPv6 address outside global unicast, or the platform's own ingress address
 - **THEN** the endpoint is refused with a message, and the same check runs again before every delivery, after DNS resolution, connecting only to the checked address and never following a redirect
 - Test: services/internal/webhooks/target_test.go
 
 #### Scenario: Rotated secret
 - **WHEN** an admin rotates an endpoint's secret
-- **THEN** deliveries carry signatures with both the new and the previous secret for 24 hours
+- **THEN** deliveries carry signatures with both the new and the previous secret for 24 hours, and a second rotation within those 24 hours is refused
 - Test: services/internal/webhooks/deliver_test.go
 
 ### Requirement: Signed deliveries
@@ -50,10 +50,15 @@ The system SHALL treat any 2xx answer within 5 seconds as delivered and SHALL ot
 - **THEN** the attempt ends as timed out and is retried later
 - Test: services/internal/webhooks/deliver_test.go
 
+#### Scenario: One organiser's backlog does not starve the others
+- **WHEN** one organiser has thousands of due deliveries, or a disabled endpoint with a large backlog, and another organiser has one due delivery
+- **THEN** the other organiser's delivery is sent within the next claim, a disabled endpoint's deliveries are parked and claim nothing, and an endpoint's pending deliveries never exceed 5,000
+- Test: services/internal/webhooks/webhooks_starve_test.go
+
 ### Requirement: Delivery log and test event
 The system SHALL show per endpoint a bounded log of deliveries (event type, time, attempts, last status) with a Redeliver action and a Send test event action, and SHALL offer sample organisers a built-in demo receiver that verifies signatures.
 
 #### Scenario: Send a test event
 - **WHEN** an admin of the sample organiser presses Send test event on an endpoint pointed at the built-in demo receiver
-- **THEN** a `test.ping` delivery appears in the log as delivered and the demo receiver shows a verified signature
+- **THEN** a `test.ping` delivery appears in the log as delivered and the demo receiver shows a verified signature; test events are limited to 5 a minute per endpoint and redeliveries to one per 10 seconds per delivery, and the demo receiver keeps verified receipts only
 - Test: apps/web/tests/e2e/webhooks.spec.ts

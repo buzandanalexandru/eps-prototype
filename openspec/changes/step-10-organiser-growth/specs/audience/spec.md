@@ -14,6 +14,11 @@ The system SHALL record, for every consent a checkout asks, whether it was given
 - **THEN** the organiser's Audience shows the buyer as consenting with the consent's wording
 - Test: apps/web/tests/e2e/audience.spec.ts
 
+#### Scenario: A fan withdraws marketing consent
+- **WHEN** a signed-in fan withdraws their marketing consent on their account page
+- **THEN** their consent is recorded as withdrawn with its time, and no organiser's default export holds them any more; a marketing consent can never be a required question
+- Test: services/internal/growth/audience_test.go
+
 ### Requirement: Buyers table with consent flags
 The system SHALL show the organiser owner or admin a table of the people who paid for its orders (account and guest buyers), with email, name, number of orders, total spent and their last recorded marketing consent, and nobody else's buyers.
 

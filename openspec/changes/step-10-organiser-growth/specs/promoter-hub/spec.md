@@ -24,8 +24,18 @@ The system SHALL support plain promo codes and promoters' codes (a percentage or
 
 #### Scenario: Code used up or expired
 - **WHEN** a fan enters a code whose usage limit is reached, whose window has not started or has ended, or that is unknown or stopped
-- **THEN** the code is refused with its own message and the same cart without the code keeps its normal prices
+- **THEN** the code is refused with one message for every case ("This code is not valid for this event"), so a guesser cannot tell an unknown code from a used-up one, and the same cart without the code keeps its normal prices
 - Test: services/internal/growth/codes_test.go
+
+#### Scenario: A limited code does not slow plain sales
+- **WHEN** 200 fans hold with one limited code at the same moment as plain holds without a code
+- **THEN** the code's row lock is held only by its own holds, plain holds never wait for it, a hold that waits more than 2 seconds for the code gets a retryable 503 EPS-BUSY, and the code never goes over its limit
+- Test: services/internal/growth/codes_test.go
+
+#### Scenario: A late payment over the code's limit
+- **WHEN** an order with a limited code expires, gives its use back, another fan uses the code up, and then the first order's payment arrives
+- **THEN** the payment is refunded (simulated) with EPS-CODE-USED-UP and the code stays within its limit
+- Test: services/internal/growth/code_late_payment_test.go
 
 #### Scenario: Usage limit under concurrent use
 - **WHEN** 50 fans apply a code with a limit of 10 at the same moment
@@ -74,12 +84,17 @@ The system SHALL attribute each order to at most one promoter, decided once at h
 - Test: services/internal/growth/promoter_test.go
 
 ### Requirement: Code guessing is limited
-The system SHALL count wrong codes per client address and per browser session and, after 10 in 10 minutes, refuse every code check and hold with a code from that client until the window ends; right codes SHALL not count.
+The system SHALL count every code attempt first, atomically, per browser session (10), per client address (50, an IPv6 address by its /64) and per event (5,000) in a 10-minute window, refuse an attempt over any limit with 429 EPS-CODE-RATE before looking the code up, and take an attempt off the counters again when its code was right, used up or outside its dates.
 
 #### Scenario: Too many wrong codes
 - **WHEN** a client tries 10 wrong codes within 10 minutes
 - **THEN** its next code check is refused with EPS-CODE-RATE
 - Test: services/internal/growth/guard_test.go
+
+#### Scenario: The limit at the API
+- **WHEN** a session sends more wrong codes to the cart check than its limit
+- **THEN** the core answers 429 EPS-CODE-RATE with retryAfter 600, and right codes from the session never count
+- Test: services/internal/api/growth_guard_test.go
 
 ### Requirement: Live leaderboard
 The system SHALL show a leaderboard per event ranking promoters by tickets sold and then net revenue, updating within 3 seconds of each attributed paid order; simulator sales SHALL appear there (labelled, with the Simulated filter) and never in commission.
@@ -98,6 +113,16 @@ The system SHALL show a leaderboard per event ranking promoters by tickets sold 
 - **WHEN** the simulator runs with tracked links' refs and a share of fans
 - **THEN** that share of its fans send the refs with their holds
 - Test: services/internal/simulation/refs_internal_test.go
+
+#### Scenario: Simulated sales on the leaderboard
+- **WHEN** the organiser picks a promoter's tracked link in the simulator panel and a rehearsal run ends
+- **THEN** with the Simulated filter on, that promoter's leaderboard tickets have risen, and the promoter owes no commission for them
+- Test: apps/web/tests/e2e/simulator-run.spec.ts
+
+#### Scenario: A tracked link alone attributes the sale
+- **WHEN** a fan on a phone arrives through a promoter's link, browses the plain event page and buys without a code
+- **THEN** the sale is that promoter's
+- Test: apps/web/tests/e2e/promoter-hub.spec.ts
 
 ### Requirement: Promoter payouts list
 The system SHALL compute, per promoter, the commission owed (commission rate × attributed paid, non-refunded net, rounded down) less what was marked paid; marking paid SHALL be a record only that moves no money, and a refund after a payout SHALL show as an amount to recover.

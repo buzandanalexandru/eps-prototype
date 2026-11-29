@@ -83,7 +83,7 @@
   - spec and scale: every scenario tested, roll-up and polling behaviour under 100k-fan load.
 
   Verify that each returns a ranked findings list.
-- [ ] 9.4 Fix every confirmed finding or record the rejection reason in the PR, then re-run the affected tests; verify green.
+- [ ] 9.4 Fix every confirmed finding or record the rejection reason in the PR, then re-run the affected tests; verify green. (Review findings 1 to 27 of PR #12: fixed or recorded in `design.md`, each mapped to its commit in the PR body.)
 - [ ] 9.5 Run Playwright against the deployed preview URL: desktop and phone, RO and EN on the marketplace and storefront shops, no console errors, no horizontal scroll. Add API checks against the deployed core (sales summary, code check). Verify all pass.
 - [ ] 9.6 Squash-merge once CI, the reviews and the deployed tests are green; verify the production deploy with the Playwright smoke test (the Sales screen, the leaderboard and the marketplace load).
 

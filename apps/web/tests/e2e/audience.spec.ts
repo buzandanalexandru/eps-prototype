@@ -49,7 +49,7 @@ test("Buyers with their marketing consent; the default export holds consenting b
   const csv = await readFile((await file.path())!, "utf8");
   const lines = csv.trimEnd().split("\r\n");
   expect(lines[0]).toContain("marketing_consent");
-  expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual([yes]);
+  expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual([`"${yes}"`]);
   await expect(page.getByTestId("export-consenting-status")).toHaveText("Part 1: 1 buyer.");
   await page.reload();
   await expect(page.getByTestId("export-log")).toContainText("Consenting buyers");
