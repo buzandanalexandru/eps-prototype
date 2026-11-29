@@ -129,4 +129,5 @@ const (
 	SquadClaimNot  = "EPS-SQUAD-CLAIM-NOT"  // nothing to claim on this spot
 	SquadIssuing   = "EPS-SQUAD-ISSUING"    // the ticket is still being issued
 	SquadOwnSeat   = "EPS-SQUAD-OWN-SEAT"   // the leader opened a seat link of their own squad
+	SquadLive      = "EPS-SQUAD-LIVE"       // the leader already leads a live squad for this sale
 )

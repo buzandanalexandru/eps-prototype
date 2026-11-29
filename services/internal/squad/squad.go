@@ -56,6 +56,7 @@ const (
 	SeatCovered  = "covered"  // paid by the leader; the friend may claim the ticket
 	SeatClaimed  = "claimed"  // a covered seat whose ticket the friend claimed
 	SeatReleased = "released" // given back to stock (deadline, the leader, or the squad expired)
+	SeatCovering = "covering" // leader views only: the leader's own cover payment in progress
 )
 
 // Limits.
@@ -70,6 +71,10 @@ const (
 	LinkLife = 30 * 24 * time.Hour
 	// FailedLookupsPerMinute is how many unknown links one client may try per minute (D3).
 	FailedLookupsPerMinute = 20
+	// HandoversPer10Min is how often one seat may change hands in 10 minutes (review D-d).
+	HandoversPer10Min = 8
+	// QueuedWindowMax caps the squad window while the sale uses the waiting room (review D-d).
+	QueuedWindowMax = 60
 )
 
 var (
@@ -153,6 +158,8 @@ type Squad struct {
 	ActivatedAt     *time.Time
 	EndedAt         *time.Time
 	Seats           []*Seat
+	// Version changes with any change a page shows (review D-f).
+	Version string
 }
 
 // Seat is one seat with its current order's state.
@@ -170,6 +177,11 @@ type Seat struct {
 	ClaimedBy     *string
 	ClaimedTicket *string
 	ClaimedAt     *time.Time
+	LastJoinedBy  *string
+	// Someone asked for the covered ticket (review D-c).
+	ClaimRequestedBy   *string
+	ClaimRequestedName *string
+	ClaimRequestedIDs  *string
 	// The current order.
 	OrderState string
 	OrderBuyer string
@@ -221,6 +233,12 @@ func (st *Seat) paid() bool {
 const squadCols = `id::text, organiser_id::text, event_id::text, snapshot_version, sale_id::text, product_id::text, instance_id, size, leader_kind, leader_id, leader_name,
 	state, window_minutes, deadline, unit_all_in_minor, currency, locale, created_at, activated_at, ended_at`
 
+const seatQuery = `select s.seat_no, s.hold_ref, s.order_id::text, s.token_version, s.payer_id, s.lock_until, s.display_name, s.covered, s.paid_at, s.released_at,
+		s.claimed_by, s.claimed_ticket_id::text, s.claimed_at, s.last_joined_by, s.claim_requested_by, s.claim_requested_name, s.claim_requested_ids,
+		o.state, o.buyer_id, o.hold_expires_at, o.sale_id::text
+		from sales.squad_seats s join sales.orders o on o.organiser_id = s.organiser_id and o.id = s.order_id
+		where s.squad_id = $1 order by s.seat_no`
+
 // loadTx reads a squad and its seats (lock: the squad's row FOR UPDATE, which every seat change takes first).
 func loadTx(ctx context.Context, tx pgx.Tx, id string, lock bool) (*Squad, error) {
 	q := "select " + squadCols + " from sales.squads where id = $1"
@@ -236,10 +254,11 @@ func loadTx(ctx context.Context, tx pgx.Tx, id string, lock bool) (*Squad, error
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `select s.seat_no, s.hold_ref, s.order_id::text, s.token_version, s.payer_id, s.lock_until, s.display_name, s.covered, s.paid_at, s.released_at,
-		s.claimed_by, s.claimed_ticket_id::text, s.claimed_at, o.state, o.buyer_id, o.hold_expires_at, o.sale_id::text
-		from sales.squad_seats s join sales.orders o on o.organiser_id = s.organiser_id and o.id = s.order_id
-		where s.squad_id = $1 order by s.seat_no`, id)
+	sq.Version, err = versionTx(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, seatQuery, id)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +266,7 @@ func loadTx(ctx context.Context, tx pgx.Tx, id string, lock bool) (*Squad, error
 	for rows.Next() {
 		var st Seat
 		if err := rows.Scan(&st.No, &st.HoldRef, &st.OrderID, &st.TokenVersion, &st.PayerID, &st.LockUntil, &st.DisplayName, &st.Covered, &st.PaidAt, &st.ReleasedAt,
-			&st.ClaimedBy, &st.ClaimedTicket, &st.ClaimedAt, &st.OrderState, &st.OrderBuyer, &st.OrderHold, &st.OrderSale); err != nil {
+			&st.ClaimedBy, &st.ClaimedTicket, &st.ClaimedAt, &st.LastJoinedBy, &st.ClaimRequestedBy, &st.ClaimRequestedName, &st.ClaimRequestedIDs, &st.OrderState, &st.OrderBuyer, &st.OrderHold, &st.OrderSale); err != nil {
 			return nil, err
 		}
 		sq.Seats = append(sq.Seats, &st)

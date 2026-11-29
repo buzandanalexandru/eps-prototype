@@ -46,7 +46,7 @@ func squadTouchTx(ctx context.Context, tx pgx.Tx, o *Order) error {
 	if o.SquadID == nil {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `update sales.squads set check_at = now() where organiser_id = $1 and id = $2 and state in ('forming', 'active')`, o.OrganiserID, *o.SquadID)
+	_, err := tx.Exec(ctx, `update sales.squads set check_at = now(), updated_at = now() where organiser_id = $1 and id = $2 and state in ('forming', 'active')`, o.OrganiserID, *o.SquadID)
 	return err
 }
 

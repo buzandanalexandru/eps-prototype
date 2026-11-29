@@ -149,6 +149,7 @@ func main() {
 			})
 		})
 		registerGauges(ctx, pool)
+		squad.RegisterGauges()
 		// Step 7: the issuer (it replaces step 4's stub, under the same consumer group): order.paid
 		// issues tickets, instalment events suspend and lift them, cancellations and refunds cancel
 		// them, a claim moves them. Up to 8 entries at once, on its own pool.

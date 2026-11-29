@@ -2,6 +2,7 @@ package coreapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/buzandanalexandru/eps-prototype/services/internal/api"
@@ -21,6 +22,26 @@ func (r raw) VisitCoverSquadSeatResponse(w http.ResponseWriter) error   { return
 func (r raw) VisitGetSquadLinkResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r raw) VisitJoinSquadResponse(w http.ResponseWriter) error        { return r.write(w) }
 func (r raw) VisitClaimSquadSeatResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r raw) VisitGiveSquadSeatResponse(w http.ResponseWriter) error    { return r.write(w) }
+
+// notModified answers a poll whose version is current (review D-f).
+func notModified() raw { return raw{status: http.StatusNotModified} }
+
+func since(v *api.SquadVersion) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+// handoverAllowed applies the per-client hold limits to joins, covers and leaves (review D-d).
+func (s *Server) handoverAllowed(ctx context.Context) raw {
+	if !s.holdAllowed(ctx) {
+		rateLimited.Inc()
+		return problemRaw(ctx, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "Too many holds from this connection. Wait a minute.", true))
+	}
+	return raw{}
+}
 
 func (s *Server) squadsReady() bool { return s.Shop != nil && s.Squads != nil }
 
@@ -71,7 +92,22 @@ func (s *Server) GetSquad(ctx context.Context, req api.GetSquadRequestObject) (a
 		return squadsUnavailable(ctx), nil
 	}
 	b, _ := buyerOf(ctx)
-	v, err := s.Squads.View(ctx, b, req.SquadId.String())
+	v, err := s.Squads.ViewSince(ctx, b, req.SquadId.String(), since(req.Params.V))
+	if errors.Is(err, squad.ErrNotModified) {
+		return notModified(), nil
+	}
+	if err != nil {
+		return s.fail(ctx, err), nil
+	}
+	return okRaw(v), nil
+}
+
+func (s *Server) GiveSquadSeat(ctx context.Context, req api.GiveSquadSeatRequestObject) (api.GiveSquadSeatResponseObject, error) {
+	if !s.squadsReady() {
+		return squadsUnavailable(ctx), nil
+	}
+	b, _ := buyerOf(ctx)
+	v, err := s.Squads.Give(ctx, b, req.SquadId.String(), req.SeatNo)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
@@ -110,6 +146,9 @@ func (s *Server) CoverSquadSeat(ctx context.Context, req api.CoverSquadSeatReque
 	if !ok {
 		return needBuyer(ctx), nil
 	}
+	if r := s.handoverAllowed(ctx); r.status != 0 {
+		return r, nil
+	}
 	out, err := s.Squads.Cover(ctx, b, req.SquadId.String(), req.SeatNo)
 	if err != nil {
 		return s.fail(ctx, err), nil
@@ -122,7 +161,10 @@ func (s *Server) GetSquadLink(ctx context.Context, req api.GetSquadLinkRequestOb
 		return squadsUnavailable(ctx), nil
 	}
 	b, _ := buyerOf(ctx)
-	v, err := s.Squads.LinkView(ctx, b, req.SquadToken, clientKey(ctx))
+	v, err := s.Squads.LinkViewSince(ctx, b, req.SquadToken, clientKey(ctx), since(req.Params.V))
+	if errors.Is(err, squad.ErrNotModified) {
+		return notModified(), nil
+	}
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}
@@ -140,9 +182,15 @@ func (s *Server) JoinSquad(ctx context.Context, req api.JoinSquadRequestObject) 
 	if req.Body == nil {
 		return problemRaw(ctx, apperr.New(http.StatusBadRequest, "invalid_request", "A body is required.", false)), nil
 	}
+	if r := s.handoverAllowed(ctx); r.status != 0 {
+		return r, nil
+	}
 	out, err := s.Squads.Join(ctx, b, req.SquadToken, clientKey(ctx), req.Body.DisplayName)
 	if err != nil {
 		return s.fail(ctx, err), nil
+	}
+	if o, err := s.Shop.Checkout.GetIn(ctx, out.Squad.OrganiserOf(), out.OrderID); err == nil {
+		s.holdTaken(ctx, o)
 	}
 	return okRaw(out), nil
 }
@@ -152,7 +200,11 @@ func (s *Server) ClaimSquadSeat(ctx context.Context, req api.ClaimSquadSeatReque
 		return squadsUnavailable(ctx), nil
 	}
 	b, _ := buyerOf(ctx)
-	v, err := s.Squads.Claim(ctx, b, req.SquadToken, clientKey(ctx))
+	name := ""
+	if req.Body != nil && req.Body.DisplayName != nil {
+		name = *req.Body.DisplayName
+	}
+	v, err := s.Squads.Claim(ctx, b, req.SquadToken, clientKey(ctx), name)
 	if err != nil {
 		return s.fail(ctx, err), nil
 	}

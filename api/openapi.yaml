@@ -540,6 +540,7 @@ paths:
       tags: [squads]
       parameters:
         - $ref: "#/components/parameters/SquadId"
+        - $ref: "#/components/parameters/SquadVersion"
       responses:
         "200":
           description: The squad.
@@ -547,6 +548,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SquadView"
+        "304":
+          description: Unchanged since the version the page holds.
         default:
           $ref: "#/components/responses/Problem"
   /v1/shop/squads/{squadId}/seats/{seatNo}/link:
@@ -610,6 +613,7 @@ paths:
       tags: [squads]
       parameters:
         - $ref: "#/components/parameters/SquadToken"
+        - $ref: "#/components/parameters/SquadVersion"
       responses:
         "200":
           description: The squad as this link shows it.
@@ -617,6 +621,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SquadView"
+        "304":
+          description: Unchanged since the version the page holds.
         default:
           $ref: "#/components/responses/Problem"
   /v1/shop/squad-links/{squadToken}/join:
@@ -645,12 +651,38 @@ paths:
     post:
       operationId: claimSquadSeat
       summary: Claim the ticket the leader covered for this seat (signed-in accounts)
+      description: |
+        The friend who last took the seat gets the ticket at once; anyone else asks, and the leader
+        gives it from the squad page (`pending`).
       tags: [squads]
       parameters:
         - $ref: "#/components/parameters/SquadToken"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimSquadRequest"
       responses:
         "200":
-          description: The squad as this link shows it, the seat claimed.
+          description: The squad as this link shows it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SquadClaimed"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/shop/squads/{squadId}/seats/{seatNo}/give:
+    post:
+      operationId: giveSquadSeat
+      summary: The leader gives a covered seat's ticket to the person who asked for it
+      tags: [squads]
+      parameters:
+        - $ref: "#/components/parameters/SquadId"
+        - $ref: "#/components/parameters/SeatNo"
+      responses:
+        "200":
+          description: The squad.
           content:
             application/json:
               schema:
@@ -1611,6 +1643,15 @@ components:
         type: integer
         minimum: 2
         maximum: 10
+    SquadVersion:
+      name: v
+      in: query
+      required: false
+      description: The squad version the page holds; 304 when it is still current.
+      schema:
+        type: string
+        maxLength: 32
+        pattern: "^[0-9a-z]+$"
     SquadToken:
       name: squadToken
       in: path
@@ -3166,10 +3207,20 @@ components:
           type: integer
         status:
           type: string
-          enum: [open, joined, paying, paid, covered, claimed, released]
+          enum: [open, joined, paying, paid, covered, claimed, released, covering]
         displayName:
           type: string
           description: Leader views only.
+        releasedBy:
+          type: string
+          enum: [leader, deadline, squad]
+        claimRequest:
+          type: string
+          description: Leader views, covered seats; the name of someone asking for the ticket.
+        orderId:
+          type: string
+          format: uuid
+          description: Leader views; the leader's own cover order in progress.
         link:
           type: string
           description: Leader views only, unpaid and covered seats; the seat link's token.
@@ -3177,7 +3228,7 @@ components:
           type: boolean
     SquadLinkSeat:
       type: object
-      required: [no, status, mine, canJoin, canClaim, refunded, leader]
+      required: [no, status, mine, canJoin, canClaim, claimPending, refunded, leader]
       properties:
         no:
           type: integer
@@ -3193,6 +3244,14 @@ components:
           type: boolean
         canClaim:
           type: boolean
+        claimPending:
+          type: boolean
+        lockUntil:
+          type: string
+          format: date-time
+        releasedBy:
+          type: string
+          enum: [leader, deadline, squad]
         refunded:
           type: boolean
           description: The caller paid after the spot was released, and the payment was refunded.
@@ -3200,7 +3259,7 @@ components:
           type: boolean
     SquadView:
       type: object
-      required: [id, eventId, state, role, size, paid, deadline, serverTime, windowMinutes, leaderName, unitAllInMinor, currency, seats, instalments]
+      required: [id, eventId, state, role, size, paid, deadline, serverTime, windowMinutes, leaderName, unitAllInMinor, currency, seats, instalments, version]
       properties:
         id:
           type: string
@@ -3250,6 +3309,25 @@ components:
           $ref: "#/components/schemas/SquadLinkSeat"
         instalments:
           type: boolean
+        version:
+          type: string
+    ClaimSquadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 40
+    SquadClaimed:
+      type: object
+      required: [squad, pending]
+      properties:
+        squad:
+          $ref: "#/components/schemas/SquadView"
+        pending:
+          type: boolean
+          description: The leader must still give the ticket.
     SquadCreated:
       type: object
       required: [squad, leaderOrderId]

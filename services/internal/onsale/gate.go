@@ -196,7 +196,7 @@ func (g *Gate) BeforeHold(ctx context.Context, h checkout.GateHold) (*checkout.G
 		score = g.score(ctx, sale, c.QID)
 	}
 	res := &checkout.GateResult{SaleID: sale.ID, PassQID: c.QID, CapIdentity: strings.Join(ids, ","), CapPerPerson: capN, CapTickets: h.Tickets,
-		OTPRequired: st.OTPOn && (score >= botdefence.RiskyAt || h.Tickets > st.OTPThreshold), HoldMinutes: st.HoldMinutes}
+		OTPRequired: st.OTPOn && (score >= botdefence.RiskyAt || h.Tickets > st.OTPThreshold), HoldMinutes: st.HoldMinutes, QueueOn: st.QueueOn}
 	g.taking(res, h, ids, base, capN)
 	return res, nil
 }
@@ -285,7 +285,16 @@ func (g *Gate) BeforeSeat(ctx context.Context, h checkout.GateHold, saleID strin
 	if paid+1 > capN {
 		return nil, capReached(capN, max(0, capN-paid))
 	}
-	res := &checkout.GateResult{SaleID: sale.ID, CapIdentity: strings.Join(ids, ","), CapPerPerson: capN, CapTickets: 1}
+	res := &checkout.GateResult{SaleID: sale.ID, CapIdentity: strings.Join(ids, ","), CapPerPerson: capN, CapTickets: 1, QueueOn: sale.Settings.QueueOn}
+	// Bot defence (step 8 review D-d): a friend who has a place in this sale's waiting room is
+	// scored like a solo buyer, and a risky one is asked for the one-time code before paying.
+	if sale.Settings.BotDefence && sale.Settings.OTPOn && g.Redis != nil {
+		if k, err := queue.KeysOf(sale.OrganiserID, sale.EventID, sale.ID); err == nil {
+			if qid, _ := g.Redis.Get(ctx, k.Place(queue.IdentityHash(g.Secret, sale.ID, h.Buyer.ID))).Result(); qid != "" {
+				res.OTPRequired = g.score(ctx, sale, qid) >= botdefence.RiskyAt
+			}
+		}
+	}
 	h.Tickets, h.Entries = 1, nil
 	g.taking(res, h, ids, base, capN)
 	return res, nil

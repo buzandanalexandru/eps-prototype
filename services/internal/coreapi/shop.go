@@ -112,7 +112,7 @@ type raw struct {
 }
 
 func (r raw) write(w http.ResponseWriter) error {
-	if r.status == http.StatusNoContent {
+	if r.status == http.StatusNoContent || r.status == http.StatusNotModified {
 		w.WriteHeader(r.status)
 		return nil
 	}
@@ -579,6 +579,11 @@ func (s *Server) CancelOrder(ctx context.Context, req api.CancelOrderRequestObje
 		return s.fail(ctx, err), nil
 	}
 	// Step 8: a friend's seat order goes back to the squad (its unit stays held for it).
+	if o.SquadID != nil {
+		if r := s.handoverAllowed(ctx); r.status != 0 {
+			return r, nil
+		}
+	}
 	if left, handled, err := s.leaveSquad(ctx, o); err != nil {
 		return s.fail(ctx, err), nil
 	} else if handled {
