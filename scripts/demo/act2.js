@@ -25,7 +25,7 @@ const { BASE, IDS, log, launch, ctx, pause, mark, tap, type, show, signInOrganis
     await p.getByTestId('knob-ref').first().check();
     await p.getByTestId('knob-ref-share').fill('0.3');
   }
-  await p.getByTestId('knob-opens-in').fill('20');
+  await p.getByTestId('knob-opens-in').fill('30');
   await p.getByTestId('knob-duration').fill('120');
   await show(p, p.getByTestId('knob-provider-a'), { after: 500 });
   await tap(p, p.getByTestId('knob-provider-a'), { after: 200 });
@@ -34,11 +34,16 @@ const { BASE, IDS, log, launch, ctx, pause, mark, tap, type, show, signInOrganis
   await type(p, p.getByTestId('knob-for'), '45');
   await pause(p, 800);
   // Start (wait if another rehearsal runs in this environment).
+  const oldRun = (await p.getByTestId('simulator-run').getAttribute('data-run-id').catch(() => '')) || '';
+  log('old run', oldRun);
   for (let i = 0; i < 30; i++) {
     await tap(p, p.getByTestId('simulator-start'));
     const err = p.getByTestId('simulator-start-error');
-    await p.locator('[data-testid=simulator-run][data-run-id]:not([data-run-id=""]), [data-testid=simulator-start-error]').first().waitFor({ timeout: 20000 });
-    if (!(await err.isVisible().catch(() => false))) break;
+    await p.waitForFunction((old) => {
+      const r = document.querySelector('[data-testid=simulator-run]');
+      return document.querySelector('[data-testid=simulator-start-error]') || (r && r.getAttribute('data-run-id') && r.getAttribute('data-run-id') !== old);
+    }, oldRun, { timeout: 30000 });
+    if (!(await err.isVisible().catch(() => false))) { log('new run', await p.getByTestId('simulator-run').getAttribute('data-run-id')); break; }
     log('start refused:', await err.innerText()); await pause(p, 10000);
   }
   mark(p, 'started');

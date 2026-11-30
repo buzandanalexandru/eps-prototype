@@ -133,11 +133,13 @@ async function resaleDoor() {
   // Scene: seller names the ticket, the code rotates, sells at face value.
   const S = await ctx('phone', 'en', 'resale-seller', sStore);
   await S.goto(`${BASE}/wallet/tickets/${ticketId}`);
-  await S.getByTestId('name-input').waitFor({ timeout: 60000 });
+  await S.locator('[data-testid=name-input], [data-testid=live-code]').first().waitFor({ timeout: 60000 });
   mark(S, 'start');
   await pause(S, 1000);
-  await type(S, S.getByTestId('name-input'), 'Ana Pop');
-  await tap(S, S.getByTestId('name-save'));
+  if (await S.getByTestId('name-input').count()) {
+    await type(S, S.getByTestId('name-input'), 'Ana Pop');
+    await tap(S, S.getByTestId('name-save'));
+  }
   await S.getByTestId('live-code').waitFor({ timeout: 30000 });
   mark(S, 'code');
   await show(S, S.getByTestId('live-code'), { after: 500 });
@@ -169,8 +171,11 @@ async function resaleDoor() {
   await pay(B, 'Dan Ionescu');
   mark(B, 'bought');
   await B.goto(`${BASE}/wallet/tickets/${ticketId}`);
-  await type(B, B.getByTestId('name-input'), 'Dan Ionescu');
-  await tap(B, B.getByTestId('name-save'));
+  await B.locator('[data-testid=name-input], [data-testid=live-code]').first().waitFor({ timeout: 60000 });
+  if (await B.getByTestId('name-input').count()) {
+    await type(B, B.getByTestId('name-input'), 'Dan Ionescu');
+    await tap(B, B.getByTestId('name-save'));
+  }
   await B.getByTestId('live-code').waitFor({ timeout: 30000 });
   await show(B, B.getByTestId('live-code'), { after: 2000 });
   mark(B, 'newcode');
