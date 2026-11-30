@@ -1,7 +1,8 @@
 // The real Claude API client (step 11, design D1). Server only: the key is read from
 // ANTHROPIC_API_KEY on the server and never reaches the browser (importing this module from a client
 // component fails the build). Deliberately the simplest request these models certainly accept: the
-// plain Messages API (no beta), one non-streaming call per turn, strict tools with small schemas,
+// plain Messages API (no beta), one non-streaming call per turn, tools with small schemas (not strict: the copilot's
+// compiled grammar is too large for strict mode; our zod checks and repair rounds validate every input),
 // tool_choice auto (forced tool choice is refused on these models), effort per feature (thinking
 // stays the model's adaptive default), a cached system prompt, max_tokens, a timeout and one SDK
 // retry. Typed SDK errors become ModelUnavailableError with the status and class for the metric.
@@ -40,7 +41,7 @@ export class ClaudeModelClient implements ModelClient {
           max_tokens: cfg.maxTokens,
           output_config: { effort: cfg.effort },
           system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
-          tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Tool.InputSchema, strict: true })),
+          tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Tool.InputSchema })),
           tool_choice: { type: "auto" },
           messages: req.messages,
         },
