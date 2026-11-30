@@ -22,7 +22,7 @@
 
 - [x] 4.1 Write `docs/deliverables/submission-checklist.md` (production URL, video placeholder for the owner's upload, vision PDFs, repo link, demo organiser sign-in for interviewers, what is simulated)
 - [x] 4.2 Consistency pass: script, transcript, vision and `/scale` use the same numbers and labels; sample data labelled; no secret or personal data in documents or video frames
-- [x] 4.3 `npx openspec validate --all --strict`, then open the PR `step-13-deliverables` (not merged by the builder)
+- [x] 4.3 `npx openspec validate --all --strict`, PR `step-13-deliverables` (#16), one adversarial reviewer, fixes, squash-merged as `43be144`
 
 ## Deviations from the original plan
 

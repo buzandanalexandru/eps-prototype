@@ -33,3 +33,48 @@ None.
 - Documents under `docs/deliverables/`, demo scripts under `scripts/demo/`, `scripts/vision-pdf.js`; video files stay in the git-ignored `demo-out/` and the owner uploads the final cut.
 - Labelled sample data added on production through the app as the demo organiser (see `demo-reset.md`).
 - No code paths, specs or dependencies change.
+
+## Status
+
+**Done, 30 Nov 2026.** Merged as `43be144` (PR #16).
+
+**Built:**
+- Demo setup and recording scripts in `scripts/demo/`: `setup.js`, scene scripts for acts 1 to 3, breadth and scale, `compose.py` (ffmpeg) and `voice.py` (Piper draft).
+- A 4:55 rough cut in the git-ignored `demo-out/`, with one MP4 per scene and a draft-voice version.
+- `docs/deliverables/`:
+  - `video-script.md` (script, shot list and recording plan);
+  - `voiceover-transcript.md`;
+  - `vision.en`/`vision.ro` `.md` and `.pdf`, one A4 page each;
+  - `demo-reset.md` and `submission-checklist.md`.
+
+**Numbers:** the same as `/scale`. Measured 300 req/s per gateway pod; 901 paid through the failover with none charged twice. Simulated rehearsal: 97.3% paid, 22 of 100 bots flagged. Calculated: Redis and Postgres bind first, and the safe queue clears 100k in about 13 minutes.
+
+**Production sample data added (labelled):**
+- "Sample Club Nights" with a 5 Dec 2026 event for the door scene;
+- the Galaxia partner shop `partner` with code `PARTNERVIP`;
+- promoter Ana Ionescu with code `ANA10`;
+- demo orders, fans and two "Cluj Jazz Nights (demo)" organisations.
+
+Republishing the NIBIRU shop also made two earlier labelled AI drafts live.
+
+**Deviations:**
+- Scenes are recorded with Playwright; the owner records the voiceover and uploads the video.
+- The lottery shot was dropped: creating a lottery on production returns `invalid_request`.
+- No audience-export shot, for privacy.
+- Desktop recorded at 1280×720 and upscaled.
+
+**Review fixes (one adversarial reviewer):**
+- The Act 2 phone is captioned "Fan view", and the voiceover no longer claims it is in the queue.
+- The 97% is attributed to the full production rehearsal.
+- The scale voiceover is trimmed to fit its scene.
+
+**Known limits:**
+- The simulator page still shows the step 5 sandbox estimate (about 4,000 req/s per gateway).
+- `/scale` on screen shows its Calculated pod counts.
+- The door scene works only within 7 days of the sample night.
+
+**Checks:**
+- `openspec validate --all --strict` 42/42.
+- Both vision PDFs are 1 page; no cedilla diacritics.
+- Reviewer: every number matches `scale-results.json` and `/scale`; 12+ sampled frames show no errors or personal data.
+- CI green on PR #16.

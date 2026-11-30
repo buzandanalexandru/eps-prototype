@@ -18,7 +18,7 @@ Feature IDs refer to `feature-scope.md`; decision IDs (S, P, O, U, R) refer to `
 | 10 ✅ | `step-10-organiser-growth` (archived) | Sales dashboard, audience export, webhooks, Influencer & Promoter Hub, extra shops, marketplace, payment accounts (G1, G3, G5, C6, B11, A4, A5) | Breadth |
 | 11 ✅ | `step-11-ai` (archived) | Organiser copilot, fan concierge, MCP server (H1–H3, U4) | Next-gen moment |
 | 12 ✅ | `step-12-scale-proof` (archived) | Final Helm and autoscaling, k6 numbers, roadmap page (I2, I3, R1, R4 roll-up, G6 as vision) | The 100k answer |
-| 13 | `step-13-deliverables` | 5-minute video script and recording plan, one-page vision | Submission |
+| 13 ✅ | `step-13-deliverables` (archived) | 5-minute video script and recording plan, one-page vision | Submission |
 
 ## Cut lines
 - **After step 6:** Acts 1 and 2 work.
