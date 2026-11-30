@@ -15,7 +15,9 @@
     "title": "EPS: bilete pentru fiecare organizator de evenimente",
     "lead": "O singură platformă, cu brandul propriu al fiecărui organizator. Organizatorii se înscriu singuri, au mai multe branduri și își descriu ofertele în EPS Studio; comisionul platformei este public și fiecare preț este afișat final.",
     "openStudio": "Deschide Studio",
-    "viewStatus": "Vezi starea sistemului"
+    "viewStatus": "Vezi starea sistemului",
+    "viewScale": "Cum se scalează",
+    "viewRoadmap": "Plan de dezvoltare"
   },
   "signIn": {
     "title": "Autentifică-te în EPS",
@@ -1763,5 +1765,172 @@
     },
     "usuallyMinute": "De obicei durează cam un minut.",
     "elapsed": "{seconds, plural, one {# secundă} few {# secunde} other {# de secunde}} până acum."
+  },
+  "scale": {
+    "title": "Cum face față EPS la 100.000 de fani în 10 minute",
+    "lead": "Cifrele din spatele unei puneri în vânzare: ce a măsurat o singură instanță, ce a făcut simulatorul din sistem în producție și calculul de acolo până la 100.000 de fani.",
+    "method": "Nu am rulat 100.000 de clienți reali; am măsurat o instanță și am calculat restul.",
+    "labels": {
+      "measured": "Măsurat",
+      "simulated": "Simulat",
+      "calculated": "Calculat"
+    },
+    "legend": {
+      "measured": "Teste de încărcare k6 în cluster, pe un singur pod, la data și în configurația afișate.",
+      "simulated": "Simulatorul din sistem, care trimite fani și boți simulați prin HTTP real către producție.",
+      "calculated": "Calcul pornind de la cifrele măsurate, cu toate datele de intrare afișate."
+    },
+    "setup": "{date} · commit {commit} · imagine {image} · nod {node} · {replicas} · {database} · procesatori: {providers}",
+    "replicas": "{core, plural, one {# pod core} few {# poduri core} other {# de poduri core}}, {gateway, plural, one {# pod gateway} few {# poduri gateway} other {# de poduri gateway}}",
+    "file": "Rezultatul brut: load/results/{file}",
+    "step": "Treaptă",
+    "reached": "Atins",
+    "p95": "p95",
+    "joinP95": "Intrare p95",
+    "statusP95": "Interogare p95",
+    "errors": "Erori",
+    "holdP95": "Rezervare p95",
+    "payP95": "Plată p95",
+    "orderP95": "Comandă p95 (de la rezervare la plată)",
+    "paidShare": "Plătite",
+    "pass": "Trece",
+    "fail": "Peste",
+    "ms": "{value} ms",
+    "perSecond": "{value}/s",
+    "gatewayTitle": "Sala de așteptare: un pod gateway",
+    "gatewayLead": "Fanii intră în coadă și își verifică locul (o intrare la fiecare două verificări), cu trepte crescute la fiecare {seconds} s. O treaptă trece când p95 rămâne sub 150 ms, cu erori sub 1%.",
+    "gatewayMax": "Maximum pe pod: {value} cereri pe secundă",
+    "gatewayRedis": "Lucru în Redis: {perRequest} comenzi pe cerere; un CPU Redis a rulat {perCpu} comenzi pe secundă",
+    "checkoutTitle": "Finalizarea comenzii: un pod core",
+    "checkoutLead": "Fiecare fan rezervă un bilet, completează datele, plătește cu cardul la procesatorul simulat A, aprobă pe pagina lui și așteaptă până când comanda e plătită. Trepte la fiecare {seconds} s; o treaptă trece când fiecare apel către core rămâne sub p95 300 ms, toate comenzile sunt plătite și sunt plătite în 5 s (p95).",
+    "checkoutMax": "Maximum pe pod: {value} comenzi plătite pe secundă",
+    "checkoutNone": "Nicio treaptă nu a trecut toate pragurile",
+    "checkoutRequests": "{value} cereri către core pe comandă; {paid} comenzi plătite, {charges} plăți reușite, {double} plătite de două ori",
+    "checkoutDb": "Postgres a plătit {value} comenzi pe secundă de CPU",
+    "twoPodsTitle": "Finalizarea comenzii cu două poduri core",
+    "twoPodsLead": "Același test, cu core-ul pe două poduri. Dacă podul core ar fi limita, ritmul atins s-ar dubla; comparați-l cu un singur pod.",
+    "diskTitle": "Același test, cu baza de date scriind pe disc la fiecare commit",
+    "diskLead": "Cu commit sincron pe discul nodului, Postgres a așteptat după jurnal (WALWrite) și a devenit limita. Neon face commit în stocarea sa prin rețea, așa că testele de mai sus rulează Postgres fără să aștepte discul; rularea aceasta rămâne ca exemplu limitat de baza de date.",
+    "failoverTitle": "Comutarea plăților sub încărcare",
+    "failoverLead": "{rate} comenzi pe secundă timp de {duration} s; la {at} s procesatorul simulat A începe să refuze orice plată.",
+    "failoverPhases": "Plată p95 înainte: {before} · în cele 30 s după cădere: {switch} · după: {after}",
+    "failoverResult": "{paid} comenzi plătite ({share} din comenzi): {a} la A, {b} la B; {failovers} plăți mutate la B",
+    "failoverCharges": "Plăți reușite la procesatori: {charges}; comenzi plătite de două ori: {double}",
+    "rehearsalTitle": "Repetiție în producție (pasul 6)",
+    "rehearsalLead": "Simulatorul a trimis {clients} de clienți ({fans} de fani și {bots} de boți) prin gateway-ul și core-ul din producție, pe o copie de repetiție a unei vânzări, cu procesatorul A căzut în primele 45 s.",
+    "rehearsalTickets": "{value} bilete vândute",
+    "rehearsalPaid": "{value} din comenzile la care s-a apăsat Plătește au fost plătite",
+    "rehearsalFailovers": "{value} plăți mutate la procesatorul B",
+    "rehearsalBots": "{flagged} din {bots} de boți semnalați, {fans} fani reali semnalați",
+    "rehearsalRate": "{avg} cereri pe secundă în medie, {peak} la vârf",
+    "mathsTitle": "De la un pod la 100.000 de fani în 10 minute",
+    "mathsAssumptions": "Ipoteze: {fans} de fani cumpără în {minutes} minute, câte o comandă fiecare; planificăm pentru {peak}× ritmul mediu; folosim {headroom} din maximul măsurat al unui pod; fanii din coadă verifică la fiecare {poll} s (sala de așteptare cere la 7–13 s); toți intră în {burst} s de la deschidere; {bots} din traficul sălii de așteptare vine de la boți (ei nu ajung la plată).",
+    "mathsOrders": "Comenzi: {fans} ÷ {seconds} s = {avg} pe secundă în medie, {peak} la vârful planificat",
+    "mathsCore": "Poduri core: ceil({peak} × {perOrder} cereri ÷ ({max} comenzi/s × {perOrder} × {headroom})) = {pods}",
+    "mathsGateway": "Gateway: {polls} verificări/s + {joins} intrări/s la deschidere, cu boți {total} cereri/s; poduri: ceil({total} ÷ ({max} × {headroom})) = {pods}",
+    "mathsAdmission": "Ritmul de admitere la nivelul sigur (cel mai mic dintre ce pot plăti podurile core și cel mai mare Postgres presupus): {rate} fani pe secundă, deci coada se golește în aproximativ {minutes} minute",
+    "mathsRedis": "Redis la acest vârf: {ops} comenzi pe secundă, {cpus} CPU-uri Redis",
+    "mathsDatabase": "Postgres la vârful de comenzi: {cpus} CPU-uri (un singur primar, presupus că poate crește până la {max})",
+    "mathsDatabaseOver": "Postgres la vârful de comenzi: {cpus} CPU-uri, mai mult decât cele {max} presupuse pentru un singur primar, care plătește aproximativ {rate} comenzi pe secundă. Nu se atinge fără o coadă de scriere sau mai puține interogări pe comandă; coada de mai sus e ținută la acest ritm.",
+    "bindingTitle": "Ce cedează primul",
+    "binding": {
+      "redis": "Redis: verificările din sala de așteptare la 100.000 de fani cer mai mult decât poate un singur Redis, iar un Redis rulează pe un singur CPU. Pasul următor: Redis Cluster (cheile au deja etichete hash pe organizator, eveniment și fragment) și intervale de verificare mai lungi pentru cei aflați departe în coadă.",
+      "database": "Postgres: vârful de comenzi cere mai mult decât un primar de mărimea presupusă. Pasul următor: o coadă de scriere în fața comenzilor și mai puține interogări pe comandă.",
+      "pods": "Podurile: părțile comune rezistă, deci răspunsul e mai multe poduri gateway și core; scalarea automată și grupul de noduri le adaugă."
+    },
+    "nextTitle": "Drumul spre scară mare",
+    "next": "Podurile gateway și core se înmulțesc (azi scalare automată de la 2 la 4 fiecare, mai mult cu un grup de noduri mai mare); Redis trece pe Redis Cluster; procesatorii de plăți sunt azi doi, cu comutare; Postgres crește întâi ca mărime, apoi primește o coadă de scriere. Înaintea unei deschideri mari, podurile se măresc manual: scalarea automată durează 30–60 s.",
+    "costTitle": "Costul clusterului",
+    "cost": "Azi: între {min} și {max} noduri (s-2vcpu-4gb, {price} $ pe lună fiecare), între {low} și {high} $ pe lună. Pentru vârful de mai sus: aproximativ {nodes} noduri, {peakCost} $ pe lună dacă ar rămâne toată luna (doar podurile: Postgres și Redis Cluster se adaugă); o punere în vânzare are nevoie de ele câteva ore.",
+    "rollupTitle": "Fiecare comportament are un test",
+    "rollupLead": "Fiecare scenariu din specificații numește un test care există; altfel CI eșuează.",
+    "rollupScenarios": "{scenarios} de scenarii în {specs} de specificații: {automated} cu test automat, {manual} verificate manual pe previzualizarea publicată",
+    "rollupKinds": "Pe tipuri: {go} Go, {vitest} Vitest, {playwright} Playwright, {k6} k6",
+    "rollupSuite": "{name}: {passed} trecute, {failed} picate, {skipped} sărite ({date})",
+    "checkoutNote": "Latența a crescut și a scăzut de la o treaptă la alta: cam o dată pe minut, Postgres-ul de test s-a blocat la scriere (o singură inserare a durat până la 0,9 s; load/results/2026-11-30-pg-statements.json), în timp ce podul core a rămas sub 0,4 din CPU-ul său. Maximul pe pod numără doar treptele dinaintea primei ratări, deci e o limită inferioară.",
+    "autoscaleTitle": "Scalarea automată sub încărcare",
+    "autoscaleLead": "O rulare de finalizare a comenzii cu scalarea automată a core-ului pornită (1–3 poduri, CPU 60% din cerere): {params}.",
+    "autoscaleResult": "Poduri core: {start} la început, 2 după {two} s, 3 după {three} s (măsurat la fiecare 10 s); {share} din comenzi plătite"
+  },
+  "roadmap": {
+    "title": "Plan de dezvoltare",
+    "lead": "Ce urmează, ce am tăiat intenționat și ce n-a fost niciodată în plan. Nimic de aici nu e încă un ecran funcțional.",
+    "nextTitle": "Urmează",
+    "cutTitle": "Tăiate intenționat",
+    "outTitle": "În afara planului",
+    "limitsTitle": "Limite cunoscute (prototip)",
+    "limitsLead": "Notate la revizuire și lăsate pentru mai târziu; niciuna nu schimbă banii sau stocul unei vânzări.",
+    "items": {
+      "G6": {
+        "name": "Rambursări și anulări",
+        "why": "Rambursarea comenzilor sau anularea unui eveniment cu rambursare pentru toți dintr-un singur pas. Vine după fluxul de plată, care trebuia să existe și să fie solid întâi."
+      },
+      "redisCluster": {
+        "name": "Redis Cluster",
+        "why": "Prima limită comună la 100.000 de fani. Cheile au deja etichete hash pe organizator, eveniment și fragment, deci se pot muta."
+      },
+      "events": {
+        "name": "NATS sau Kafka pentru evenimente",
+        "why": "Azi Redis Streams poartă outbox-ul; un jurnal dedicat preia când cresc consumatorii și volumul."
+      },
+      "providers": {
+        "name": "Procesatori de plăți reali",
+        "why": "În spatele aceluiași adaptor ca procesatorii simulați, cu comutare între ei."
+      },
+      "rpsScaling": {
+        "name": "Scalare automată după cereri pe secundă",
+        "why": "Azi scalarea automată citește CPU-ul; cererile pe secundă cer Prometheus Adapter."
+      },
+      "B8": {
+        "name": "Ecran pentru domeniu propriu",
+        "why": "Tăiat la revizuire. Rutarea citește deja numele gazdei, deci un domeniu e doar configurare."
+      },
+      "B9": {
+        "name": "Widget de încorporare",
+        "why": "Tăiat la revizuire."
+      },
+      "D10": {
+        "name": "Acord parental digital și cereri de accesibilitate",
+        "why": "Tăiat la revizuire."
+      },
+      "F9": {
+        "name": "Descoperire după gusturi și prieteni care merg",
+        "why": "Tăiat la revizuire."
+      },
+      "G7": {
+        "name": "Jurnal de audit",
+        "why": "Tăiat la revizuire."
+      },
+      "H4": {
+        "name": "Prețuri și prognoză a cererii cu AI",
+        "why": "Tăiat la revizuire."
+      },
+      "J1": {
+        "name": "Plăți reale",
+        "why": "În afara planului: toate plățile trec prin procesatori simulați."
+      },
+      "J2": {
+        "name": "Hărți de locuri",
+        "why": "În afara planului."
+      },
+      "J3": {
+        "name": "Cashless și hardware RFID",
+        "why": "În afara planului."
+      },
+      "J4": {
+        "name": "Aplicații mobile native",
+        "why": "În afara planului: ecranele pentru fani sunt pagini web adaptabile."
+      }
+    },
+    "limits": {
+      "aiFallback": "AI fără cheie trece la modelul demo etichetat, în loc să răspundă că nu e configurat.",
+      "aiRateLimits": "Limitele AI se numără în Postgres după adresă (IPv6 pe /64); mutarea lor în Redis rămâne deschisă.",
+      "aiBudget": "Costul AI se adaugă după fiecare apel, fără rezervare înainte.",
+      "aiMcp": "Endpointul MCP verifică mai puține lucruri decât un server complet (lista de origini, mărimea corpului înainte de citire, căutarea în SQL).",
+      "lottery": "Înscrierile la loterie semnalate ca boți sunt trase la urmă; fanii din spatele aceleiași adrese partajate pot fi semnalați împreună.",
+      "codes": "Codurile de reducere greșite sunt limitate, dar nu contează la scorul de bot.",
+      "autoscaling": "Scalarea automată reacționează în 30–60 s; podurile se măresc manual înaintea unei deschideri mari.",
+      "loadTests": "Testele de încărcare au rulat pe un singur pod, într-un cluster mic, cu Postgres în cluster, nu cu Neon."
+    }
   }
 }

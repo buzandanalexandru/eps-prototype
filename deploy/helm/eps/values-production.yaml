@@ -1,16 +1,27 @@
-# main -> namespace eps-prod. Autoscaling and final sizing arrive in step 12.
+# main -> namespace eps-prod. Step 12: the gateway and core scale on CPU (2 to 4 pods each: the node
+# pool autoscales 2 to 4 s-2vcpu-4gb nodes); requests are what one pod uses at a sale's pace, limits
+# what one measured pod was given (load/results/). Raise minReplicas before a big opening
+# (deploy/helm/eps/README.md): the HPA reacts in 30 to 60 s, too slow for the first second.
 global:
   env: prod
   corsAllowedOrigins: "https://eps-prototype.vercel.app,https://eps-prototype-devblocks.vercel.app"
 core:
   replicas: 2
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 60 }
   database: { enabled: true, maxConns: 8 }
+  resources:
+    requests: { cpu: 150m, memory: 96Mi }
+    limits: { cpu: "1", memory: 256Mi }
   extraEnv:
     INTERNAL_PORT: "8089"
     # The largest simulator run in production until step 12 measures the cluster (review D-b).
     SIM_MAX_FANS: "5000"
 gateway:
   replicas: 2
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 60 }
+  resources:
+    requests: { cpu: 150m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
 redis:
   # One primary (no replica): sized for an on-sale (step 5 review D-h: about 1.6 kB per waiting fan,
   # so 100,000 fans take about 160 MB), with requests equal to limits so it is never squeezed, and

@@ -1,0 +1,25 @@
+{
+  "scenario": "rehearsal",
+  "label": "simulated",
+  "source": "openspec/changes/archive/2026-11-28-step-6-simulator-and-dashboard/proposal.md (Status: production rehearsal smoke)",
+  "date": "2026-11-28",
+  "setup": {
+    "namespace": "eps-prod",
+    "what": "The in-system simulator (step 6) drove simulated fans and bots over real HTTP through the production gateway, core and simulated providers, on a rehearsal copy of Promenada 2027 \"General sale\" (its own event id, stock and merchant account).",
+    "replicas": { "core": 2, "gateway": 2 },
+    "database": "Neon (Frankfurt), the cluster in Amsterdam",
+    "providerA": "down for 45 s from opening"
+  },
+  "clients": 1000,
+  "fans": 900,
+  "bots": 100,
+  "ticketsSold": 2072,
+  "paidShareOfPayPressed": 0.973,
+  "failovers": 308,
+  "paidAtBDuringOutage": 188,
+  "botsFlagged": 22,
+  "fansFlagged": 0,
+  "queueJumpsRefused": 44,
+  "requestsPerSecondAverage": 48.3,
+  "requestsPerSecondPeak": 147
+}

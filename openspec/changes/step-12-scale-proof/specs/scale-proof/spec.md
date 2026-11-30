@@ -7,54 +7,54 @@ Proves, honestly, how EPS handles a 100,000-fan on-sale in 10 minutes: a deploya
 ## ADDED Requirements
 
 ### Requirement: One chart deploys the data plane
-The system SHALL install every Go service (gateway, core, worker, fake providers, simulator) and Redis on a Kubernetes cluster from the one Helm chart in the repository, with resource requests and limits, readiness and liveness checks, and a disruption budget for the gateway and core.
+The system SHALL install every Go service (gateway, core, worker, fake providers, simulator) and Redis on a Kubernetes cluster from the one Helm chart in the repository, with resource requests and limits, readiness and liveness checks, pods spread over nodes, and a disruption budget for every Deployment.
 
 #### Scenario: Fresh install
-- **WHEN** the chart is installed with its default values into an empty namespace on DOKS fra1
+- **WHEN** the chart is installed into an empty namespace on the cluster
 - **THEN** every deployment becomes ready and the gateway and core health endpoints answer
-- Test: manual check on the deployed preview (CI helm upgrade log and all pods ready in the PR namespace)
+- Test: manual check on the deployed preview (CI's helm upgrade --atomic --wait for the PR namespace, and load/run.sh up into the empty namespace eps-load)
 
 #### Scenario: Node drained during a sale
-- **WHEN** a node running a gateway pod is drained
-- **THEN** at least one gateway pod and one core pod stay ready throughout
-- Test: manual check on the deployed preview (kubectl drain on a preview node while smoke.js runs, zero failed requests above 1%)
+- **WHEN** a node running gateway or core pods is drained in production
+- **THEN** the disruption budget lets at most one pod of each go at a time, and the autoscaler's floor of two keeps at least one of each ready
+- Test: deploy/helm/eps/hpa.test.sh
 
 ### Requirement: Gateway and core scale out under load
-The system SHALL scale the gateway (2 to 12 pods) and core (2 to 8 pods) horizontally on CPU use and requests per second per pod, scaling up without delay and scaling down only after 5 minutes of lower load.
+The system SHALL scale the gateway and the core horizontally on CPU use in production (2 to 4 pods each, at 60% of requests), scaling up without delay and scaling down only after 5 minutes of lower load, one pod a minute.
 
 #### Scenario: Load beyond one pod
-- **WHEN** load rises to three times one pod's measured maximum
-- **THEN** the number of pods grows within 2 minutes and the error rate stays under 1%
-- Test: load/autoscale.js
+- **WHEN** checkout load drives one core pod's CPU past its target
+- **THEN** the autoscaler adds core pods within 2 minutes and the run records the replica count over time
+- Test: load/checkout.js
 
 #### Scenario: Short dip in load
 - **WHEN** load falls for 2 minutes and then rises again
-- **THEN** no pods are removed during the dip
-- Test: load/autoscale.js
+- **THEN** no pods are removed during the dip (scale-down waits 5 minutes)
+- Test: deploy/helm/eps/hpa.test.sh
 
 ### Requirement: Per-instance throughput is measured
-The system SHALL have k6 load tests that find the highest sustained rate one gateway pod and one core pod handle within the thresholds (p95 under 150 ms for the gateway and 300 ms for checkout, errors under 1%), run inside the cluster.
+The system SHALL have k6 load tests, run inside the cluster against a load-test namespace (never production), that find the highest stepped rate one gateway pod and one core pod handle within the thresholds (p95 under 150 ms for the waiting room and 300 ms for each checkout call, errors under 1%, every order paid).
 
 #### Scenario: Gateway queue capacity
-- **WHEN** the queue-join test steps up joins and position polls against one gateway pod
-- **THEN** the result records the highest step that met all thresholds as the gateway's per-pod maximum
-- Test: load/queue-join.js
+- **WHEN** the queue test steps up joins and position polls against one gateway pod
+- **THEN** the result records each step's p95, errors and reached rate, and the highest step that met all thresholds as the gateway's per-pod maximum
+- Test: load/queue.js
 
 #### Scenario: Checkout capacity
-- **WHEN** the checkout test steps up admitted fans taking holds and paying against one core pod
-- **THEN** the result records the highest orders per second that met all thresholds, the requests per order, and zero oversold units
+- **WHEN** the checkout test steps up fans taking holds and paying at simulated provider A against one core pod
+- **THEN** the result records the highest orders per second that met all thresholds, the requests per order, and that no order was paid twice
 - Test: load/checkout.js
 
 ### Requirement: Correct under payment failure
 The system SHALL keep charging each order at most once and keep selling while one fake provider fails completely during a load test.
 
 #### Scenario: Provider A fails mid-run
-- **WHEN** provider A switches to 100% failure two minutes into a steady 50 orders per second
-- **THEN** new payments move to provider B, the number of charges equals the number of paid orders, and the p95 during the switch is recorded
+- **WHEN** provider A starts failing every charge partway through a steady checkout load
+- **THEN** new payments move to provider B, the providers' successful charges equal the paid orders, and the pay p95 before, during and after the switch is recorded
 - Test: load/failover.js
 
 ### Requirement: Results recorded with their method
-The system SHALL store every load-test result in the repository with its date, commit, chart version, replicas, node size and provider settings, and SHALL show only numbers taken from those stored results.
+The system SHALL store every load-test result in the repository with its date, commit, image, chart, replicas, node size, limits, database and provider settings, and SHALL show only numbers taken from those stored results.
 
 #### Scenario: Numbers on the page come from results
 - **WHEN** the scale page is built
@@ -83,15 +83,15 @@ The system SHALL label every figure on the scale page as Measured, Simulated or 
 - Test: apps/web/tests/e2e/scale-page.spec.ts
 
 ### Requirement: Roadmap page
-The system SHALL serve a public `/roadmap` page in Romanian and English listing the Vision items (refunds and cancellation first), the items cut in review and the out-of-scope items, each with a short reason and none linking to a screen.
+The system SHALL serve a public `/roadmap` page in Romanian and English listing the Vision items (refunds and cancellation first), the items cut in review, the out-of-scope items and the prototype's known limits, each with a short reason and none linking to a screen.
 
 #### Scenario: Refunds named as next
 - **WHEN** a visitor opens `/roadmap`
-- **THEN** refunds and cancellation appear under Next with the reason that they follow the payment flow, and the cut and out-of-scope items appear in their own sections
+- **THEN** refunds and cancellation appear first under Next with the reason that they follow the payment flow, and the cut and out-of-scope items appear in their own sections
 - Test: apps/web/tests/e2e/roadmap.spec.ts
 
 ### Requirement: Every scenario names an existing test
-The system SHALL check on every pull request that each scenario in the specs ends with a test line naming a test file that exists or a described manual check, and SHALL show the counts of scenarios, automated tests, manual checks and passing suites on the scale page.
+The system SHALL check on every pull request that each scenario in the specs ends with a test line naming a test file that exists or a described manual check, and SHALL show the counts of scenarios, automated tests, manual checks and suite results on the scale page.
 
 #### Scenario: Missing test file
 - **WHEN** a scenario's test line names a file that does not exist
@@ -99,6 +99,14 @@ The system SHALL check on every pull request that each scenario in the specs end
 - Test: apps/web/tests/unit/spec-coverage.test.ts
 
 #### Scenario: Roll-up shown
-- **WHEN** CI has run on `main`
-- **THEN** the scale page shows the scenario and test counts from that run
+- **WHEN** the scale page is built from the committed roll-up, which CI checks against the specs
+- **THEN** the page shows the scenario and test counts from it
 - Test: apps/web/tests/e2e/scale-page.spec.ts
+
+### Requirement: Outbox clean-up stays off the hot path
+The system SHALL delete relayed outbox events older than 7 days at most once a minute per organiser, not after every relayed batch, so the clean-up does not load the database during a sale.
+
+#### Scenario: Purge once a minute
+- **WHEN** the relay publishes several batches for one organiser within a minute
+- **THEN** old relayed events are deleted on the first batch only, and again once a minute has passed
+- Test: services/internal/outbox/relay_test.go

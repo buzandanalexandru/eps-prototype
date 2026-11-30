@@ -1,0 +1,43 @@
+# Step 12: the load-test release in namespace eps-load (never production). Applied on top of
+# values.yaml and values-preview.yaml by load/run.sh. One instance of the service under test
+# (HPA off), production's per-pod limits (1 CPU, 256Mi) and production's pool size (8), so the
+# numbers are per pod as production would run it. No public ingress: k6 runs inside the cluster.
+global:
+  env: load
+  baseDomain: load.invalid
+  corsAllowedOrigins: "https://eps-prototype.vercel.app"
+core:
+  replicas: 1
+  autoscaling: { enabled: false }
+  database: { enabled: true, maxConns: 8 }
+  # k6 sends every request from one pod address: the per-client limits must not be what is measured.
+  holdLimits: { perMinute: 0, live: 0 }
+  ingress: { enabled: false }
+  extraEnv:
+    INTERNAL_PORT: "8089"
+    SIM_MAX_FANS: "10"
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
+gateway:
+  replicas: 1
+  autoscaling: { enabled: false }
+  # The same for joins (values above 999,999 would render as 1e+06 and fall back to the default).
+  queueJoinsPerMinute: 900000
+  queueNewGuestsPerMinute: 900000
+  ingress: { enabled: false }
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
+worker:
+  replicas: 1
+  database: { enabled: true, maxConns: 3 }
+payIngress: { enabled: false }
+simulator: { enabled: false }
+prometheus: { enabled: false }
+redis:
+  # Production's Redis CPU limit (1 CPU), so Redis is not the limit a test finds unless it is.
+  maxmemory: 384mb
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }

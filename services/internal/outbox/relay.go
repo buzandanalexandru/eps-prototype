@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,36 @@ type Relay struct {
 	// AfterPublish, when set, runs after the events are in the stream and before they are marked
 	// sent (tests use it to simulate a crash).
 	AfterPublish func() error
+	// PurgeEvery is how often an organiser's relayed rows older than 7 days are deleted (default
+	// one minute). Step 12's load test found the purge, run after every batch, was Postgres's
+	// largest cost at a sale's pace: the 7-day filter has no index, so each run scanned the outbox.
+	PurgeEvery time.Duration
+	Now        func() time.Time // tests
+
+	mu     sync.Mutex
+	purged map[string]time.Time
+}
+
+// purgeDue reports whether the organiser's old rows are due for deletion, and records the run.
+func (r *Relay) purgeDue(org string) bool {
+	every := r.PurgeEvery
+	if every <= 0 {
+		every = time.Minute
+	}
+	now := time.Now()
+	if r.Now != nil {
+		now = r.Now()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.purged == nil {
+		r.purged = map[string]time.Time{}
+	}
+	if last, ok := r.purged[org]; ok && now.Sub(last) < every {
+		return false
+	}
+	r.purged[org] = now
+	return true
 }
 
 // RunOnce publishes every pending event once and returns how many it published.
@@ -124,9 +155,11 @@ func (r *Relay) relayOrganiser(ctx context.Context, org string, batch int) (int,
 		if _, err := tx.Exec(ctx, "update sales.outbox set relayed_at = clock_timestamp() where seq = any($1)", seqs); err != nil {
 			return err
 		}
-		// Relayed rows are kept 7 days (D-12).
-		if _, err := tx.Exec(ctx, `delete from sales.outbox where seq in (select seq from sales.outbox where relayed_at < now() - interval '7 days' limit 1000)`); err != nil {
-			return err
+		// Relayed rows are kept 7 days (D-12), purged at most once a minute per organiser.
+		if r.purgeDue(org) {
+			if _, err := tx.Exec(ctx, `delete from sales.outbox where seq in (select seq from sales.outbox where relayed_at < now() - interval '7 days' limit 1000)`); err != nil {
+				return err
+			}
 		}
 		n = len(items)
 		relayed.Add(int64(n))
