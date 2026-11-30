@@ -33,6 +33,17 @@ describe("scaling maths", () => {
     expect(Math.round(m.queueClearMinutes)).toBe(6);
   });
 
+  it("the safe admission rate is capped by what the assumed largest Postgres can pay", () => {
+    const m = scaleMaths({ ...base, database: { ordersPerCpuSecond: 10, maxCpus: 8 } });
+    expect(m.databaseOrdersPerSecond).toBe(80);
+    expect(m.admissionPerSecond).toBe(80);
+    expect(m.databaseOver).toBe(true);
+    expect(Math.round(m.queueClearMinutes)).toBe(21);
+    const roomy = scaleMaths({ ...base, database: { ordersPerCpuSecond: 1000, maxCpus: 8 } });
+    expect(roomy.databaseOver).toBe(false);
+    expect(roomy.admissionPerSecond).toBe(Math.floor(roomy.corePods * 120 * 0.6));
+  });
+
   it("bots add to the gateway's load only, and the gateway counts polls plus the opening burst", () => {
     const none = scaleMaths({ ...base, botShare: 0 });
     const some = scaleMaths(base);

@@ -29,10 +29,12 @@ export type Maths = {
   gatewayPodCapacity: number;
   gatewayPods: number;
   admissionPerSecond: number;
+  databaseOrdersPerSecond: number; // what one primary of the assumed largest size can pay a second
   queueClearMinutes: number;
   redisOpsPerSecond: number;
   redisCpus: number; // how many single-threaded Redis nodes the gateway's peak needs
   databaseCpus: number; // Postgres CPUs for the peak order rate
+  databaseOver: boolean; // the peak needs more than the assumed largest primary
   binding: "redis" | "database" | "pods";
 };
 
@@ -49,7 +51,11 @@ export function scaleMaths(i: MathsInput): Maths {
   const gatewayRequestsPerSecond = (pollRequestsPerSecond + joinRequestsPerSecond) / (1 - i.botShare);
   const gatewayPodCapacity = i.gateway.maxRequestsPerSecond * i.headroom;
   const gatewayPods = up(gatewayRequestsPerSecond / gatewayPodCapacity);
-  const admissionPerSecond = i.admissionPerSecond ?? Math.floor(corePods * i.core.maxOrdersPerSecond * i.headroom);
+  // The safe dial is the lower of what the core pods and what the assumed largest Postgres can pay:
+  // adding core pods does not help once the database binds.
+  const databaseOrdersPerSecond = Math.floor(i.database.maxCpus * i.database.ordersPerCpuSecond);
+  const admissionPerSecond =
+    i.admissionPerSecond ?? Math.min(Math.floor(corePods * i.core.maxOrdersPerSecond * i.headroom), databaseOrdersPerSecond);
   const queueClearMinutes = i.fans / admissionPerSecond / 60;
   const redisOpsPerSecond = gatewayRequestsPerSecond * i.gateway.redisOpsPerRequest;
   const redisCpus = redisOpsPerSecond / i.redis.opsPerCpuSecond;
@@ -58,6 +64,7 @@ export function scaleMaths(i: MathsInput): Maths {
   // Postgres primary only grows up to its largest size. The first shared part past its ceiling binds.
   const redisLoad = redisCpus / 1;
   const databaseLoad = databaseCpus / i.database.maxCpus;
+  const databaseOver = databaseLoad > 1;
   const binding = redisLoad <= 1 && databaseLoad <= 1 ? "pods" : redisLoad >= databaseLoad ? "redis" : "database";
   return {
     averageOrdersPerSecond,
@@ -71,10 +78,12 @@ export function scaleMaths(i: MathsInput): Maths {
     gatewayPodCapacity,
     gatewayPods,
     admissionPerSecond,
+    databaseOrdersPerSecond,
     queueClearMinutes,
     redisOpsPerSecond,
     redisCpus,
     databaseCpus,
+    databaseOver,
     binding,
   };
 }

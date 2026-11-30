@@ -270,7 +270,7 @@ export default async function ScalePage() {
             {t("mathsRedis", { ops: nf(m.redisOpsPerSecond), cpus: nf(m.redisCpus, 1) })}
           </Fig>
           <Fig kind="calculated" label={label("calculated")} id="maths-database">
-            {t("mathsDatabase", { cpus: nf(m.databaseCpus, 1), max: a.databaseMaxCpus })}
+            {t(m.databaseOver ? "mathsDatabaseOver" : "mathsDatabase", { cpus: nf(m.databaseCpus, 1), max: a.databaseMaxCpus, rate: nf(m.databaseOrdersPerSecond) })}
           </Fig>
           <h3 className="pt-2 font-semibold">{t("bindingTitle")}</h3>
           <Fig kind="calculated" label={label("calculated")} id="maths-binding">
