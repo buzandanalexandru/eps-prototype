@@ -35,3 +35,6 @@ deploy/helm/**/charts/*.tgz
 /services/migrate
 /services/simulator
 /services/api.gen.go
+
+# demo video output (step 13; large)
+demo-out/

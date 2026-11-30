@@ -10,12 +10,15 @@ The challenge is judged on three things: the prototype, a video of at most 5 min
 
 ## What Changes
 
-- `docs/deliverables/video-script.md`: the narrated script in three acts plus the architecture close, with timings (Act 1 about 1:30, Act 2 about 2:00, Act 3 about 1:00, architecture 0:30; hard cap 5:00).
-- `docs/deliverables/shot-list.md`: each shot with screen, URL, action, on-screen text and duration.
-- `docs/deliverables/recording-plan.md`: tools, screen size, browser profiles, language, takes, backups for live AI and load moments, editing and export.
-- `docs/deliverables/demo-reset.md`: how to bring the demo data and the cluster back to the starting state before each take.
-- `docs/deliverables/vision.en.md` and `docs/deliverables/vision.ro.md`: the one-page vision in English and Romanian (drafted, then cut to one page).
-- `docs/deliverables/submission-checklist.md`: links, accounts for the interviewers, and the final checks.
+- `docs/deliverables/video-script.md`: the narrated script (hook, three acts, breadth montage, how it's built), with timings and a hard cap of 5:00, plus the shot list and recording plan in the same file (one source of truth; no separate `shot-list.md` or `recording-plan.md`).
+- `docs/deliverables/voiceover-transcript.md`: the voiceover text per scene, read by the owner, who records the voice track.
+- `scripts/demo/`: Playwright scene scripts that record each scene on production as its own clip (desktop 1920×1080, phones as iPhone 13, a visible cursor dot, scripted pauses), a setup script that creates the labelled sample data the scenes need, and ffmpeg composition into a rough cut; output in `demo-out/` (git-ignored).
+- A free-voice draft of the voiceover (Piper), mixed into a second rough cut, so the owner can judge timing before recording.
+- `docs/deliverables/demo-reset.md`: how to get back to a clean demo state.
+- `docs/deliverables/vision.en.md` and `docs/deliverables/vision.ro.md`, each rendered to a one-page A4 PDF by `scripts/vision-pdf.js`.
+- `docs/deliverables/submission-checklist.md`: links, the demo organiser sign-in for interviewers, what is simulated.
+
+The owner records the voiceover and uploads the final video; nothing is uploaded by this step.
 
 ## Capabilities
 
@@ -27,6 +30,6 @@ None.
 
 ## Impact
 
-- Documents under `docs/deliverables/` only, plus the recorded video file stored outside the repository (linked from the checklist).
-- May add a demo reset script under `scripts/` if the reset procedure needs one; it reuses the existing seed and simulator commands.
+- Documents under `docs/deliverables/`, demo scripts under `scripts/demo/`, `scripts/vision-pdf.js`; video files stay in the git-ignored `demo-out/` and the owner uploads the final cut.
+- Labelled sample data added on production through the app as the demo organiser (see `demo-reset.md`).
 - No code paths, specs or dependencies change.
