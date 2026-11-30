@@ -1,10 +1,10 @@
 # EPS demo video: script, shot list and recording plan
 
-**Length:** 4:55 in the rough cut (hard cap 5:00). The voiceover text is in `voiceover-transcript.md` (one block per scene, about 490 words); the owner records it over the cut.
+**Length:** 4:55 in the rough cut (hard cap 5:00). The voiceover text is in `voiceover-transcript.md` (one block per scene, about 460 words); the owner records it over the cut.
 
 **Rule for every shot:** only what really runs on https://eps-prototype.vercel.app. Payments use the simulated providers and say so on screen; NIBIRU's catalogue and the extra demo data are labelled as sample data; speed-ups and trimmed waits are labelled in the frame.
 
-**Numbers:** the same as `/scale` (step 12), with its labels. Measured: one gateway pod held 300 requests/s with no errors (a floor); in the failover run at 6 orders/s, provider A was killed mid-run and all 901 orders were paid, 541 via provider B, none charged twice. Simulated: the production rehearsal (1,000 clients, 10% bots, provider A down for 45 s, 97.3% of orders where Pay was pressed were paid, 22 of 100 bots flagged, 0 real fans flagged). Calculated: we did not run 100,000 clients; from one-pod numbers the first limits are Redis (needs Redis Cluster) and Postgres (needs more than one 8-CPU primary), so the safe queue clears 100,000 fans in about 13 minutes. The load test found and fixed a real bottleneck (the outbox purge). The video never quotes a pod count for 100,000 fans or a 5-minute figure.
+**Numbers:** the same as `/scale` (step 12), with its labels. Measured: one gateway pod held 300 requests/s with no errors (a floor); in the failover run at 6 orders/s, provider A was killed mid-run and all 901 orders were paid, 541 via provider B, none charged twice. Simulated: the production rehearsal (1,000 clients, 10% bots, provider A down for 45 s, 97.3% of orders where Pay was pressed were paid, 22 of 100 bots flagged, 0 real fans flagged). Calculated: we did not run 100,000 clients; from one-pod numbers the first limits are Redis (needs Redis Cluster) and Postgres (needs more than one 8-CPU primary), so the safe queue clears 100,000 fans in about 13 minutes. The load test found and fixed a real bottleneck (the outbox purge). The voiceover never quotes a pod count for 100,000 fans or a 5-minute figure; the `/scale` page on screen shows its Calculated pod counts next to the 13-minute line.
 
 ## Shot list (rough cut)
 
@@ -17,7 +17,7 @@ Times are those of `demo-out/rough-cut.mp4`; `scripts/demo/compose.py` writes th
 | | | Desktop `/studio/builder` | Primary colour changed, Publish: "Version 1 is live" | |
 | | | Phone (RO) `/s/<new shop>/ro` | The published shop and its event | |
 | 0:57 | Act 2 | Desktop `/studio/sales/<Promenada general sale>/simulator` | Rehearsal settings: 1,000 fans, 10% bots, provider A outage 45 s, 30% via Ana's link | |
-| | | Split: `/studio/sales/<rehearsal>/live` + phone in the rehearsal's waiting room | Queue, admissions, sales, failovers rise; the phone goes pre-queue → waiting → admitted | "4x speed" on both |
+| | | Split: `/studio/sales/<rehearsal>/live` + a fan's phone on the shop | Queue, admissions, sales, failovers rise; the dashboard flags the provider A outage | "4x speed" on both; phone captioned "Fan view" |
 | | | Split: Galaxia promoters leaderboard + phone (RO) via Ana's link | Code ANA10 applied, simulated card approved, leaderboard moves (about 0.3 s) | "1.5x" |
 | 1:59 | Act 3 | Phone (RO) Galaxia | AI concierge: "weekend pentru 4, buget 600 lei de persoană" → suggested cart → added | "1.6x" |
 | | | Phone (EN) Galaxia `/squad` | Leader starts a squad of 3 and pays their share | "2x" |

@@ -85,7 +85,7 @@ S("02-act2",
           [cap("Act 2 · rehearsal on production: 1,000 simulated fans, 10% bots, provider A down 45 s")]))
 L = a2["dashboard"]; dashlen = (a2["truth"] + 4 - L) / 4
 S("02-act2", segment("02b-run", dashlen, split_desk_phone(dict(src="act2", ss=L, speed=4), dict(src="act2-queue", ss=L - (q["t0"] - a2["t0"]), speed=4)),
-          [label("Live dashboard · simulated run · 4x speed", 30), label("Phone in the same queue · 4x", 1360, 60)]))
+          [label("Live dashboard · simulated run · 4x speed", 30), label("Fan view · 4x", 1360, 60)]))
 ps, pf = M["promoter-studio"], M["promoter-fan"]
 off = pf["t0"] - ps["t0"]; ln = (pf["end"] - pf["start"]) / 1.5
 S("02-act2", segment("02c-promoter", ln, split_desk_phone(dict(src="promoter-studio", ss=pf["start"] + off, speed=1.5), dict(src="promoter-fan", ss=pf["start"], speed=1.5)),
