@@ -5,5 +5,8 @@
       "wip/**": false
     }
   },
-  "ignoreCommand": "bash ../../deploy/scripts/vercel-ignore.sh"
+  "ignoreCommand": "bash ../../deploy/scripts/vercel-ignore.sh",
+  "regions": [
+    "fra1"
+  ]
 }
