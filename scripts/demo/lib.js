@@ -27,9 +27,9 @@ const CURSOR = `(() => {
   const add = () => {
     if (document.getElementById('__demo_cursor')) return;
     const d = document.createElement('div'); d.id = '__demo_cursor';
-    d.style.cssText = 'position:fixed;left:-50px;top:-50px;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(255,64,64,.55);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);z-index:2147483647;pointer-events:none;transition:transform .12s';
+    d.style.cssText = 'position:fixed;left:-50px;top:-50px;display:none;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(255,64,64,.55);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);z-index:2147483647;pointer-events:none;transition:transform .12s';
     document.documentElement.appendChild(d);
-    const mv = (e) => { d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; };
+    const mv = (e) => { d.style.display = 'block'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; };
     addEventListener('mousemove', mv, true); addEventListener('pointermove', mv, true);
     addEventListener('mousedown', () => (d.style.transform = 'scale(.7)'), true);
     addEventListener('mouseup', () => (d.style.transform = 'scale(1)'), true);
@@ -45,9 +45,9 @@ async function launch(opts = {}) {
 
 /** A context: kind 'desktop' (1920×1080) or 'phone' (iPhone 13), optionally recorded. */
 async function ctx(kind, locale, rec, storageState) {
-  const base = kind === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 };
+  const base = kind === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
   delete base.defaultBrowserType;
-  const size = kind === 'phone' ? { width: 780, height: 1328 } : { width: 1920, height: 1080 };
+  const size = kind === 'phone' ? { width: 390, height: 664 } : { width: 1280, height: 720 };
   const c = await browser.newContext({ ...base, ...(storageState ? { storageState } : {}), ...(rec ? { recordVideo: { dir: path.join(RAW, rec), size } } : {}) });
   await c.addCookies([{ name: 'NEXT_LOCALE', value: locale, url: BASE }]);
   await c.addInitScript(CURSOR);
@@ -57,6 +57,7 @@ async function ctx(kind, locale, rec, storageState) {
   p.on('pageerror', (e) => p.errors.push('PAGEERROR ' + String(e).slice(0, 200)));
   p.cursor = { x: 200, y: 200 };
   p.t0 = Date.now();
+  await p.mouse.move(kind === 'phone' ? 195 : 640, kind === 'phone' ? 420 : 400);
   p.marks = {};
   return p;
 }
@@ -112,7 +113,7 @@ async function finish(p, name) {
   const src = await v.path();
   const dst = path.join(RAW, name + '.webm');
   fs.renameSync(src, dst);
-  fs.writeFileSync(path.join(RAW, name + '.json'), JSON.stringify(p.marks));
+  fs.writeFileSync(path.join(RAW, name + '.json'), JSON.stringify({ ...p.marks, t0: p.t0 / 1000 }));
   if (p.errors.length) log('console errors in', name, p.errors);
   return dst;
 }
