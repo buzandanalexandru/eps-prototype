@@ -40,5 +40,5 @@
 ## 7. Delivery loop (CLAUDE.md, as asked for this step)
 
 - [x] 7.1 Local: Go (testcontainers), Vitest (Postgres), Playwright against `next start`, tsc, eslint, next build, helm lint and chart rules, actionlint, contract drift, `openspec validate --all --strict`
-- [ ] 7.2 PR `step-12-scale-proof` to `main`; CI green on the final head
-- [ ] 7.3 Reviewers, deployed tests, merge and archive: not in this run (the owner asked for the PR only)
+- [x] 7.2 PR `step-12-scale-proof` to `main` (#15); CI green on the final head (17 checks)
+- [x] 7.3 Three reviewers (fixes in `64bccd7`), deployed e2e green, squash-merged as `3ac17b2`, production checked, archived

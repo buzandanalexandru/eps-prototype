@@ -33,3 +33,51 @@ None.
 - **apps/web:** `/scale` and `/roadmap` pages (RO and EN) reading a generated results file.
 - **CI:** the spec coverage check and the chart rules on every PR (load tests are run by hand with `load/run.sh`, not by a workflow).
 - **Dependencies:** none new (k6 runs as the `grafana/k6` image; no Prometheus Adapter).
+
+## Status
+
+**Done, 30 Nov 2026.** Merged as `3ac17b2` (PR #15), deployed to production.
+
+**Built:**
+- **Helm:** production autoscalers for gateway and core (2 to 4 pods each, CPU 60%, fast up and slow down), requests and limits, pods spread across nodes, the chart rules test `hpa.test.sh` in CI, and a runbook for raising the floor before an opening.
+- **Load tests:** k6 scripts `queue.js`, `checkout.js` and `failover.js`, and `load/run.sh`. It installs the chart into a separate `eps-load` namespace with its own stand-in `postgres:18` and runs k6 as in-cluster Jobs. Production was never loaded. Results and method are in `load/results/`.
+- **Pages:** `/scale` and `/roadmap` in RO and EN. Every figure on `/scale` is labelled Measured, Simulated or Calculated and comes from the generated `content/scale-results.json`.
+- **Test roll-up:** `spec-coverage.ts` in CI. 722 scenarios: 709 name an automated test, 13 are manual only.
+- **Bottleneck found and fixed:** the outbox relay purged 7-day-old rows after every batch, a full scan of about 335 ms at 1.5 times a second. It now purges once a minute per organiser.
+
+**Measured** (one pod at production limits, stand-in Postgres with `synchronous_commit=off`, maxima are floors):
+
+| Test | Result |
+|---|---|
+| Gateway | 300 req/s, p95 78 ms, 0 errors |
+| Checkout | 6 orders/s within all limits; every order paid up to 12/s; 1,204 paid with 1,204 charges, none twice |
+| Two core pods | did not double; the database limits |
+| Failover | 901 paid (360 at A, 541 at B), none twice |
+| Autoscaler | 1 to 3 pods within 30 s, all paid |
+
+**Calculated for 100,000 fans in 10 minutes:**
+- 333 orders/s at peak.
+- Redis (10.6 CPUs against one) binds first.
+- Postgres needs about 20 CPUs, more than the 8 assumed for one primary, so the safe admission dial is 133/s and the queue clears in about 13 minutes.
+
+**Deviations:**
+- No `autoscale.js`, `smoke.js`, squad-poll script, load workflow or Prometheus Adapter. Requests-per-second autoscaling is a known limit.
+- No node drain: production shares the nodes, so the disruption budget is checked by config.
+
+**Review fixes (`64bccd7`):**
+- The queue time is held to the database's rate (it was 5 minutes, ignoring the page's own Postgres ceiling).
+- The cost line says it covers pods only.
+- The core CPU figure now matches the measurement.
+
+**Known limits (prototype):** listed on PR #15, including:
+- a brief dip to 1 pod on the first autoscaler deploy;
+- early scale-out at 150m requests;
+- noisy per-step pass/fail;
+- coverage checks only that the named test file exists;
+- no NetworkPolicy between `eps-load` and `eps-prod`.
+
+**Checks:**
+- Local: Go 473 tests, Vitest 442 plus the new cap test, Playwright 176 passed and 44 skipped, tsc, eslint, build, helm lint, `openspec validate --all --strict`.
+- CI: 17 checks green on the PR head.
+- Production deploy: green, HPAs at 2/2.
+- Production Playwright on `/scale` and `/roadmap`: desktop and iPhone 13, RO and EN, all 200, no console errors, no horizontal scroll.
