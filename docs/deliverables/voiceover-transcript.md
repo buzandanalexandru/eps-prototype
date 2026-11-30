@@ -1,27 +1,33 @@
 # EPS demo voiceover: transcript for recording
 
-Read each block at its start time. The free-voice draft (`eps-voiceover-draft.mp3`) places each block the same way. The script is about 410 words (~3 min spoken), so each act leaves room for pauses while the screen shows the action.
+Read each block over its scene. The scene start times are those of `demo-out/rough-cut.mp4` (printed by `scripts/demo/compose.py` into `demo-out/timeline.txt`); the free-voice draft (`demo-out/voiceover-draft.mp3`, Piper) places each block at the same start, so you can judge the timing before recording. About 490 words.
 
-## 0:00–0:20 · Hook
+Numbers follow `/scale` and its labels: **Measured** (k6 on one pod), **Simulated** (the in-system rehearsal in production), **Calculated** (arithmetic from the measured numbers). Never "93 pods" or "5 minutes".
 
-Today a NIBIRU ticket is a named PDF. You can't pass it to a friend, the touts sell copies, and on-sale day is a refresh race. Here is what the same night looks like on EPS, a platform any organiser can open, with NIBIRU as organiser number one.
+## Hook
 
-## 0:20–1:05 · Act 1: an organiser sets up a festival with AI
+Today a NIBIRU ticket is a named PDF. You can't pass it to a friend, touts sell copies, and on-sale day is a refresh race. This is EPS: one ticketing platform any organiser can open, with NIBIRU as organiser number one. Everything you see runs on the live prototype, with sample data and simulated payments.
 
-An organiser writes one sentence. Claude drafts the event, the ticket tiers, the price ladder and a themed shop, but only as a draft. Nothing goes live until a person checks it. One tweak in the builder, publish, and the shop is live, in Romanian and English. Every price is the final price, so no fee appears at checkout.
+## Act 1: an organiser sets up a festival with AI
 
-## 1:05–2:20 · Act 2: on-sale day
+A new organiser writes one sentence. Claude drafts the event, the ticket tiers, the prices and a themed shop, but only as a draft: nothing goes live until a person checks it. We trimmed the wait, and the counter shows it. One tweak in the builder, publish, and the shop is live, in Romanian and English. Every price is the final price, so no fee appears at checkout.
 
-On-sale day is where tickets usually break. This is a rehearsal against the real system: a thousand simulated fans, a hundred bots, and halfway through we switch off the main payment provider. Fans wait in a fair queue with signed passes, so nobody can jump the line. When the provider fails, payments move to the backup on their own, and ninety-seven percent of orders still go through. Bots get flagged; real fans don't. And the organiser sees every sale live, down to which influencer brought it.
+## Act 2: on-sale day
 
-## 2:20–3:35 · Act 3: the fan's night
+On-sale day is where ticketing breaks. This is a rehearsal against the real production system: a thousand simulated fans, a hundred bots, and payment provider A switched off for the first forty-five seconds. Fans wait in a fair queue with signed passes; this phone is in the same line. When provider A fails, payments move to provider B on their own, and ninety-seven percent of the orders where Pay was pressed still go through. Bots get flagged; real fans don't. And when a fan buys through an influencer's link and code, the organiser's leaderboard moves within a second.
 
-For the fan, the AI concierge turns "a weekend for four" into a cart, using real prices only. Friends buy together, and each pays their own share: if someone doesn't pay by the deadline, their seat goes back on sale and nobody gets charged for it. Tickets are rotating codes, so a screenshot is worthless. And if you can't go, you resell inside EPS at face value. The moment it sells, your old code dies at the door and the buyer gets a new one. No touts, no copies.
+## Act 3: the fan's night
 
-## 3:35–4:25 · Breadth: what makes organisers switch
+For the fan, the AI concierge turns a weekend for four into a cart, with real prices only. Friends buy together: each pays their own share from a link, and an unpaid seat goes back on sale at the deadline, never charged to anyone. Tickets are rotating codes, so a screenshot is worthless. Can't go? Resell inside EPS, at face value. The moment it sells, the old code is refused at the door and the buyer's new one is valid. No touts, no copies.
 
-Around that core: upgrades, a lottery anyone can verify, partner shops on the same capacity, the organiser's own audience, webhooks, and a marketplace across organisers. And because the next ticket buyer may be an AI assistant, EPS speaks MCP. Claude or ChatGPT can find an event and hand the fan a cart in the organiser's own shop.
+## Breadth: what makes organisers switch
 
-## 4:25–5:00 · How it's built, and what's next
+Around that core: upgrades where you pay only the difference, partner shops behind an access code on the same capacity, signed webhooks, and a marketplace across organisers. And because the next ticket buyer may be an AI assistant, EPS speaks MCP: an assistant finds the event and hands the fan a cart in the organiser's own shop.
 
-Under the hood, a Go data plane on Kubernetes handles the rush, and everything stays in the EU. Load tests measured thousands of requests a second per instance, which puts a hundred-thousand-fan on-sale within a handful of nodes. Built in forty-eight hours, by one person and a team of AI agents, with every step reviewed adversarially before it shipped. EPS: open to every organiser, fair to every fan.
+## How far it goes
+
+Measured: one gateway pod held three hundred requests a second with no errors, a floor, not a ceiling. In a failover run at six orders a second, provider A was killed mid-run, and all nine hundred and one orders were paid, five hundred and forty-one through provider B, none charged twice. We did not run a hundred thousand clients. Calculated from one-pod measurements, the first limits are Redis, which needs Redis Cluster, and Postgres, which needs more than one eight-CPU primary, so the safe queue clears a hundred thousand fans in about thirteen minutes. The load test also found and fixed a real bottleneck, the outbox purge.
+
+## Close
+
+Built in forty-eight hours, by one person and a team of AI agents, every step reviewed adversarially before it shipped. EPS: open to every organiser, fair to every fan.

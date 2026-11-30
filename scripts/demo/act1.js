@@ -78,7 +78,7 @@ async function act1() {
   if (await ev.count()) { await tap(f, ev); await f.waitForSelector('[data-testid=shop-tickets]', { timeout: 60000 }).catch(() => {}); }
   await pause(f, 1500);
   const tickets = f.getByTestId('shop-tickets');
-  if (await tickets.count()) await show(f, tickets, { block: 'start', after: 3500 });
+  if (await tickets.count()) { await show(f, tickets, { block: 'start', after: 1500 }); await f.mouse.wheel(0, 300); await pause(f, 3000); }
   mark(f, 'end');
   await finish(f, 'act1-shop');
 }

@@ -200,12 +200,12 @@ async function resaleDoor() {
   await D.getByTestId('door-result').waitFor({ timeout: 30000 });
   mark(D, 'old');
   log('door old:', (await D.getByTestId('door-result').innerText()).replace(/\n+/g, ' | '));
-  await pause(D, 3500);
+  await D.getByTestId('door-result').waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {});
+  await pause(D, 1000);
   const newCode = await B.getByTestId('live-code').getAttribute('data-code');
   await type(D, D.getByTestId('door-code-input'), newCode, { delay: 8 });
   await tap(D, D.getByTestId('door-check'));
-  await D.waitForFunction((c) => document.querySelector('[data-testid=door-result]')?.innerText && true, newCode);
-  await pause(D, 1500);
+  await D.getByTestId('door-result').waitFor({ timeout: 20000 });
   mark(D, 'new');
   log('door new:', (await D.getByTestId('door-result').innerText()).replace(/\n+/g, ' | '));
   await pause(D, 3000);
