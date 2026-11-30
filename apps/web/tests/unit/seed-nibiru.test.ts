@@ -150,6 +150,9 @@ describeDb("seeded sample organisers", () => {
     // published by the seed (step 3) and stay untouched ("Published event untouched").
     const standup = sid("nibiru", "event", "stand-up-the-fool");
     await tx({ organiserId: NIBIRU }, async (c) => {
+      // The seed's own per-organiser lock: another test file may be seeding concurrently (a visitor's
+      // edit interleaved with a seed run deadlocks otherwise).
+      await c.query("select pg_advisory_xact_lock(hashtext('eps-seed:' || $1::text))", [NIBIRU]);
       await c.query(
         "update control.price_steps s set price_minor = 1 from control.products p join control.events e on e.id = p.event_id where p.id = s.product_id and e.status = 'draft' and s.organiser_id = $1",
         [NIBIRU],

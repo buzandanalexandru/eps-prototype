@@ -19,8 +19,13 @@ The system SHALL serve an MCP endpoint offering three read-only tools: search pu
 - **THEN** it receives only published, marketplace-listed events in that range, each with an all-in "from" price and its shop URL, and sample events marked as sample data
 - Test: apps/web/tests/unit/mcp-server.test.ts
 
+#### Scenario: Unlisted or unpublished event
+- **WHEN** an assistant asks for the details of, or a cart link for, an event that is not published or whose organiser is not listed on the marketplace
+- **THEN** the tool answers that the event was not found
+- Test: apps/web/tests/unit/mcp-server.test.ts
+
 ### Requirement: Cart links, never purchases
-The system SHALL answer `create_cart_link` with a signed shop link that pre-fills the cart for 30 minutes and records the AI assistant as the sale source, and SHALL not create a hold or an order.
+The system SHALL answer `create_cart_link` with a signed link to the organiser's own shop that pre-fills the cart for 30 minutes, and SHALL not create a hold or an order.
 
 #### Scenario: Link opens a pre-filled cart
 - **WHEN** a fan opens a cart link from an assistant within 30 minutes
@@ -38,4 +43,9 @@ The system SHALL expose no personal data, no exact stock counts and no draft dat
 #### Scenario: Availability without stock numbers
 - **WHEN** an assistant calls `get_event`
 - **THEN** each product shows available, low or sold out, never a count
+- Test: apps/web/tests/unit/mcp-server.test.ts
+
+#### Scenario: Too many calls
+- **WHEN** one client address makes a sixty-first call within a minute
+- **THEN** the call is refused with the time to retry
 - Test: apps/web/tests/unit/mcp-server.test.ts

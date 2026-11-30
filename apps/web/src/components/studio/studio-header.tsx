@@ -28,6 +28,8 @@ export async function StudioHeader({ studio }: { studio: Studio }) {
     ["/studio", t("nav.overview")],
     ["/studio/brands", t("nav.brands")],
     ["/studio/builder", t("nav.builder")],
+    // Step 11: the AI copilot (drafts only).
+    ["/studio/copilot", t("nav.copilot")],
     ["/studio/events", t("nav.events")],
     ["/studio/venues", t("nav.venues")],
     ["/studio/team", t("nav.team")],

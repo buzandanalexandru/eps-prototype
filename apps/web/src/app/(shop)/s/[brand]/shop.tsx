@@ -15,6 +15,7 @@ import { shopEventForChannel, shopEventFromSnapshot } from "@/lib/storefront/sho
 import { pagePath, StorefrontView } from "@/components/storefront/storefront";
 import { shopFontClass } from "@/components/storefront/fonts";
 import { FromPrice } from "@/components/storefront/shop-tickets";
+import { ConciergePanel } from "@/components/storefront/concierge";
 
 export type ShopRoute = { kind: "home" } | { kind: "event"; slug: string; shop?: string } | { kind: "info"; slug: string } | { kind: "checkout" } | { kind: "wallet" } | { kind: "queue" } | { kind: "squad" } | { kind: "lottery" };
 
@@ -145,7 +146,17 @@ export async function renderShop(
       fontClass={shopFontClass}
       banner={shop.isSample ? <SampleBanner labels={labels} /> : undefined}
       localeLinks={shop.document.locales.enabled.map((l) => ({ locale: l, href: `${shopBase(key, l)}${here}${query}`, label: LANG_LABEL[l], current: l === loc }))}
-      intro={tool && extra ? extra({ shop, key, locale: loc, cat, now, base }) : ev ? <EventSummary ev={ev} locale={loc} labels={labels} /> : undefined}
+      intro={
+        tool && extra ? (
+          extra({ shop, key, locale: loc, cat, now, base })
+        ) : ev ? (
+          <>
+            <EventSummary ev={ev} locale={loc} labels={labels} />
+            {/* Step 11: the AI concierge, on the event's main shop only (never an access-only or partner shop). */}
+            {!ev.channel && ev.sale && <ConciergePanel brand={shop.slug} eventId={ev.id} locale={loc} labels={labels} />}
+          </>
+        ) : undefined
+      }
       ctx={{
         locale: loc,
         labels,

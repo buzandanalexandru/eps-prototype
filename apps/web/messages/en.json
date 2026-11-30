@@ -58,7 +58,8 @@
       "payments": "Payments",
       "audience": "Audience",
       "webhooks": "Webhooks",
-      "payouts": "Payouts"
+      "payouts": "Payouts",
+      "copilot": "AI copilot"
     },
     "events": {
       "new": "New event",
@@ -469,7 +470,9 @@
     "upgradeFrom": "From",
     "upgradeTo": "To",
     "upgradeFee": "Upgrade fee",
-    "addUpgrade": "Add upgrade path"
+    "addUpgrade": "Add upgrade path",
+    "aiDraft": "AI draft: review before publishing. The copilot wrote this event; check every detail, then publish it from the builder.",
+    "aiDraftDemo": "Written by the demo model (canned answers)."
   },
   "readiness": {
     "title": "Ready to publish?",
@@ -871,7 +874,8 @@
     "imageShade": {
       "dark-image": "dark",
       "light-image": "light"
-    }
+    },
+    "aiDraft": "AI draft: review before publishing. The copilot wrote this shop draft; check it in the preview, then publish."
   },
   "terms": {
     "title": "Terms and conditions",
@@ -1716,5 +1720,48 @@
     "payoutAdjusts": "Adjustment to the paid week of {week} (refunds or late payments after it was paid)",
     "simRefs": "Tracked links the fans arrive through (the promoter leaderboard moves with the run; at most 5)",
     "simRefShare": "Share of fans through the links (0 to 1)"
+  },
+  "copilot": {
+    "title": "AI copilot",
+    "lead": "Describe your event in a sentence or two, in Romanian or English. The copilot drafts the event, tickets, capacity, prices and a themed shop. It only writes drafts: you review and edit everything in the builder and publish it yourself.",
+    "designersOnly": "Only owners and admins can run the copilot.",
+    "demoModel": "Demo model: answers are canned. This deployment has no AI key, so every brief gets the same sample draft.",
+    "realModel": "Drafts are written by Claude (Anthropic).",
+    "dataNote": "With AI on, your brief, your organisation's and brand's names, the shop's languages and currency, your fee policy and today's date are sent to Anthropic (Claude), our AI provider, which may process them outside the EU. No fan or payment data is sent. The brief is kept with the draft until you delete the event.",
+    "brand": "Brand",
+    "briefLabel": "Your brief",
+    "briefPlaceholder": "Three-day techno festival on the beach in Costinești, 15,000 people, July, early bird from 299 RON",
+    "run": "Draft it",
+    "running": "Drafting…",
+    "part": {
+      "event": "Event",
+      "products": "Tickets and prices",
+      "storefront": "Shop"
+    },
+    "state": {
+      "pending": "waiting",
+      "valid": "ready",
+      "invalid": "being fixed"
+    },
+    "aiDraftBanner": "AI draft: review before publishing",
+    "shopReplaced": "The new shop draft uses the proposed template and colours. Nothing is published.",
+    "shopPageAdded": "Your shop already had a design, so it was kept: the event's page was added to the shop draft. Your published shop has not changed.",
+    "price": "{face} ticket price, {allIn} all-in for fans",
+    "feeNote": "All-in prices follow your fee policy ({policy}) and are computed by the platform.",
+    "openBuilder": "Open in builder",
+    "openEvent": "Open the event",
+    "invalid": "The copilot could not draft: {parts}. Nothing was saved and your brief is kept.",
+    "byHand": "You can still build the event by hand.",
+    "error": {
+      "refused": "The copilot could not draft this brief. Nothing was saved.",
+      "unavailable": "The copilot is unavailable right now. Nothing was saved and your brief is kept.",
+      "rate_limited": "You have used the copilot the most times allowed for this hour. Try again at {time}.",
+      "budget": "The copilot has reached today's usage limit. Try again tomorrow (from {time}).",
+      "brief_too_long": "The brief is too long: at most {max} characters.",
+      "error": "Something went wrong. Nothing was saved and your brief is kept.",
+      "conflict": "The shop draft was changed in the builder while the copilot worked. Nothing was saved and your brief is kept: run it again."
+    },
+    "usuallyMinute": "This usually takes about a minute.",
+    "elapsed": "{seconds, plural, one {# second} other {# seconds}} so far."
   }
 }

@@ -37,10 +37,13 @@ export type StorefrontRow = {
   document: StorefrontDocument;
   live_number: number | null;
   live_published_at: Date | null;
+  /** Step 11: who wrote the draft ("ai": the copilot) and the draft revision the live version came from. */
+  draft_source: "studio" | "template" | "seed" | "ai";
+  live_revision: number | null;
 };
 
 const SF_SELECT = `select s.id, s.brand_id, s.live_version_id, d.revision as draft_revision, d.updated_at as draft_updated_at, d.document,
-    l.number as live_number, l.published_at as live_published_at
+    l.number as live_number, l.published_at as live_published_at, d.source as draft_source, l.revision as live_revision
   from control.storefronts s
   join control.storefront_versions d on d.storefront_id = s.id and d.state = 'draft'
   left join control.storefront_versions l on l.id = s.live_version_id`;
@@ -72,7 +75,7 @@ export async function ensureStorefront(
   c: ClientBase,
   brandId: string,
   userId: string | null,
-  opts: { document?: StorefrontDocument; source?: "template" | "seed" } = {},
+  opts: { document?: StorefrontDocument; source?: "template" | "seed" | "ai" } = {},
 ): Promise<StorefrontRow> {
   const existing = await getStorefrontByBrand(c, brandId);
   if (existing) return existing;
