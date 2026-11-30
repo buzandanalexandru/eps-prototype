@@ -39,8 +39,15 @@ export default async function BuilderPage({ searchParams }: { searchParams: Prom
       </p>
     );
   }
+  // Step 11: a draft the copilot wrote, not yet published as is.
+  const aiDraft = sf.draft_source === "ai" && sf.live_revision !== sf.draft_revision;
   return (
     <div className="space-y-3">
+      {aiDraft && (
+        <p role="status" className="rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm font-semibold dark:bg-amber-900/20" data-testid="ai-draft-banner">
+          {t("aiDraft")}
+        </p>
+      )}
       {brands.length > 1 && (
         <nav aria-label={t("brandPicker")} className="flex flex-wrap gap-2 text-sm" data-testid="builder-brands">
           {brands.map((b) => (

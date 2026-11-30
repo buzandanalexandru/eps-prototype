@@ -32,6 +32,11 @@ The system SHALL accept a draft only when every part passes the same validation 
 - **THEN** nothing is saved, the brief is kept, and the organiser sees which part could not be drafted
 - Test: apps/web/tests/unit/ai-copilot.test.ts
 
+#### Scenario: Out-of-range values
+- **WHEN** the brief asks for something invalid, such as a negative price, a capacity of one million or a theme value that does not exist
+- **THEN** the proposal is refused with the reasons and returned to the model for repair, and nothing invalid is saved
+- Test: apps/web/tests/unit/ai-copilot.test.ts
+
 #### Scenario: Low-contrast theme
 - **WHEN** the proposed design tokens fail the brand kit's contrast check
 - **THEN** the draft is not saved until the tokens are repaired to pass the check
@@ -67,7 +72,7 @@ The system SHALL give the copilot only the signed-in organiser's own context and
 - Test: apps/web/tests/unit/ai-copilot.test.ts
 
 ### Requirement: Failures are clear and limited
-The system SHALL show a clear message and save nothing when the model refuses, times out or is unavailable, and SHALL limit each organiser to 10 copilot runs per hour.
+The system SHALL show a clear message and save nothing when the model refuses, times out or is unavailable, SHALL limit each organiser to 10 copilot runs per hour, and SHALL stop AI calls for the day once the daily cost budget is spent.
 
 #### Scenario: Model unavailable
 - **WHEN** the model call fails after its retries
@@ -79,10 +84,20 @@ The system SHALL show a clear message and save nothing when the model refuses, t
 - **THEN** the run is refused with the time when it can try again
 - Test: apps/web/tests/unit/ai-copilot.test.ts
 
+#### Scenario: Daily budget spent
+- **WHEN** an organiser's AI spend for the day reaches its budget
+- **THEN** further runs are refused until the next day, and other organisers are not affected
+- Test: apps/web/tests/unit/ai-copilot.test.ts
+
 ### Requirement: Tests never call the real model
-The system SHALL run every automated test against a fake model client, and SHALL read the API key only from the server environment.
+The system SHALL run every automated test against a fake model client, SHALL read the API key only from the server environment, and SHALL label the demo model as giving canned answers wherever no API key is set.
 
 #### Scenario: CI without a key
 - **WHEN** the test suite runs in CI with no API key set
 - **THEN** every AI test passes against recorded fixtures and no request reaches the Claude API
 - Test: apps/web/tests/unit/ai-model-client.test.ts
+
+#### Scenario: No API key on a deployment
+- **WHEN** an organiser opens the copilot on a deployment without an API key
+- **THEN** the screen says "Demo model: answers are canned" and drafts go through the same checks, never presented as written by Claude
+- Test: apps/web/tests/e2e/ai-copilot.spec.ts

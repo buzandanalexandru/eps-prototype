@@ -58,7 +58,8 @@
       "payments": "Plăți",
       "audience": "Public",
       "webhooks": "Webhookuri",
-      "payouts": "Încasări"
+      "payouts": "Încasări",
+      "copilot": "Copilot AI"
     },
     "events": {
       "new": "Eveniment nou",
@@ -469,7 +470,9 @@
     "upgradeFrom": "Din",
     "upgradeTo": "În",
     "upgradeFee": "Taxa de upgrade",
-    "addUpgrade": "Adaugă upgrade"
+    "addUpgrade": "Adaugă upgrade",
+    "aiDraft": "Ciornă AI: verific-o înainte de publicare. Copilotul a scris acest eveniment; verifică fiecare detaliu, apoi publică-l din editor.",
+    "aiDraftDemo": "Scrisă de modelul demo (răspunsuri prestabilite)."
   },
   "readiness": {
     "title": "Gata de publicare?",
@@ -871,7 +874,8 @@
     "imageShade": {
       "dark-image": "întunecată",
       "light-image": "luminoasă"
-    }
+    },
+    "aiDraft": "Ciornă AI: verific-o înainte de publicare. Copilotul a scris această ciornă a magazinului; verifică-o în previzualizare, apoi publică."
   },
   "terms": {
     "title": "Termeni și condiții",
@@ -1716,5 +1720,45 @@
     "payoutAdjusts": "Ajustare a săptămânii plătite din {week} (rambursări sau plăți întârziate după plată)",
     "simRefs": "Linkurile urmărite prin care vin fanii (clasamentul promotorilor se mișcă odată cu rularea; cel mult 5)",
     "simRefShare": "Proporția fanilor care vin prin linkuri (0–1)"
+  },
+  "copilot": {
+    "title": "Copilot AI",
+    "lead": "Descrie evenimentul într-o propoziție sau două, în română sau în engleză. Copilotul pregătește evenimentul, biletele, capacitatea, prețurile și un magazin cu temă. Scrie doar ciorne: tu verifici și modifici totul în editor și publici singur.",
+    "designersOnly": "Doar proprietarii și administratorii pot folosi copilotul.",
+    "demoModel": "Model demo: răspunsurile sunt prestabilite. Această instalare nu are cheie AI, așa că fiecare descriere primește aceeași ciornă de exemplu.",
+    "realModel": "Ciornele sunt scrise de Claude (Anthropic).",
+    "dataNote": "Modelul primește doar descrierea ta și numele, limbile, moneda și politica de taxe ale brandului, niciodată date ale fanilor sau de plată.",
+    "brand": "Brand",
+    "briefLabel": "Descrierea ta",
+    "briefPlaceholder": "Festival de techno de trei zile pe plaja din Costinești, 15.000 de oameni, în iulie, early bird de la 299 RON",
+    "run": "Pregătește ciorna",
+    "running": "Se pregătește…",
+    "part": {
+      "event": "Eveniment",
+      "products": "Bilete și prețuri",
+      "storefront": "Magazin"
+    },
+    "state": {
+      "pending": "în așteptare",
+      "valid": "gata",
+      "invalid": "se corectează"
+    },
+    "aiDraftBanner": "Ciornă AI: verific-o înainte de publicare",
+    "shopReplaced": "Ciorna magazinului folosește șablonul și culorile propuse. Magazinul publicat nu s-a schimbat.",
+    "shopPageAdded": "Magazinul tău este publicat, așa că aspectul lui a rămas același: pagina evenimentului a fost adăugată în ciorna magazinului. Magazinul publicat nu s-a schimbat.",
+    "price": "preț bilet {face}, {allIn} preț final pentru fani",
+    "feeNote": "Prețurile finale urmează politica ta de taxe ({policy}) și sunt calculate de platformă.",
+    "openBuilder": "Deschide în editor",
+    "openEvent": "Deschide evenimentul",
+    "invalid": "Copilotul nu a putut pregăti: {parts}. Nu s-a salvat nimic, iar descrierea ta a rămas.",
+    "byHand": "Poți crea evenimentul și manual.",
+    "error": {
+      "refused": "Copilotul nu a putut pregăti această descriere. Nu s-a salvat nimic.",
+      "unavailable": "Copilotul nu este disponibil acum. Nu s-a salvat nimic, iar descrierea ta a rămas.",
+      "rate_limited": "Ai folosit copilotul de numărul maxim de ori pentru această oră. Încearcă din nou la {time}.",
+      "budget": "Copilotul a atins limita de utilizare de azi. Încearcă din nou mâine (de la {time}).",
+      "brief_too_long": "Descrierea este prea lungă: cel mult {max} de caractere.",
+      "error": "Ceva nu a mers. Nu s-a salvat nimic, iar descrierea ta a rămas."
+    }
   }
 }

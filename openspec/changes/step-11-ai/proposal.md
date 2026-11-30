@@ -26,7 +26,8 @@ None.
 
 ## Impact
 
-- **apps/web:** Studio copilot screen and API route, storefront concierge panel and API route, the `/api/mcp` endpoint, a model-client module with a fake for tests, prompt and tool definitions.
-- **Dependencies:** `@anthropic-ai/sdk` (the Claude API, named in the stack through `ANTHROPIC_API_KEY`) and `@modelcontextprotocol/sdk` for the MCP endpoint; the second is outside the stack list, so it is confirmed with the owner before it is added (CLAUDE.md).
-- **Secrets:** `ANTHROPIC_API_KEY` only as a Vercel environment variable; tests and CI use the fake model client and never call the API.
-- **Go services:** none changed; the concierge and MCP read published snapshots and the existing availability endpoint.
+- **apps/web:** Studio copilot screen and API route, storefront concierge panel and API route, the `/api/mcp` endpoint and its cart-link route, a model-client module (Claude, a fake for tests, a labelled demo model for deployments without a key), prompt and tool definitions, rate limits and daily budgets.
+- **Database:** migration `00014_ai.sql` (additive): `control.ai_drafts` (organiser-scoped) and `control.ai_rate` (platform counters, allowlisted in the tenancy check).
+- **Dependencies:** `@anthropic-ai/sdk` at an exact version (the Claude API, in the stack through `ANTHROPIC_API_KEY`). The MCP endpoint is written by hand: `@modelcontextprotocol/sdk` is outside the stack list and is not added (design D7).
+- **Secrets:** `ANTHROPIC_API_KEY` only as a Vercel environment variable for production; previews and tests have none and use the demo or fake model, never the API.
+- **Go services:** none changed (one line in the tenancy allowlist); the concierge and MCP read published data and the existing availability endpoint.

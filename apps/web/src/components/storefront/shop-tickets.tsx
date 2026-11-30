@@ -16,6 +16,8 @@ import {
   instanceFor,
   maxFor,
   missingRequirements,
+  normaliseSelection,
+  parseItems,
   removeOne,
   squadHref,
   statusOf,
@@ -34,6 +36,7 @@ import { handCode, rememberRef, unlockedProduct, type CodeCheck } from "@/lib/st
 import { shopApi } from "./shop-api";
 import { sessionSecret } from "./queue-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { CART_EVENT, type CartHandOff } from "./concierge";
 
 type Props = { event: ShopEvent; labels: ShopLabels; locale: Locale; base: string; showPerks: boolean };
 
@@ -130,6 +133,41 @@ export function ShopTickets({ event: shown, labels, locale, base, showPerks }: P
   useEffect(() => {
     rememberRef(shown.id, window.location.search);
   }, [shown.id]);
+  // Step 11: a cart handed over by the concierge on this page or by an AI assistant's cart link
+  // (#cart=<items>, after the link's token was checked). The picker's own rules apply to it; nothing
+  // is held until the fan continues.
+  const [handOff, setHandOff] = useState<"link" | "expired" | null>(null);
+  useEffect(() => {
+    if (shown.channel) return;
+    const take = (raw: Line[]) => {
+      const ls = normaliseSelection(shown, raw);
+      setLines(ls);
+      setChoice((c) => ({ ...c, ...Object.fromEntries(ls.filter((l) => l.instance).map((l) => [l.productId, { day: l.instance!.slice(0, 10), time: l.instance!.slice(11, 16) }])) }));
+    };
+    // Read after the first paint (the address is the external system here).
+    const timer = setTimeout(() => {
+      const m = /^#cart=([^&]*)$/.exec(window.location.hash);
+      if (!m) return;
+      let items = null;
+      try {
+        items = m[1] === "expired" ? null : parseItems(decodeURIComponent(m[1]));
+      } catch {
+        items = null;
+      }
+      if (items) take(items);
+      setHandOff(items ? "link" : "expired");
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }, 0);
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<CartHandOff>).detail;
+      if (d?.eventId === shown.id) take(d.lines);
+    };
+    window.addEventListener(CART_EVENT, on);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(CART_EVENT, on);
+    };
+  }, [shown]);
   const event = useMemo<ShopEvent>(() => {
     if (!applied?.unlocked?.length) return shown;
     const extra = applied.unlocked.map((p) => unlockedProduct(shown, p)).filter((p): p is ShopProduct => !!p && !shown.products.some((x) => x.id === p.id));
@@ -164,6 +202,11 @@ export function ShopTickets({ event: shown, labels, locale, base, showPerks }: P
 
   return (
     <div className="space-y-4" data-testid="shop-tickets" data-availability={load.state}>
+      {handOff && (
+        <p role="status" className={`${card} p-3 text-sm font-semibold`} data-testid="cart-handoff" data-state={handOff}>
+          {handOff === "link" ? labels.cartFromLink : labels.cartLinkExpired}
+        </p>
+      )}
       <CodeBox eventId={shown.id} labels={labels} applied={applied} onApplied={(c) => {
         setApplied(c);
         setLines([]);

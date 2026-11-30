@@ -225,8 +225,12 @@ function strictNode(node: unknown): unknown {
  * the keywords strict tool schemas support; the result is validated with the zod schemas after.
  */
 export function strictToolSchemas(): { tokens: Record<string, unknown>; page: Record<string, unknown>; section: Record<string, unknown> } {
-  const part = (s: z.ZodType) => strictNode(z.toJSONSchema(s, { unrepresentable: "any", target: "draft-2020-12" })) as Record<string, unknown>;
-  return { tokens: part(tokensSchema), page: part(pageSchema), section: part(sectionSchema) };
+  return { tokens: strictSchemaOf(tokensSchema), page: strictSchemaOf(pageSchema), section: strictSchemaOf(sectionSchema) };
+}
+
+/** Any zod schema as a strict tool input schema (only the keywords strict tools support). */
+export function strictSchemaOf(s: z.ZodType): Record<string, unknown> {
+  return strictNode(z.toJSONSchema(s, { unrepresentable: "any", target: "draft-2020-12" })) as Record<string, unknown>;
 }
 
 /** Fresh ids for sections, blocks and pages inside a document (not database ids). */

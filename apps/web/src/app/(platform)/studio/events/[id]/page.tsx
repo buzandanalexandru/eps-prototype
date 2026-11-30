@@ -34,6 +34,7 @@ import { toLocalInput } from "@/lib/catalogue/time";
 import { organiserCore } from "@/lib/checkout/studio-core";
 import type { components } from "@/lib/core/schema";
 import { formatMoney, type Currency } from "@/lib/pricing/money";
+import { aiDraftOf } from "@/lib/ai/copilot/save";
 
 export const metadata = { title: "Event" };
 
@@ -47,10 +48,10 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const data = await studioTx(s, async (c) => {
     const g = await loadEventGraph(c, id);
     if (!g) return null;
-    return { g, brands: await listBrands(c), venues: await listVenues(c), publication: await publicationState(c, id) };
+    return { g, brands: await listBrands(c), venues: await listVenues(c), publication: await publicationState(c, id), ai: await aiDraftOf(c, id) };
   });
   if (!data) notFound();
-  const { g, brands, venues, publication } = data;
+  const { g, brands, venues, publication, ai } = data;
   const ev = g.event;
   const problems = eventReadiness(g);
   const grouped = groupLineup(g.days, g.lineup);
@@ -65,6 +66,11 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   return (
     <section className="space-y-6">
       <EventNav g={g} current="details" />
+      {ai && ev.status === "draft" && (
+        <p role="status" className="rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm font-semibold dark:bg-amber-900/20" data-testid="ai-draft-banner">
+          {t("aiDraft")} {ai.demo ? t("aiDraftDemo") : ""}
+        </p>
+      )}
       {copied && (
         <p role="status" className="rounded-md border border-emerald-500/50 p-3 text-sm" data-testid="copied">
           {t("copiedLead")}

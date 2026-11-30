@@ -16,6 +16,7 @@ var PlatformTables = map[string]string{
 	"control.demo_mailbox":     "demo-domain magic links shown on screen (no real addresses)",
 	"control.platform_fee":     "the published platform fee (one public value per currency, written only by migrations)",
 	"control.map_tiles":        "OpenStreetMap tiles for storefront map sections, keyed by position (no organiser data)",
+	"control.ai_rate":          "AI rate-limit and daily budget counters (bucket hashes and ids, no organiser data; step 11)",
 	"control.goose_db_version": "migration history",
 	"sales.goose_db_version":   "migration history",
 }
