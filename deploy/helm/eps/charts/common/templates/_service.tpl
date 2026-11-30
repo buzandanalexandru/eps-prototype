@@ -223,6 +223,15 @@ spec:
       automountServiceAccountToken: false
       {{- end }}
       terminationGracePeriodSeconds: 30
+      # Step 12: replicas spread over nodes where they can (a node lost takes at most its share).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .name }}
+              app.kubernetes.io/instance: {{ .ctx.Release.Name }}
       {{- include "eps.podSecurity" . | nindent 6 }}
       containers:
         - name: {{ .name }}
@@ -314,11 +323,26 @@ spec:
     name: {{ include "eps.fullname" . }}
   minReplicas: {{ $v.autoscaling.minReplicas | default 2 }}
   maxReplicas: {{ $v.autoscaling.maxReplicas | default 10 }}
+  # Step 12 (design D1): CPU only (a requests-per-second metric needs Prometheus Adapter, recorded
+  # as a known limit). Up at once, by up to 4 pods or 100% each 15 s; down only after 5 minutes of
+  # lower load and then by one pod a minute, so a short dip in a sale never removes pods.
   metrics:
     - type: Resource
       resource:
         name: cpu
-        target: { type: Utilization, averageUtilization: {{ $v.autoscaling.targetCPU | default 70 }} }
+        target: { type: Utilization, averageUtilization: {{ $v.autoscaling.targetCPU | default 60 }} }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - { type: Percent, value: 100, periodSeconds: 15 }
+        - { type: Pods, value: 4, periodSeconds: 15 }
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Min
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 60 }
 {{- end }}
 {{- if and $v.ingress $v.ingress.enabled }}
 {{- $host := printf "%s.%s.%s" $v.ingress.host .ctx.Values.global.env .ctx.Values.global.baseDomain }}

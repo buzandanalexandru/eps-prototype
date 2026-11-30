@@ -15,7 +15,9 @@
     "title": "EPS: ticketing for every event organiser",
     "lead": "One platform, each organiser's own brand. Organisers sign up on their own, hold several brands and describe what they sell in EPS Studio; the platform fee is public and every price is shown all-in.",
     "openStudio": "Open Studio",
-    "viewStatus": "View system status"
+    "viewStatus": "View system status",
+    "viewScale": "How it scales",
+    "viewRoadmap": "Roadmap"
   },
   "signIn": {
     "title": "Sign in to EPS",
@@ -1763,5 +1765,167 @@
     },
     "usuallyMinute": "This usually takes about a minute.",
     "elapsed": "{seconds, plural, one {# second} other {# seconds}} so far."
+  },
+  "scale": {
+    "title": "How EPS handles 100,000 fans in 10 minutes",
+    "lead": "The numbers behind the on-sale: what one instance measured, what the in-system simulator did in production, and the arithmetic from there to 100,000 fans.",
+    "method": "We did not run 100,000 real clients; we measured one instance and calculated the rest.",
+    "labels": {
+      "measured": "Measured",
+      "simulated": "Simulated",
+      "calculated": "Calculated"
+    },
+    "legend": {
+      "measured": "k6 load tests inside the cluster, against one pod, on the date and setup shown.",
+      "simulated": "The in-system simulator driving simulated fans and bots over real HTTP through production.",
+      "calculated": "Arithmetic from the measured numbers, with every input shown."
+    },
+    "setup": "{date} · commit {commit} · image {image} · node {node} · {replicas} · {database} · providers: {providers}",
+    "replicas": "{core, plural, one {# core pod} other {# core pods}}, {gateway, plural, one {# gateway pod} other {# gateway pods}}",
+    "file": "Raw result: load/results/{file}",
+    "step": "Step",
+    "reached": "Reached",
+    "p95": "p95",
+    "joinP95": "Join p95",
+    "statusP95": "Poll p95",
+    "errors": "Errors",
+    "holdP95": "Hold p95",
+    "payP95": "Pay p95",
+    "orderP95": "Order p95 (hold to paid)",
+    "paidShare": "Paid",
+    "pass": "Pass",
+    "fail": "Over",
+    "ms": "{value} ms",
+    "perSecond": "{value}/s",
+    "gatewayTitle": "Waiting room: one gateway pod",
+    "gatewayLead": "Fans join and poll their place (one join for every two polls), stepped up every {seconds} s. A step passes when p95 stays under 150 ms with errors under 1%.",
+    "gatewayMax": "Per-pod maximum: {value} requests a second",
+    "gatewayRedis": "Redis work: {perRequest} commands per request; one Redis CPU ran {perCpu} commands a second",
+    "checkoutTitle": "Checkout: one core pod",
+    "checkoutLead": "Each fan holds a ticket, answers the checkout, pays with a hosted card at simulated provider A, approves on its page and waits until the order is paid. Stepped every {seconds} s; a step passes when each core call stays under p95 300 ms, every order is paid and orders are paid within 5 s (p95).",
+    "checkoutMax": "Per-pod maximum: {value} paid orders a second",
+    "checkoutNone": "No step passed every threshold",
+    "checkoutRequests": "{value} core requests per order; {paid} orders paid, {charges} successful charges, {double} paid twice",
+    "checkoutDb": "Postgres paid {value} orders per CPU second",
+    "twoPodsTitle": "Checkout with two core pods",
+    "twoPodsLead": "The same test with the core scaled to two pods.",
+    "diskTitle": "The same test with the database writing to disk on every commit",
+    "diskLead": "With synchronous commits on the node's own disk, Postgres waited on its log (WALWrite) and became the limit. Neon commits to its storage over the network, so the tests above run Postgres without waiting for the disk; this run is kept as the database-bound case.",
+    "failoverTitle": "Payment failover under load",
+    "failoverLead": "{rate} orders a second for {duration} s; at {at} s simulated provider A starts failing every charge.",
+    "failoverPhases": "Pay p95 before: {before} · in the 30 s after the failure: {switch} · after: {after}",
+    "failoverResult": "{paid} orders paid ({share} of orders): {a} at A, {b} at B; {failovers} payments moved to B",
+    "failoverCharges": "Successful charges at the providers: {charges}; orders paid twice: {double}",
+    "rehearsalTitle": "Rehearsal in production (step 6)",
+    "rehearsalLead": "The simulator ran {clients} clients ({fans} fans and {bots} bots) through the production gateway and core on a rehearsal copy of a sale, with provider A down for the first 45 s.",
+    "rehearsalTickets": "{value} tickets sold",
+    "rehearsalPaid": "{value} of orders where Pay was pressed were paid",
+    "rehearsalFailovers": "{value} payments moved to provider B",
+    "rehearsalBots": "{flagged} of {bots} bots flagged, {fans} real fans flagged",
+    "rehearsalRate": "{avg} requests a second on average, {peak} at the peak",
+    "mathsTitle": "From one pod to 100,000 fans in 10 minutes",
+    "mathsAssumptions": "Assumptions: {fans} fans buying within {minutes} minutes, one order each; plan for {peak}× the average rate; use {headroom} of a pod's measured maximum; waiting fans poll every {poll} s (the waiting room asks every 7 to 13 s); everyone joins within {burst} s of opening; {bots} of waiting-room traffic is bots (they never reach checkout).",
+    "mathsOrders": "Orders: {fans} ÷ {seconds} s = {avg} a second on average, {peak} at the planned peak",
+    "mathsCore": "Core pods: ceil({peak} × {perOrder} requests ÷ ({max} orders/s × {perOrder} × {headroom})) = {pods}",
+    "mathsGateway": "Gateway: {polls} polls/s + {joins} joins/s at opening, with bots {total} requests/s; pods: ceil({total} ÷ ({max} × {headroom})) = {pods}",
+    "mathsAdmission": "Admission dial at the core's safe rate: {rate} fans a second, so the queue clears in about {minutes} minutes",
+    "mathsRedis": "Redis at that peak: {ops} commands a second, {cpus} Redis CPUs",
+    "mathsDatabase": "Postgres at the peak order rate: {cpus} CPUs (one primary, assumed to grow to {max})",
+    "bindingTitle": "What binds first",
+    "binding": {
+      "redis": "Redis: the waiting room's polls at 100,000 fans need more than one Redis can do, and one Redis runs on one CPU. Next step: Redis Cluster (the keys already carry hash tags per organiser, event and shard), and longer poll intervals deep in the line.",
+      "database": "Postgres: the peak order rate needs more than one primary of the assumed size. Next step: a write queue in front of order writes, and fewer statements per order.",
+      "pods": "Pods: the shared parts hold, so more gateway and core pods are the answer; the autoscaler and the node pool add them."
+    },
+    "nextTitle": "The scale-up path",
+    "next": "Gateway and core pods scale out (autoscaling 2 to 4 each today, more with a bigger node pool); Redis moves to Redis Cluster; payment providers are two today, with failover; Postgres grows up first, then gets a write queue. Before a big opening, pods are raised by hand: the autoscaler takes 30 to 60 s.",
+    "costTitle": "Cluster cost",
+    "cost": "Today: {min} to {max} nodes (s-2vcpu-4gb, ${price} a month each), ${low} to ${high} a month. For the peak above: about {nodes} nodes, ${peakCost} a month if kept all month; an on-sale needs them for hours.",
+    "rollupTitle": "Every behaviour has a test",
+    "rollupLead": "Each scenario in the specs names a test that exists; CI fails otherwise.",
+    "rollupScenarios": "{scenarios} scenarios in {specs} specs: {automated} with an automated test, {manual} checked by hand on the deployed preview",
+    "rollupKinds": "By kind: {go} Go, {vitest} Vitest, {playwright} Playwright, {k6} k6",
+    "rollupSuite": "{name}: {passed} passed, {failed} failed, {skipped} skipped ({date})"
+  },
+  "roadmap": {
+    "title": "Roadmap",
+    "lead": "What comes next, what was cut on purpose and what was never in scope. Nothing here is a working screen yet.",
+    "nextTitle": "Next",
+    "cutTitle": "Cut on purpose",
+    "outTitle": "Out of scope",
+    "limitsTitle": "Known limits (prototype)",
+    "limitsLead": "Recorded in review and left for later; none of them changes a sale's money or stock.",
+    "items": {
+      "G6": {
+        "name": "Refunds and cancellation",
+        "why": "Refund orders, or cancel an event and refund everyone in one step. It follows the payment flow, which had to exist and hold first."
+      },
+      "redisCluster": {
+        "name": "Redis Cluster",
+        "why": "The first shared limit at 100,000 fans. Keys already carry hash tags per organiser, event and shard, so they can move."
+      },
+      "events": {
+        "name": "NATS or Kafka for events",
+        "why": "Redis Streams carry the outbox today; a dedicated log takes over when consumers and volume grow."
+      },
+      "providers": {
+        "name": "Real payment providers",
+        "why": "Behind the same adapter as the simulated ones, with failover between them."
+      },
+      "rpsScaling": {
+        "name": "Autoscaling on requests per second",
+        "why": "Today the autoscaler reads CPU; requests per second needs Prometheus Adapter."
+      },
+      "B8": {
+        "name": "Custom domain screen",
+        "why": "Cut in review. Routing already reads the host, so a domain is configuration."
+      },
+      "B9": {
+        "name": "Embed widget",
+        "why": "Cut in review."
+      },
+      "D10": {
+        "name": "Digital parental consent and accessibility requests",
+        "why": "Cut in review."
+      },
+      "F9": {
+        "name": "Taste-based discovery and friends going",
+        "why": "Cut in review."
+      },
+      "G7": {
+        "name": "Audit log",
+        "why": "Cut in review."
+      },
+      "H4": {
+        "name": "AI pricing and demand forecasting",
+        "why": "Cut in review."
+      },
+      "J1": {
+        "name": "Real payments",
+        "why": "Out of scope: every payment runs through simulated providers."
+      },
+      "J2": {
+        "name": "Seat maps",
+        "why": "Out of scope."
+      },
+      "J3": {
+        "name": "Cashless and RFID hardware",
+        "why": "Out of scope."
+      },
+      "J4": {
+        "name": "Native mobile apps",
+        "why": "Out of scope: the fan screens are responsive web pages."
+      }
+    },
+    "limits": {
+      "aiFallback": "AI without a key falls back to the labelled demo model rather than answering that it is not configured.",
+      "aiRateLimits": "AI rate limits count in Postgres by address (IPv6 by /64); moving them to Redis is open.",
+      "aiBudget": "AI spend is added after each call, with no reservation before it.",
+      "aiMcp": "The MCP endpoint checks fewer things than a full server would (origin list, body size before reading, search in SQL).",
+      "lottery": "Lottery entries flagged as bots are drawn last; fans behind one shared address can be flagged together.",
+      "codes": "Wrong discount codes are rate-limited but do not count towards the bot score.",
+      "autoscaling": "The autoscaler reacts in 30 to 60 s; pods are raised by hand before a big opening.",
+      "loadTests": "Load tests ran against one pod on a small cluster with an in-cluster Postgres, not against Neon."
+    }
   }
 }

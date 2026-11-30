@@ -1,0 +1,15 @@
+{
+  "specs": 41,
+  "scenarios": 721,
+  "automated": 707,
+  "manualOnly": 14,
+  "byKind": {
+    "go": 393,
+    "vitest": 191,
+    "playwright": 139,
+    "k6": 7,
+    "script": 0,
+    "manual": 16
+  },
+  "suites": {}
+}

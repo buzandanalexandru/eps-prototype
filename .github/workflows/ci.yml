@@ -41,6 +41,9 @@ jobs:
       - run: npm ci
       - run: npm run lint -w apps/web
       - run: npm run typecheck -w apps/web
+      # Step 12 (R4): every scenario names a test that exists, and the roll-up on /scale is current.
+      - name: Spec coverage
+        run: npx tsx apps/web/scripts/spec-coverage.ts --check-rollup
       - name: Migrate the test database
         working-directory: services
         env:
@@ -101,6 +104,8 @@ jobs:
               --set global.env=ci --set global.baseDomain=203.0.113.10.sslip.io --set global.image.tag=${{ github.sha }} > /dev/null
           done
           helm template eps-ci deploy/helm/eps | grep -q "name: eps-ci-simulator$"
+      - name: Step 12 chart rules (autoscaling, disruption budgets, probes, resources, spread)
+        run: deploy/helm/eps/hpa.test.sh
       - name: Chart rules (no wildcard CORS, gateway without Postgres, pass keys, HPA owns replicas, probe timeouts)
         run: |
           out=$(helm template eps-ci deploy/helm/eps -f deploy/helm/eps/values-production.yaml --set core.autoscaling.enabled=true)

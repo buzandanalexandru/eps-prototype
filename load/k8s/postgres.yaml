@@ -1,0 +1,48 @@
+# Step 12: the load test's own Postgres in namespace eps-load, standing in for the environment's
+# Neon branch: empty, migrated by load/run.sh, deleted with the namespace. It never holds
+# production data. Its password is the secret eps-load-pg (made by load/run.sh, never printed).
+# synchronous_commit is off: with it on, the node's local disk (WAL fsync) was the limit at about
+# 12 orders a second, which says more about this stand-in than about the core or Neon (whose
+# commits go to its safekeepers over the network). Results name the setting they ran with.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eps-load-pg
+  labels: { app.kubernetes.io/name: eps-load-pg }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: eps-load-pg }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: eps-load-pg }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: NODE_DRIVER }
+      containers:
+        - name: postgres
+          image: postgres:18
+          args: ["-c", "max_connections=200", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "shared_buffers=256MB", "-c", "synchronous_commit=off"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: eps-load-pg, key: POSTGRES_PASSWORD } }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports: [{ containerPort: 5432, name: pg }]
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "postgres"] }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1800m", memory: 1Gi }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }, { name: shm, mountPath: /dev/shm }]
+      volumes:
+        - { name: data, emptyDir: {} }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 256Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: eps-load-pg
+spec:
+  selector: { app.kubernetes.io/name: eps-load-pg }
+  ports: [{ port: 5432, targetPort: pg, name: pg }]

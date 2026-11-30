@@ -10,11 +10,12 @@ The challenge asks how EPS survives a 100k-in-10-minutes on-sale. A live simulat
 
 ## What Changes
 
-- **Helm and autoscaling (I2, R1):** the umbrella chart finished for every Go service with resource requests and limits, probes, disruption budgets, and horizontal autoscaling on CPU and requests per second for the gateway and core API; deployed by CI to DOKS fra1.
-- **Measured load tests (I3):** k6 scenarios for queue arrival, admitted checkout, payment failover and autoscaling, run inside the cluster against one instance to get per-instance throughput, with results and their method committed and shown unchanged.
+- **Helm and autoscaling (I2, R1):** the umbrella chart finished for every Go service with resource requests and limits, probes, disruption budgets, pods spread over nodes, and horizontal autoscaling on CPU for the gateway and core API (requests per second is a known limit: it needs Prometheus Adapter); deployed by CI to the DOKS cluster.
+- **Measured load tests (I3):** k6 scenarios for queue arrival, admitted checkout and payment failover, run as Jobs inside the cluster against a load-test namespace (never production) to get per-instance throughput, once with two core pods and once with the autoscaler on, with results and their method committed and shown unchanged.
 - **Scaling maths and the scale page:** a public page that shows the measured numbers, the in-system simulator, and the maths from per-instance throughput to 100k fans in 10 minutes, each labelled measured, simulated or calculated.
 - **Roadmap page:** a public page listing the Vision items (G6 refunds and cancellation) and, as context, the cut and out-of-scope items, with no links to screens that do not exist.
 - **Test roll-up (R4):** a check that every scenario in every spec names a test that exists, and a roll-up of test counts and results shown on the scale page.
+- **The bottleneck found:** the outbox relay's 7-day clean-up ran after every batch and scanned the outbox each time; it now runs once a minute per organiser.
 
 ## Capabilities
 
@@ -26,8 +27,9 @@ None.
 
 ## Impact
 
-- **deploy/helm/eps:** sub-chart values, HPA, PDB, probes, resources, Prometheus Adapter values for the requests-per-second metric.
-- **load/:** k6 scripts, an in-cluster k6 Job manifest, committed results in `load/results/`.
+- **deploy/helm/eps:** HPA behaviour and production values, topology spread, chart rules test, runbook.
+- **load/:** k6 scripts, the in-cluster runner (`run.sh`, a load values file and a stand-in Postgres), committed results in `load/results/`.
+- **services:** the outbox purge throttle; `loadkit` writes the organiser id.
 - **apps/web:** `/scale` and `/roadmap` pages (RO and EN) reading a generated results file.
-- **CI:** a load-test workflow run by hand (never on every PR), the spec coverage check on every PR.
-- **Dependencies:** Prometheus Adapter (Helm chart) for the custom HPA metric, added to the cluster's charts; k6 is already in the stack.
+- **CI:** the spec coverage check and the chart rules on every PR (load tests are run by hand with `load/run.sh`, not by a workflow).
+- **Dependencies:** none new (k6 runs as the `grafana/k6` image; no Prometheus Adapter).

@@ -27,7 +27,7 @@ global:
 
 # Postgres connections: every pod holds its own pgx pool against one Neon compute, so the per-pod
 # bound (database.maxConns) times the replicas must stay well under the compute's limit
-# (design D0.2). Requests and limits are step-0 sizes; step 12 sets the final ones.
+# (design D0.2). Requests and limits are step-0 sizes; production's are in values-production.yaml.
 # autoscaling.enabled hands replicas to an HPA (the Deployment then sets no replicas).
 core:
   enabled: true
@@ -54,7 +54,7 @@ core:
     SIM_MAX_FANS: "2000"
     # Step 10 review: the platform's own ingress address (webhooks may reach only the demo receiver on it).
     EPS_INGRESS_IPS: '{{ trimSuffix ".sslip.io" .Values.global.baseDomain }}'
-  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPU: 70 }
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 8, targetCPU: 60 }
   pdb: { enabled: true }
   database: { enabled: true, maxConns: 5 }
   ingress:
@@ -69,7 +69,7 @@ core:
 gateway:
   enabled: true
   replicas: 1
-  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 20, targetCPU: 70 }
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 12, targetCPU: 60 }
   pdb: { enabled: true }
   # The gateway keeps no Postgres pool and its readiness depends only on Redis (the core publishes
   # the token keys and sale settings there).

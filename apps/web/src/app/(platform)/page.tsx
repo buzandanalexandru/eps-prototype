@@ -15,6 +15,12 @@ export default async function Home() {
         <Button asChild variant="outline">
           <Link href="/status">{t("viewStatus")}</Link>
         </Button>
+        <Button asChild variant="outline">
+          <Link href="/scale">{t("viewScale")}</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/roadmap">{t("viewRoadmap")}</Link>
+        </Button>
       </div>
     </section>
   );

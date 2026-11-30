@@ -127,3 +127,43 @@ func contains(s, sub string) bool {
 		return false
 	})()
 }
+
+// Step 12: relayed rows older than 7 days are purged at most once a minute per organiser, not
+// after every batch (the load test found the unindexed purge was Postgres's largest cost).
+func TestRelayPurgesOldRowsOncePerMinute(t *testing.T) {
+	pool, rdb := setup(t)
+	ctx := context.Background()
+	now := time.Now()
+	r := &outbox.Relay{Pool: pool, Redis: rdb, Now: func() time.Time { return now }}
+	age := func() {
+		if _, err := pool.Exec(ctx, "update sales.outbox set relayed_at = now() - interval '8 days' where relayed_at is not null"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := func() int {
+		var n int
+		if err := pool.QueryRow(ctx, "select count(*) from sales.outbox where relayed_at < now() - interval '7 days'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	relay := func() {
+		if _, err := r.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeN(t, ctx, pool, orgA, 3)
+	relay() // first batch: purges (nothing old yet) and records the time
+	age()
+	writeN(t, ctx, pool, orgA, 1)
+	relay()
+	if n := old(); n != 3 {
+		t.Fatalf("purged again within the minute: %d old rows left, want 3", n)
+	}
+	now = now.Add(61 * time.Second)
+	writeN(t, ctx, pool, orgA, 1)
+	relay()
+	if n := old(); n != 0 {
+		t.Fatalf("%d old rows left after a minute, want 0", n)
+	}
+}

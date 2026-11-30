@@ -42,6 +42,7 @@ type client struct {
 }
 
 type kit struct {
+	Organiser string   `json:"organiserId"` // the merchant account at the simulated providers (step 12)
 	Event     string   `json:"eventId"`
 	Version   int      `json:"version"`
 	Product   string   `json:"productId"`
@@ -102,7 +103,7 @@ func main() {
 	must(err)
 	_, err = pool.Exec(ctx, "update control.events set live_snapshot_version = 1, status = 'published' where id = $1", event)
 	must(err)
-	k := kit{Event: event, Version: 1, Product: product, Pool: poolID, Capacity: *capacity}
+	k := kit{Organiser: org, Event: event, Version: 1, Product: product, Pool: poolID, Capacity: *capacity}
 	if *withQueue {
 		rdb, err := redisx.Open(os.Getenv("REDIS_URL"))
 		must(err)
