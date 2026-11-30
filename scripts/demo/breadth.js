@@ -116,7 +116,7 @@ async function mcp() {
   const which = process.argv[2] || 'all';
   const s = await ctx('desktop', 'en'); await signInOrganiser(s); const store = await s.context().storageState(); await s.context().close();
   if (['all', 'upgrade'].includes(which)) await upgrade();
-  if (['all', 'lottery'].includes(which)) await webhooksAndMarketplace(store);
+  if (['all', 'webhooks'].includes(which)) await webhooksAndMarketplace(store);
   if (['all', 'partner'].includes(which)) await partner();
   if (['all', 'mcp'].includes(which)) await mcp();
   process.exit(0);
