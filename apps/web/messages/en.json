@@ -1808,7 +1808,7 @@
     "checkoutRequests": "{value} core requests per order; {paid} orders paid, {charges} successful charges, {double} paid twice",
     "checkoutDb": "Postgres paid {value} orders per CPU second",
     "twoPodsTitle": "Checkout with two core pods",
-    "twoPodsLead": "The same test with the core scaled to two pods.",
+    "twoPodsLead": "The same test with the core scaled to two pods. If the core pod were the limit, the reached rate would double; compare it with one pod.",
     "diskTitle": "The same test with the database writing to disk on every commit",
     "diskLead": "With synchronous commits on the node's own disk, Postgres waited on its log (WALWrite) and became the limit. Neon commits to its storage over the network, so the tests above run Postgres without waiting for the disk; this run is kept as the database-bound case.",
     "failoverTitle": "Payment failover under load",
@@ -1845,7 +1845,11 @@
     "rollupLead": "Each scenario in the specs names a test that exists; CI fails otherwise.",
     "rollupScenarios": "{scenarios} scenarios in {specs} specs: {automated} with an automated test, {manual} checked by hand on the deployed preview",
     "rollupKinds": "By kind: {go} Go, {vitest} Vitest, {playwright} Playwright, {k6} k6",
-    "rollupSuite": "{name}: {passed} passed, {failed} failed, {skipped} skipped ({date})"
+    "rollupSuite": "{name}: {passed} passed, {failed} failed, {skipped} skipped ({date})",
+    "checkoutNote": "Latency rose and fell from step to step: about once a minute the stand-in Postgres stalled on writes (single inserts took up to 0.9 s; load/results/2026-11-30-pg-statements.json), while the core pod stayed under 0.6 of its CPU. The per-pod maximum counts only the steps before the first miss, so it is a floor.",
+    "autoscaleTitle": "The autoscaler under load",
+    "autoscaleLead": "One checkout run with the core's autoscaler on (1 to 3 pods, CPU 60% of requests): {params}.",
+    "autoscaleResult": "Core pods: {start} at the start, 2 after {two} s, 3 after {three} s (sampled every 10 s); {share} of orders paid"
   },
   "roadmap": {
     "title": "Roadmap",

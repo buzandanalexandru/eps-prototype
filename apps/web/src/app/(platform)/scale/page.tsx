@@ -56,6 +56,7 @@ export default async function ScalePage() {
   const c2 = results.checkoutTwoPods;
   const disk = results.databaseDisk;
   const f = results.failover;
+  const hpa = results.autoscale;
   const r = results.rehearsal;
   const m = maths();
   const a = ASSUMPTIONS;
@@ -78,7 +79,7 @@ export default async function ScalePage() {
           {x.steps.map((s) => (
             <tr key={s.rate} className="border-b" data-testid="checkout-step">
               <td className="py-1 pr-2">{t("perSecond", { value: nf(s.rate) })}</td>
-              <td className="py-1 pr-2">{t("perSecond", { value: nf(s.reached ?? 0, 1) })}</td>
+              <td className="py-1 pr-2">{s.reached == null ? "–" : t("perSecond", { value: nf(s.reached, 1) })}</td>
               <td className="py-1 pr-2">{ms(s.holdP95)}</td>
               <td className="py-1 pr-2">{ms(s.payP95)}</td>
               <td className="py-1 pr-2">{ms(s.orderP95)}</td>
@@ -129,7 +130,7 @@ export default async function ScalePage() {
               {g.steps.map((s) => (
                 <tr key={s.rate} className="border-b" data-testid="gateway-step">
                   <td className="py-1 pr-2">{t("perSecond", { value: nf(s.rate) })}</td>
-                  <td className="py-1 pr-2">{t("perSecond", { value: nf(s.reached ?? 0) })}</td>
+                  <td className="py-1 pr-2">{s.reached == null ? "–" : t("perSecond", { value: nf(s.reached) })}</td>
                   <td className="py-1 pr-2">{ms(s.p95)}</td>
                   <td className="py-1 pr-2">{ms(s.joinP95)}</td>
                   <td className="py-1 pr-2">{ms(s.statusP95)}</td>
@@ -163,6 +164,7 @@ export default async function ScalePage() {
         <Fig kind="measured" label={label("measured")} id="checkout-requests">
           {t("checkoutRequests", { value: nf(c.coreRequestsPerOrder ?? 0, 1), paid: nf(c.ordersPaid), charges: nf(c.chargesSucceeded ?? 0), double: nf(c.doubleCharges ?? 0) })}
         </Fig>
+        <p className="text-sm text-muted-foreground">{t("checkoutNote")}</p>
         {c.paidOrdersPerDatabaseCpuSecond != null && (
           <Fig kind="measured" label={label("measured")} id="checkout-db">
             {t("checkoutDb", { value: nf(c.paidOrdersPerDatabaseCpuSecond, 1) })}
@@ -179,6 +181,15 @@ export default async function ScalePage() {
           {c2.maxPerPod != null ? t("checkoutMax", { value: nf(c2.maxPerPod) }) : t("checkoutNone")}
         </Fig>
         {setup(c2)}
+      </section>
+
+      <section className="space-y-3" data-testid="scale-autoscale">
+        <h2 className="text-xl font-semibold">{t("autoscaleTitle")}</h2>
+        <p className="text-sm text-muted-foreground">{t("autoscaleLead", { params: hpa.params })}</p>
+        <Fig kind="measured" label={label("measured")} id="autoscale-result">
+          {t("autoscaleResult", { start: nf(hpa.startPods), two: nf(hpa.secondsToTwo), three: nf(hpa.secondsToThree), share: pct(hpa.paidShare) })}
+        </Fig>
+        {setup(hpa)}
       </section>
 
       <section className="space-y-3" data-testid="scale-disk">

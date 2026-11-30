@@ -1,15 +1,34 @@
 {
   "specs": 41,
-  "scenarios": 721,
-  "automated": 707,
-  "manualOnly": 14,
+  "scenarios": 722,
+  "automated": 709,
+  "manualOnly": 13,
   "byKind": {
-    "go": 393,
+    "go": 394,
     "vitest": 191,
     "playwright": 139,
-    "k6": 7,
-    "script": 0,
-    "manual": 16
+    "k6": 6,
+    "script": 2,
+    "manual": 15
   },
-  "suites": {}
+  "suites": {
+    "vitest": {
+      "passed": 442,
+      "failed": 0,
+      "skipped": 0,
+      "at": "2026-11-30"
+    },
+    "playwright": {
+      "passed": 176,
+      "failed": 0,
+      "skipped": 44,
+      "at": "2026-11-30"
+    },
+    "go": {
+      "passed": 473,
+      "failed": 0,
+      "skipped": 1,
+      "at": "2026-11-30"
+    }
+  }
 }

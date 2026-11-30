@@ -1808,7 +1808,7 @@
     "checkoutRequests": "{value} cereri către core pe comandă; {paid} comenzi plătite, {charges} plăți reușite, {double} plătite de două ori",
     "checkoutDb": "Postgres a plătit {value} comenzi pe secundă de CPU",
     "twoPodsTitle": "Finalizarea comenzii cu două poduri core",
-    "twoPodsLead": "Același test, cu core-ul pe două poduri.",
+    "twoPodsLead": "Același test, cu core-ul pe două poduri. Dacă podul core ar fi limita, ritmul atins s-ar dubla; comparați-l cu un singur pod.",
     "diskTitle": "Același test, cu baza de date scriind pe disc la fiecare commit",
     "diskLead": "Cu commit sincron pe discul nodului, Postgres a așteptat după jurnal (WALWrite) și a devenit limita. Neon face commit în stocarea sa prin rețea, așa că testele de mai sus rulează Postgres fără să aștepte discul; rularea aceasta rămâne ca exemplu limitat de baza de date.",
     "failoverTitle": "Comutarea plăților sub încărcare",
@@ -1845,7 +1845,11 @@
     "rollupLead": "Fiecare scenariu din specificații numește un test care există; altfel CI eșuează.",
     "rollupScenarios": "{scenarios} de scenarii în {specs} de specificații: {automated} cu test automat, {manual} verificate manual pe previzualizarea publicată",
     "rollupKinds": "Pe tipuri: {go} Go, {vitest} Vitest, {playwright} Playwright, {k6} k6",
-    "rollupSuite": "{name}: {passed} trecute, {failed} picate, {skipped} sărite ({date})"
+    "rollupSuite": "{name}: {passed} trecute, {failed} picate, {skipped} sărite ({date})",
+    "checkoutNote": "Latența a crescut și a scăzut de la o treaptă la alta: cam o dată pe minut, Postgres-ul de test s-a blocat la scriere (o singură inserare a durat până la 0,9 s; load/results/2026-11-30-pg-statements.json), în timp ce podul core a rămas sub 0,6 din CPU-ul său. Maximul pe pod numără doar treptele dinaintea primei ratări, deci e o limită inferioară.",
+    "autoscaleTitle": "Scalarea automată sub încărcare",
+    "autoscaleLead": "O rulare de finalizare a comenzii cu scalarea automată a core-ului pornită (1–3 poduri, CPU 60% din cerere): {params}.",
+    "autoscaleResult": "Poduri core: {start} la început, 2 după {two} s, 3 după {three} s (măsurat la fiecare 10 s); {share} din comenzi plătite"
   },
   "roadmap": {
     "title": "Plan de dezvoltare",

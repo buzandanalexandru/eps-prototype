@@ -163,6 +163,7 @@ EOF
   [[ -n "$summary" ]] || { echo "no summary; log:" >&2; tail -40 "$log" >&2; k delete job "$job" >/dev/null; exit 1; }
   local date out stats
   date=$(date -u +%F)
+  sleep 20 # late webhooks settle before the database is read
   out="$here/results/$date-$scenario${LABEL:+-$LABEL}.json"
   stats=$(db_stats)
   jq -n --argjson k6 "$summary" --argjson extra "${extra:-null}" --argjson db "$stats" --argjson db_before "$before" \
@@ -187,15 +188,16 @@ EOF
   echo "result: ${out#$repo/}"
 }
 
-# Every 10 s during a run: CPU (millicores) of the pods under test and k6, Redis operations a
+# Every 10 s during a run: CPU (millicores, summed over a Deployment's pods) of the pods under test and k6, Redis operations a
 # second and the ready core and gateway pods, so a result shows which part ran out first and what
 # the autoscaler did.
 sample() {
   local top ops
-  top=$(k top pods --no-headers 2>/dev/null | awk '{sub(/m$/,"",$2); n=$1; if (n ~ /-0$/) sub(/-0$/,"",n); else sub(/-[a-z0-9]+-[a-z0-9]+$/,"",n); printf "%s\"%s\":%s", (NR>1?",":""), n, $2}')
+  top=$(k top pods --no-headers 2>/dev/null | awk '{sub(/m$/,"",$2); n=$1; if (n ~ /-0$/) sub(/-0$/,"",n); else sub(/-[a-z0-9]+-[a-z0-9]+$/,"",n); c[n]+=$2} END {for (n in c) printf "%s\"%s\":%d", (i++?",":""), n, c[n]}')
   ops=$(k exec "$REL-redis-0" -- sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning info stats' 2>/dev/null | sed -n 's/^instantaneous_ops_per_sec:\([0-9]*\).*/\1/p')
-  local reps; reps=$(k get deploy "$REL-core" "$REL-gateway" -o jsonpath='{.items[0].status.readyReplicas} {.items[1].status.readyReplicas}')
-  echo "{\"t\":$1,\"cpu_m\":{${top}},\"redis_ops\":${ops:-null},\"ready\":{\"core\":${reps% *},\"gateway\":${reps#* }}}"
+  local rc rg
+  rc=$(k get deploy "$REL-core" -o jsonpath='{.status.readyReplicas}'); rg=$(k get deploy "$REL-gateway" -o jsonpath='{.status.readyReplicas}')
+  echo "{\"t\":$1,\"cpu_m\":{${top}},\"redis_ops\":${ops:-null},\"ready\":{\"core\":${rc:-0},\"gateway\":${rg:-0}}}"
 }
 
 # Counters read before and after a run: Redis commands processed, and the CPU time (cgroup,

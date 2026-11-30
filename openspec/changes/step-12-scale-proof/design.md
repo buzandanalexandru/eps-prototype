@@ -66,7 +66,7 @@ The owner's instruction for this step: a prototype not meant for release, so kee
   - CPU samples every 10 s.
 - **The page's data:** `load/results/index.json` picks the results the page shows. `apps/web/scripts/scale-results.ts` builds `apps/web/content/scale-results.json` from them. A unit test fails if that file differs from a fresh build, so no number is typed by hand.
 - **Database setting (found while measuring):**
-  - With `synchronous_commit=on` on the node's local disk, Postgres waited on WALWrite and capped checkout at about 12 orders/s. That run is kept and shown as the database-bound case.
+  - With `synchronous_commit=on` on the node's local disk, Postgres waited on WALWrite and capped checkout at about 8 to 12 orders/s. That run is kept and shown as the database-bound case.
   - Neon commits over the network to its safekeepers, so the reference runs use `synchronous_commit=off` and say so.
 
 ### D4 · The scaling maths

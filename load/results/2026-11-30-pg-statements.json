@@ -1,0 +1,218 @@
+{
+  "note": "pg_stat_statements of the stand-in Postgres after load/results/2026-11-30-checkout-core-2.json (fresh database before that run): the 15 statements with the largest single run time, then the 15 with the largest total time",
+  "taken": "2026-11-30T19:39:50.373005+00:00",
+  "byMax": [
+    {
+      "calls": 1999,
+      "total_ms": 7006,
+      "mean_ms": 3.50,
+      "max_ms": 903,
+      "query": "insert into sales.tickets (id, organiser_id, event_id, order_id, line_no, unit_no, product_id, instance_id, snapshot_version, holder_kind, holder_id) select gen"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 7677,
+      "mean_ms": 3.40,
+      "max_ms": 806,
+      "query": "insert into sales.door_counters (organiser_id, event_id, seq) values ($1, $2, $3) on conflict (organiser_id, event_id) do update set seq = sales.door_counters.s"
+    },
+    {
+      "calls": 1998,
+      "total_ms": 2964,
+      "mean_ms": 1.48,
+      "max_ms": 789,
+      "query": "insert into sales.door_feed (organiser_id, event_id, seq, kind, ticket_id, generation, data) select $1, $2, u.seq, u.kind, u.ticket_id::uuid, u.gen, u.data::jso"
+    },
+    {
+      "calls": 6268,
+      "total_ms": 11629,
+      "mean_ms": 1.86,
+      "max_ms": 786,
+      "query": "insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason) select organiser_id, id, $2, $3, $4 from sales.orders where id = $1"
+    },
+    {
+      "calls": 4516,
+      "total_ms": 3921,
+      "mean_ms": 0.87,
+      "max_ms": 761,
+      "query": "update sales.idempotency_keys set status = $4, response = $5 where organiser_id = $1 and scope = $2 and key = $3"
+    },
+    {
+      "calls": 9718,
+      "total_ms": 9168,
+      "mean_ms": 0.94,
+      "max_ms": 197,
+      "query": "insert into sales.outbox (organiser_id, event_id, topic, type, payload) values ($1, $2, $3, $4, $5) returning id::text"
+    },
+    {
+      "calls": 1113,
+      "total_ms": 2588,
+      "mean_ms": 2.32,
+      "max_ms": 162,
+      "query": "update sales.outbox set relayed_at = clock_timestamp() where seq = any($1)"
+    },
+    {
+      "calls": 7,
+      "total_ms": 244,
+      "mean_ms": 34.85,
+      "max_ms": 156,
+      "query": "select organiser_id::text, order_id::text from sales.rollup_drift($1, $2::uuid, $3)"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 4683,
+      "mean_ms": 2.07,
+      "max_ms": 155,
+      "query": "insert into sales.payment_attempts (id, organiser_id, purpose, order_id, wallet_account_id, instalment_part, buyer_id, provider, provider_key, method, saved_met"
+    },
+    {
+      "calls": 429,
+      "total_ms": 1462,
+      "mean_ms": 3.41,
+      "max_ms": 154,
+      "query": "select d.organiser_id::text, d.order_id::text, d.hold_expires_at from sales.due_holds($1) d"
+    },
+    {
+      "calls": 4516,
+      "total_ms": 7225,
+      "mean_ms": 1.60,
+      "max_ms": 143,
+      "query": "update sales.orders set pay_plan = $2 where id = $1"
+    },
+    {
+      "calls": 372,
+      "total_ms": 1155,
+      "mean_ms": 3.11,
+      "max_ms": 140,
+      "query": "select d.key, sum(d.value::bigint) from sales.orders o, jsonb_each_text(o.draws) d where o.event_id = $1 and o.state in ($2 /*, ... */) group by d.key"
+    },
+    {
+      "calls": 1473,
+      "total_ms": 2227,
+      "mean_ms": 1.51,
+      "max_ms": 128,
+      "query": "update sales.rollup_orders r set state = x.state, rows = x.rows::jsonb, updated_at = now() from unnest($1::uuid[], $2::text[], $3::text[]) as x(id, state, rows)"
+    },
+    {
+      "calls": 1113,
+      "total_ms": 720,
+      "mean_ms": 0.65,
+      "max_ms": 104,
+      "query": "select seq, id::text, topic, type, version, organiser_id::text, coalesce(event_id::text, $2), created_at, payload from sales.outbox where relayed_at is null ord"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 6283,
+      "mean_ms": 2.78,
+      "max_ms": 100,
+      "query": "with old as (select state from sales.orders where id = $1 for update) update sales.orders o set state = $2, updated_at = now(), paid_at = now(), hold_ref = $4, "
+    }
+  ],
+  "byTotal": [
+    {
+      "calls": 6268,
+      "total_ms": 11629,
+      "mean_ms": 1.86,
+      "max_ms": 786,
+      "query": "insert into sales.order_history (organiser_id, order_id, from_state, to_state, reason) select organiser_id, id, $2, $3, $4 from sales.orders where id = $1"
+    },
+    {
+      "calls": 9718,
+      "total_ms": 9168,
+      "mean_ms": 0.94,
+      "max_ms": 197,
+      "query": "insert into sales.outbox (organiser_id, event_id, topic, type, payload) values ($1, $2, $3, $4, $5) returning id::text"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 7677,
+      "mean_ms": 3.40,
+      "max_ms": 806,
+      "query": "insert into sales.door_counters (organiser_id, event_id, seq) values ($1, $2, $3) on conflict (organiser_id, event_id) do update set seq = sales.door_counters.s"
+    },
+    {
+      "calls": 4516,
+      "total_ms": 7225,
+      "mean_ms": 1.60,
+      "max_ms": 143,
+      "query": "update sales.orders set pay_plan = $2 where id = $1"
+    },
+    {
+      "calls": 1999,
+      "total_ms": 7006,
+      "mean_ms": 3.50,
+      "max_ms": 903,
+      "query": "insert into sales.tickets (id, organiser_id, event_id, order_id, line_no, unit_no, product_id, instance_id, snapshot_version, holder_kind, holder_id) select gen"
+    },
+    {
+      "calls": 98448,
+      "total_ms": 6651,
+      "mean_ms": 0.07,
+      "max_ms": 42,
+      "query": "select set_config('role', $1, true), set_config('app.organiser_id', $2, true)"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 6283,
+      "mean_ms": 2.78,
+      "max_ms": 100,
+      "query": "with old as (select state from sales.orders where id = $1 for update) update sales.orders o set state = $2, updated_at = now(), paid_at = now(), hold_ref = $4, "
+    },
+    {
+      "calls": 2944,
+      "total_ms": 6245,
+      "mean_ms": 2.12,
+      "max_ms": 38,
+      "query": "select state, hold_ref from sales.orders where id = (select s.order_id from sales.squad_seats s where s.hold_ref = $2) union all select state, hold_ref from sal"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 6066,
+      "mean_ms": 2.69,
+      "max_ms": 76,
+      "query": "with old as (select state from sales.orders where id = $1 for update) update sales.orders o set state = $2, updated_at = now(), hold_expires_at = $4, last_error"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 5964,
+      "mean_ms": 2.64,
+      "max_ms": 64,
+      "query": "with old as (select state from sales.orders where id = $1 for update) update sales.orders o set state = $2, updated_at = now() from old where o.id = $1 and old."
+    },
+    {
+      "calls": 2258,
+      "total_ms": 5142,
+      "mean_ms": 2.28,
+      "max_ms": 57,
+      "query": "update sales.orders set buyer_name = $1, buyer_email = case when buyer_kind = $2 or buyer_email is null then $3 else buyer_email end, answers = $4, details_give"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 5114,
+      "mean_ms": 2.26,
+      "max_ms": 65,
+      "query": "insert into sales.orders (id, organiser_id, event_id, snapshot_version, buyer_kind, buyer_id, buyer_email, locale, currency, state, total_minor, face_minor, fan"
+    },
+    {
+      "calls": 18078,
+      "total_ms": 4880,
+      "mean_ms": 0.27,
+      "max_ms": 55,
+      "query": "select id::text, organiser_id::text, event_id::text, snapshot_version, buyer_kind, buyer_id, buyer_email, buyer_name, locale, currency, state, total_minor, face"
+    },
+    {
+      "calls": 27110,
+      "total_ms": 4767,
+      "mean_ms": 0.18,
+      "max_ms": 54,
+      "query": "select line_no, product_id::text, qty, instance_id, price_step_index, unit_all_in_minor, unit_face_minor, unit_fan_fee_minor, unit_organiser_net_minor, unit_dis"
+    },
+    {
+      "calls": 2258,
+      "total_ms": 4683,
+      "mean_ms": 2.07,
+      "max_ms": 155,
+      "query": "insert into sales.payment_attempts (id, organiser_id, purpose, order_id, wallet_account_id, instalment_part, buyer_id, provider, provider_key, method, saved_met"
+    }
+  ]
+}

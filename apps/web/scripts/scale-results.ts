@@ -62,6 +62,9 @@ function stepPassed(raw: Raw, r: number): boolean {
 
 const val = (raw: Raw, key: string, stat: string) => raw.k6.metrics[key]?.values?.[stat];
 
+/** A step's reached rate, or null for a run recorded before the rate was reported. */
+const perSecond = (count: number | undefined, seconds: number, d: number) => (count == null ? null : round(count / seconds, d));
+
 function delta(raw: Raw, key: string): number | null {
   const a = raw.counters?.after?.[key];
   const b = raw.counters?.before?.[key];
@@ -82,7 +85,7 @@ export function gatewayOf(raw: Raw, file: string) {
   const seconds = Number(param(raw, "STEP_SECONDS", "30"));
   const steps = stepsOf(raw).map((rate) => ({
     rate,
-    reached: round((val(raw, `http_reqs{step:${rate}}`, "count") ?? 0) / seconds),
+    reached: perSecond(val(raw, `http_reqs{step:${rate}}`, "count"), seconds, 0),
     p95: round(val(raw, `http_req_duration{step:${rate}}`, "p(95)"), 1),
     joinP95: round(val(raw, `join_ms{step:${rate}}`, "p(95)"), 1),
     statusP95: round(val(raw, `status_ms{step:${rate}}`, "p(95)"), 1),
@@ -106,7 +109,7 @@ export function checkoutOf(raw: Raw, file: string) {
   const seconds = Number(param(raw, "STEP_SECONDS", "30"));
   const steps = stepsOf(raw).map((rate) => ({
     rate,
-    reached: round((val(raw, `orders_paid{step:${rate}}`, "count") ?? 0) / seconds, 1),
+    reached: perSecond(val(raw, `orders_paid{step:${rate}}`, "count"), seconds, 1),
     holdP95: round(val(raw, `http_req_duration{step:${rate},name:hold}`, "p(95)"), 1),
     payP95: round(val(raw, `http_req_duration{step:${rate},name:pay}`, "p(95)"), 1),
     orderP95: round(val(raw, `order_ms{step:${rate}}`, "p(95)")),
@@ -158,7 +161,24 @@ export function failoverOf(raw: Raw, file: string) {
   };
 }
 
-export type Index = Record<"gateway" | "checkout" | "checkoutTwoPods" | "failover" | "databaseDisk" | "rehearsal", string>;
+/** The checkout run with the core's autoscaler on: ready core pods over time (sampled every 10 s). */
+export function autoscaleOf(raw: Raw, file: string) {
+  const samples = (raw.samples ?? []) as { t: number; ready?: { core: number } }[];
+  const timeline = samples.filter((s) => s.ready).map((s) => ({ t: s.t, pods: s.ready!.core }));
+  const firstAt = (n: number) => timeline.find((s) => s.pods >= n)?.t ?? null;
+  return {
+    ...setupOf(raw, file),
+    params: raw.params,
+    timeline,
+    startPods: timeline[0]?.pods ?? null,
+    maxPods: Math.max(0, ...timeline.map((s) => s.pods)),
+    secondsToTwo: firstAt(2),
+    secondsToThree: firstAt(3),
+    paidShare: round(val(raw, "order_ok", "rate") ?? 0, 4),
+  };
+}
+
+export type Index = Record<"gateway" | "checkout" | "checkoutTwoPods" | "failover" | "databaseDisk" | "autoscale" | "rehearsal", string>;
 
 export function build(root: string) {
   const dir = path.join(root, "load/results");
@@ -171,6 +191,7 @@ export function build(root: string) {
     checkoutTwoPods: checkoutOf(read(index.checkoutTwoPods), index.checkoutTwoPods),
     databaseDisk: checkoutOf(read(index.databaseDisk), index.databaseDisk),
     failover: failoverOf(read(index.failover), index.failover),
+    autoscale: autoscaleOf(read(index.autoscale), index.autoscale),
     rehearsal: { ...read(index.rehearsal), file: index.rehearsal },
   };
 }

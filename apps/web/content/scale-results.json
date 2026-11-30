@@ -3,8 +3,8 @@
   "gateway": {
     "file": "2026-11-30-queue.json",
     "date": "2026-11-30",
-    "commit": "5cc4fca",
-    "image": "1927be6",
+    "commit": "dd93f70",
+    "image": "81258b5",
     "node": "s-2vcpu-4gb",
     "replicas": {
       "core": 1,
@@ -16,65 +16,65 @@
       "redis": "1 CPU, 512Mi",
       "k6": "1.5 CPU"
     },
-    "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit on",
+    "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit off",
     "providers": "simulated A and B, latency 0",
     "stepSeconds": 20,
     "steps": [
       {
         "rate": 300,
-        "reached": 0,
-        "p95": 18.7,
-        "joinP95": 37.9,
-        "statusP95": 12.8,
+        "reached": 300,
+        "p95": 77.8,
+        "joinP95": 100.7,
+        "statusP95": 67.4,
         "errorRate": 0,
         "passed": true
+      },
+      {
+        "rate": 400,
+        "reached": 400,
+        "p95": 146.2,
+        "joinP95": 217.9,
+        "statusP95": 41,
+        "errorRate": 0,
+        "passed": false
       },
       {
         "rate": 500,
-        "reached": 0,
-        "p95": 24.9,
-        "joinP95": 53.9,
-        "statusP95": 16.6,
+        "reached": 500,
+        "p95": 79,
+        "joinP95": 89.4,
+        "statusP95": 69.5,
         "errorRate": 0,
         "passed": true
       },
       {
+        "rate": 600,
+        "reached": 565,
+        "p95": 1448.8,
+        "joinP95": 1476.7,
+        "statusP95": 1314.3,
+        "errorRate": 0,
+        "passed": false
+      },
+      {
         "rate": 700,
-        "reached": 0,
-        "p95": 957.9,
-        "joinP95": 1131.6,
-        "statusP95": 858,
-        "errorRate": 0,
-        "passed": false
-      },
-      {
-        "rate": 900,
-        "reached": 0,
-        "p95": 311.6,
-        "joinP95": 326.8,
-        "statusP95": 269.5,
-        "errorRate": 0,
-        "passed": false
-      },
-      {
-        "rate": 1100,
-        "reached": 0,
-        "p95": 954.5,
-        "joinP95": 846.8,
-        "statusP95": 997.4,
+        "reached": 518,
+        "p95": 2061.1,
+        "joinP95": 1909.6,
+        "statusP95": 2138.9,
         "errorRate": 0,
         "passed": false
       }
     ],
-    "maxPerPod": 500,
-    "redisCommandsPerRequest": null,
-    "redisCommandsPerCpuSecond": null
+    "maxPerPod": 300,
+    "redisCommandsPerRequest": 20.9,
+    "redisCommandsPerCpuSecond": 29305
   },
   "checkout": {
     "file": "2026-11-30-checkout.json",
     "date": "2026-11-30",
-    "commit": "ac83f5e",
-    "image": "1927be6",
+    "commit": "eb607dc",
+    "image": "81258b5",
     "node": "s-2vcpu-4gb",
     "replicas": {
       "core": 1,
@@ -91,63 +91,63 @@
     "stepSeconds": 30,
     "steps": [
       {
+        "rate": 4,
+        "reached": 4,
+        "holdP95": 94.3,
+        "payP95": 155.3,
+        "orderP95": 907,
+        "paidShare": 1,
+        "passed": true
+      },
+      {
+        "rate": 6,
+        "reached": 6,
+        "holdP95": 50.9,
+        "payP95": 92.2,
+        "orderP95": 718,
+        "paidShare": 1,
+        "passed": true
+      },
+      {
+        "rate": 8,
+        "reached": 8,
+        "holdP95": 285.1,
+        "payP95": 546.8,
+        "orderP95": 1724,
+        "paidShare": 1,
+        "passed": false
+      },
+      {
         "rate": 10,
-        "reached": 0,
-        "holdP95": 505.3,
-        "payP95": 1261.2,
-        "orderP95": 3405,
+        "reached": 10,
+        "holdP95": 70.6,
+        "payP95": 134.1,
+        "orderP95": 834,
         "paidShare": 1,
-        "passed": false
+        "passed": true
       },
       {
-        "rate": 20,
-        "reached": 0,
-        "holdP95": 473.3,
-        "payP95": 1267.7,
-        "orderP95": 3141,
+        "rate": 12,
+        "reached": 12,
+        "holdP95": 180.8,
+        "payP95": 266.7,
+        "orderP95": 1237,
         "paidShare": 1,
-        "passed": false
-      },
-      {
-        "rate": 30,
-        "reached": 0,
-        "holdP95": 7197,
-        "payP95": 16372.8,
-        "orderP95": 32679,
-        "paidShare": 1,
-        "passed": false
-      },
-      {
-        "rate": 40,
-        "reached": 0,
-        "holdP95": 6531.8,
-        "payP95": 12854,
-        "orderP95": 16235,
-        "paidShare": 0.302,
-        "passed": false
-      },
-      {
-        "rate": 50,
-        "reached": 0,
-        "holdP95": 7465.9,
-        "payP95": 10830.5,
-        "orderP95": 26790,
-        "paidShare": 0.2615,
-        "passed": false
+        "passed": true
       }
     ],
-    "maxPerPod": null,
-    "coreRequestsPerOrder": 3.8,
-    "ordersPaid": 1363,
-    "chargesSucceeded": 1363,
+    "maxPerPod": 6,
+    "coreRequestsPerOrder": 5,
+    "ordersPaid": 1204,
+    "chargesSucceeded": 1204,
     "doubleCharges": 0,
-    "paidOrdersPerDatabaseCpuSecond": null
+    "paidOrdersPerDatabaseCpuSecond": 16.7
   },
   "checkoutTwoPods": {
-    "file": "2026-11-30-checkout-fsync-core-2.json",
+    "file": "2026-11-30-checkout-core-2.json",
     "date": "2026-11-30",
-    "commit": "5cc4fca",
-    "image": "1927be6",
+    "commit": "eb607dc",
+    "image": "81258b5",
     "node": "s-2vcpu-4gb",
     "replicas": {
       "core": 2,
@@ -159,62 +159,80 @@
       "redis": "1 CPU, 512Mi",
       "k6": "1.5 CPU"
     },
-    "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit on",
+    "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit off",
     "providers": "simulated A and B, latency 0",
     "stepSeconds": 30,
     "steps": [
       {
-        "rate": 8,
-        "reached": 0,
-        "holdP95": 432.8,
-        "payP95": 695.7,
-        "orderP95": 2157,
+        "rate": 4,
+        "reached": 4,
+        "holdP95": 218.5,
+        "payP95": 395.2,
+        "orderP95": 1433,
         "paidShare": 1,
         "passed": false
       },
       {
-        "rate": 12,
-        "reached": 0,
-        "holdP95": 161.4,
-        "payP95": 267.4,
-        "orderP95": 1117,
+        "rate": 6,
+        "reached": 6,
+        "holdP95": 73.5,
+        "payP95": 149.9,
+        "orderP95": 833,
         "paidShare": 1,
         "passed": true
       },
       {
+        "rate": 8,
+        "reached": 8,
+        "holdP95": 591.3,
+        "payP95": 1170.7,
+        "orderP95": 3237,
+        "paidShare": 1,
+        "passed": false
+      },
+      {
+        "rate": 10,
+        "reached": 10,
+        "holdP95": 143.8,
+        "payP95": 271,
+        "orderP95": 1143,
+        "paidShare": 1,
+        "passed": true
+      },
+      {
+        "rate": 12,
+        "reached": 12,
+        "holdP95": 856,
+        "payP95": 1846.6,
+        "orderP95": 4857,
+        "paidShare": 1,
+        "passed": false
+      },
+      {
         "rate": 16,
-        "reached": 0,
-        "holdP95": 564.9,
-        "payP95": 1240.8,
-        "orderP95": 3657,
+        "reached": 16,
+        "holdP95": 198.2,
+        "payP95": 405.4,
+        "orderP95": 1396,
         "paidShare": 1,
         "passed": false
       },
       {
         "rate": 20,
-        "reached": 0,
-        "holdP95": 296.6,
-        "payP95": 502.5,
-        "orderP95": 1518,
-        "paidShare": 1,
-        "passed": false
-      },
-      {
-        "rate": 25,
-        "reached": 0,
-        "holdP95": 1977.3,
-        "payP95": 4516.2,
-        "orderP95": 10668,
+        "reached": 19.1,
+        "holdP95": 1602.2,
+        "payP95": 3692.3,
+        "orderP95": 8678,
         "paidShare": 1,
         "passed": false
       }
     ],
     "maxPerPod": null,
     "coreRequestsPerOrder": 5,
-    "ordersPaid": 2233,
-    "chargesSucceeded": 2233,
+    "ordersPaid": 2258,
+    "chargesSucceeded": 2258,
     "doubleCharges": 0,
-    "paidOrdersPerDatabaseCpuSecond": null
+    "paidOrdersPerDatabaseCpuSecond": 14.9
   },
   "databaseDisk": {
     "file": "2026-11-30-checkout-fsync.json",
@@ -238,7 +256,7 @@
     "steps": [
       {
         "rate": 8,
-        "reached": 0,
+        "reached": null,
         "holdP95": 109.1,
         "payP95": 169.1,
         "orderP95": 891,
@@ -247,7 +265,7 @@
       },
       {
         "rate": 12,
-        "reached": 0,
+        "reached": null,
         "holdP95": 789.7,
         "payP95": 1738.6,
         "orderP95": 4335,
@@ -256,7 +274,7 @@
       },
       {
         "rate": 16,
-        "reached": 0,
+        "reached": null,
         "holdP95": 446.2,
         "payP95": 973.8,
         "orderP95": 2636,
@@ -265,7 +283,7 @@
       },
       {
         "rate": 20,
-        "reached": 0,
+        "reached": null,
         "holdP95": 1562.9,
         "payP95": 3708.6,
         "orderP95": 8950,
@@ -274,7 +292,7 @@
       },
       {
         "rate": 25,
-        "reached": 0,
+        "reached": null,
         "holdP95": 2516.2,
         "payP95": 5710.8,
         "orderP95": 11997,
@@ -290,10 +308,10 @@
     "paidOrdersPerDatabaseCpuSecond": null
   },
   "failover": {
-    "file": "2026-11-30-failover-dry.json",
+    "file": "2026-11-30-failover.json",
     "date": "2026-11-30",
-    "commit": "cc05678",
-    "image": "1927be6",
+    "commit": "eb607dc",
+    "image": "81258b5",
     "node": "s-2vcpu-4gb",
     "replicas": {
       "core": 1,
@@ -308,34 +326,105 @@
     "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit off",
     "providers": "simulated A and B, latency 0",
     "rate": 6,
-    "failAt": 30,
-    "duration": 90,
+    "failAt": 60,
+    "duration": 150,
     "phases": [
       {
         "phase": "before",
-        "payP95": 229.1,
-        "orderP95": 992,
+        "payP95": 505.6,
+        "orderP95": 1768,
         "paidShare": 1
       },
       {
         "phase": "switch",
-        "payP95": 91.8,
-        "orderP95": 723,
+        "payP95": 274.4,
+        "orderP95": 1183,
         "paidShare": 1
       },
       {
         "phase": "after",
-        "payP95": 445.8,
-        "orderP95": 1543,
+        "payP95": 218.1,
+        "orderP95": 1012,
         "paidShare": 1
       }
     ],
-    "ordersPaid": 541,
-    "paidAtA": 180,
-    "paidAtB": 361,
-    "chargesSucceeded": 541,
-    "failovers": 361,
+    "ordersPaid": 901,
+    "paidAtA": 360,
+    "paidAtB": 541,
+    "chargesSucceeded": 901,
+    "failovers": 541,
     "doubleCharges": 0,
+    "paidShare": 1
+  },
+  "autoscale": {
+    "file": "2026-11-30-checkout-hpa.json",
+    "date": "2026-11-30",
+    "commit": "eb607dc",
+    "image": "81258b5",
+    "node": "s-2vcpu-4gb",
+    "replicas": {
+      "core": 3,
+      "gateway": 1
+    },
+    "limits": {
+      "core": "1 CPU, 256Mi",
+      "gateway": "1 CPU, 256Mi",
+      "redis": "1 CPU, 512Mi",
+      "k6": "1.5 CPU"
+    },
+    "database": "postgres:18 in the cluster (not Neon), 8 connections per core pod, synchronous_commit off",
+    "providers": "simulated A and B, latency 0",
+    "params": "STEPS=8,12 STEP_SECONDS=75",
+    "timeline": [
+      {
+        "t": 0,
+        "pods": 1
+      },
+      {
+        "t": 10,
+        "pods": 1
+      },
+      {
+        "t": 20,
+        "pods": 2
+      },
+      {
+        "t": 30,
+        "pods": 3
+      },
+      {
+        "t": 40,
+        "pods": 3
+      },
+      {
+        "t": 50,
+        "pods": 3
+      },
+      {
+        "t": 60,
+        "pods": 3
+      },
+      {
+        "t": 70,
+        "pods": 3
+      },
+      {
+        "t": 80,
+        "pods": 3
+      },
+      {
+        "t": 90,
+        "pods": 3
+      },
+      {
+        "t": 100,
+        "pods": 3
+      }
+    ],
+    "startPods": 1,
+    "maxPods": 3,
+    "secondsToTwo": 20,
+    "secondsToThree": 30,
     "paidShare": 1
   },
   "rehearsal": {
