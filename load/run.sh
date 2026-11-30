@@ -32,7 +32,7 @@ forward() { # forward <service> <local port> <remote port>; leaves it running in
   for _ in $(seq 1 50); do (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null && return 0; sleep 0.2; done
   echo "port-forward to $1 failed" >&2; return 1
 }
-unforward() { [[ -f "${TMPDIR:-/tmp}/eps-load-forwards" ]] && xargs -r kill < "${TMPDIR:-/tmp}/eps-load-forwards" 2>/dev/null; rm -f "${TMPDIR:-/tmp}/eps-load-forwards"; return 0; }
+unforward() { [[ -f "${TMPDIR:-/tmp}/eps-load-forwards" ]] && { xargs -r kill < "${TMPDIR:-/tmp}/eps-load-forwards" 2>/dev/null || true; }; rm -f "${TMPDIR:-/tmp}/eps-load-forwards"; return 0; }
 trap unforward EXIT
 
 pin() { # pin <kind/name> <node>
@@ -71,7 +71,12 @@ up() {
 kit() {
   local kind=$1 n=$2 out="${TMPDIR:-/tmp}/eps-load-kit.json"
   local args=(-n "$n" -capacity 1000000 -out "$out")
-  [[ $kind == queue ]] && args+=(-queue -rate 60000)
+  # A queue run starts from an empty Redis: earlier runs' sales stay open with fans in line, and the
+  # gateway's admitter and gauges work over every open sale, so each run would measure the last ones.
+  if [[ $kind == queue ]]; then
+    args+=(-queue -rate 60000)
+    k exec "$REL-redis-0" -- sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning flushall' >/dev/null
+  fi
   forward eps-load-pg 15432 5432
   forward "$REL-redis" 16379 6379
   local pw rpw cache
