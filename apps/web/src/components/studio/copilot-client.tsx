@@ -4,7 +4,7 @@
 // platform) and links to review it in the builder. The brief stays in the form on any failure.
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatMoney } from "@/lib/pricing/money";
 import type { Currency } from "@/lib/pricing/money";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -22,18 +22,26 @@ type Summary = {
 type Done =
   | { status: "saved"; summary: Summary }
   | { status: "invalid"; failed: Part[] }
-  | { status: "refused" | "unavailable" | "rate_limited" | "budget" | "brief_too_long" | "error"; retryAt?: string };
+  | { status: "refused" | "unavailable" | "rate_limited" | "budget" | "brief_too_long" | "conflict" | "error"; retryAt?: string };
 
 const PARTS: Part[] = ["event", "products", "storefront"];
 
 export function CopilotClient({ brands, demo, maxBrief }: { brands: { id: string; name: string }[]; demo: boolean; maxBrief: number }) {
   const t = useTranslations("copilot");
+  const tf = useTranslations("fees");
   const locale = useLocale();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<Partial<Record<Part, "valid" | "invalid">>>({});
   const [done, setDone] = useState<Done | null>(null);
   const [brandId, setBrandId] = useState(brands[0]?.id ?? "");
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy || startedAt === null) return;
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy, startedAt]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -42,6 +50,9 @@ export function CopilotClient({ brands, demo, maxBrief }: { brands: { id: string
     setBusy(true);
     setDone(null);
     setProgress({});
+    setStartedAt(Date.now());
+    setElapsed(0);
+    let finished = false;
     try {
       const res = await fetch("/api/studio/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brandId, brief }) });
       if (!res.ok || !res.body) {
@@ -63,9 +74,14 @@ export function CopilotClient({ brands, demo, maxBrief }: { brands: { id: string
           if (!line) continue;
           const m = JSON.parse(line) as { type: string; part?: Part; state?: "valid" | "invalid" } & Done;
           if (m.type === "progress" && m.part) setProgress((p) => ({ ...p, [m.part!]: m.state }));
-          if (m.type === "done") setDone(m);
+          if (m.type === "done") {
+            finished = true;
+            setDone(m);
+          }
         }
       }
+      // The stream ended without an answer (a timeout or a dropped connection): say so.
+      if (!finished) setDone({ status: "unavailable" });
     } catch {
       setDone({ status: "unavailable" });
     } finally {
@@ -100,6 +116,11 @@ export function CopilotClient({ brands, demo, maxBrief }: { brands: { id: string
           {busy ? t("running") : t("run")}
         </Button>
       </form>
+      {busy && (
+        <p className="text-sm text-muted-foreground" data-testid="copilot-elapsed" aria-live="off">
+          {t("usuallyMinute")} {t("elapsed", { seconds: elapsed })}
+        </p>
+      )}
       {(busy || Object.keys(progress).length > 0) && (
         <ol className="space-y-1 text-sm" data-testid="copilot-progress" aria-live="polite">
           {PARTS.map((p) => (
@@ -126,7 +147,7 @@ export function CopilotClient({ brands, demo, maxBrief }: { brands: { id: string
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted-foreground">{t("feeNote", { policy: done.summary.feePolicy })}</p>
+          <p className="text-xs text-muted-foreground">{t("feeNote", { policy: ["absorb", "pass_on", "split"].includes(done.summary.feePolicy) ? tf(`policies.${done.summary.feePolicy}.name`) : done.summary.feePolicy })}</p>
           <div className="flex flex-wrap gap-2">
             <Button asChild>
               <Link href={`/studio/builder?brand=${brandId}`} data-testid="copilot-open-builder">

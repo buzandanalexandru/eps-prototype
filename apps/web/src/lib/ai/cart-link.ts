@@ -27,13 +27,18 @@ export function verifyCartLink(token: string, now = new Date()): CartLinkCheck {
   const [payload, mac, extra] = token.split(".");
   let claims: { e?: unknown; i?: unknown; x?: unknown } = {};
   try {
-    claims = JSON.parse(Buffer.from(payload ?? "", "base64url").toString("utf8")) as typeof claims;
+    const parsed: unknown = JSON.parse(Buffer.from(payload ?? "", "base64url").toString("utf8"));
+    // Only a plain object carries claims (null, arrays and scalars do not).
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, reason: "invalid", eventId: null };
+    claims = parsed as typeof claims;
   } catch {
     return { ok: false, reason: "invalid", eventId: null };
   }
   const eventId = typeof claims.e === "string" && /^[0-9a-f-]{36}$/.test(claims.e) ? claims.e : null;
-  const good = sign(payload ?? "");
-  const macOk = !extra && typeof mac === "string" && mac.length === good.length && timingSafeEqual(Buffer.from(mac), Buffer.from(good));
+  const good = Buffer.from(sign(payload ?? ""));
+  const given = Buffer.from(typeof mac === "string" ? mac : "");
+  // Byte lengths, not string lengths: timingSafeEqual throws on buffers of different sizes.
+  const macOk = !extra && given.length === good.length && timingSafeEqual(given, good);
   if (!macOk || !eventId || typeof claims.i !== "string" || typeof claims.x !== "number") return { ok: false, reason: "invalid", eventId };
   if (claims.x * 1000 <= now.getTime()) return { ok: false, reason: "expired", eventId };
   const lines = parseItems(claims.i);

@@ -1727,7 +1727,7 @@
     "designersOnly": "Doar proprietarii și administratorii pot folosi copilotul.",
     "demoModel": "Model demo: răspunsurile sunt prestabilite. Această instalare nu are cheie AI, așa că fiecare descriere primește aceeași ciornă de exemplu.",
     "realModel": "Ciornele sunt scrise de Claude (Anthropic).",
-    "dataNote": "Modelul primește doar descrierea ta și numele, limbile, moneda și politica de taxe ale brandului, niciodată date ale fanilor sau de plată.",
+    "dataNote": "Când AI-ul este activ, descrierea ta, numele organizației și al brandului, limbile și moneda magazinului, politica de taxe și data de azi sunt trimise către Anthropic (Claude), furnizorul nostru de AI, care le poate prelucra în afara UE. Nu se trimit date ale fanilor sau de plată. Descrierea rămâne cu ciorna până ștergi evenimentul.",
     "brand": "Brand",
     "briefLabel": "Descrierea ta",
     "briefPlaceholder": "Festival de techno de trei zile pe plaja din Costinești, 15.000 de oameni, în iulie, early bird de la 299 RON",
@@ -1744,8 +1744,8 @@
       "invalid": "se corectează"
     },
     "aiDraftBanner": "Ciornă AI: verific-o înainte de publicare",
-    "shopReplaced": "Ciorna magazinului folosește șablonul și culorile propuse. Magazinul publicat nu s-a schimbat.",
-    "shopPageAdded": "Magazinul tău este publicat, așa că aspectul lui a rămas același: pagina evenimentului a fost adăugată în ciorna magazinului. Magazinul publicat nu s-a schimbat.",
+    "shopReplaced": "Noua ciornă a magazinului folosește șablonul și culorile propuse. Nimic nu este publicat.",
+    "shopPageAdded": "Magazinul tău avea deja un design, așa că l-am păstrat: pagina evenimentului a fost adăugată în ciorna magazinului. Magazinul publicat nu s-a schimbat.",
     "price": "preț bilet {face}, {allIn} preț final pentru fani",
     "feeNote": "Prețurile finale urmează politica ta de taxe ({policy}) și sunt calculate de platformă.",
     "openBuilder": "Deschide în editor",
@@ -1758,7 +1758,10 @@
       "rate_limited": "Ai folosit copilotul de numărul maxim de ori pentru această oră. Încearcă din nou la {time}.",
       "budget": "Copilotul a atins limita de utilizare de azi. Încearcă din nou mâine (de la {time}).",
       "brief_too_long": "Descrierea este prea lungă: cel mult {max} de caractere.",
-      "error": "Ceva nu a mers. Nu s-a salvat nimic, iar descrierea ta a rămas."
-    }
+      "error": "Ceva nu a mers. Nu s-a salvat nimic, iar descrierea ta a rămas.",
+      "conflict": "Ciorna magazinului a fost modificată în editor cât timp lucra copilotul. Nu s-a salvat nimic, iar descrierea ta a rămas: pornește-l din nou."
+    },
+    "usuallyMinute": "De obicei durează cam un minut.",
+    "elapsed": "{seconds, plural, one {# secundă} few {# secunde} other {# de secunde}} până acum."
   }
 }

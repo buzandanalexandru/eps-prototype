@@ -60,10 +60,13 @@ const usd = (v: string | undefined, dflt: number) => {
   return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : dflt;
 };
 
-/** Daily budgets in micro-dollars: the whole platform and each organiser. Over budget, AI fails closed. */
-export function dailyBudgets(env: Env = process.env): { platform: number; organiser: number } {
-  return {
-    platform: Math.round(usd(env.EPS_AI_DAILY_BUDGET_USD, 10) * 1_000_000),
-    organiser: Math.round(usd(env.EPS_AI_ORGANISER_DAILY_BUDGET_USD, 2) * 1_000_000),
-  };
+/**
+ * Daily budgets in micro-dollars, separate per feature so the public concierge can never use up the
+ * copilot's: the whole platform and each organiser. Over budget, that feature fails closed.
+ */
+export function dailyBudgets(feature: AiFeature, env: Env = process.env): { platform: number; organiser: number } {
+  const m = (v: number) => Math.round(v * 1_000_000);
+  return feature === "copilot"
+    ? { platform: m(usd(env.EPS_AI_COPILOT_DAILY_BUDGET_USD, 10)), organiser: m(usd(env.EPS_AI_COPILOT_ORG_DAILY_BUDGET_USD, 2)) }
+    : { platform: m(usd(env.EPS_AI_CONCIERGE_DAILY_BUDGET_USD, 5)), organiser: m(usd(env.EPS_AI_CONCIERGE_ORG_DAILY_BUDGET_USD, 1)) };
 }

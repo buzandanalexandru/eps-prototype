@@ -5,11 +5,16 @@
 --   * ai_rate: platform counters for the AI rate limits and daily cost budgets, keyed by a bucket
 --     name per window. Buckets hold hashes and ids only (an address is stored as a keyed hash,
 --     never in clear), so the table holds no personal data; old windows are deleted as they pass.
--- The only existing table referenced is control.events (a composite foreign key), locked first.
+-- Existing tables touched: control.events (a composite foreign key) and control.storefront_versions
+-- (the copilot marks the draft it wrote: UPDATE on its source column), locked first in that order.
 
 -- +goose Up
 SET LOCAL lock_timeout = '5s';
-LOCK TABLE control.events IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE control.events, control.storefront_versions IN SHARE ROW EXCLUSIVE MODE;
+
+-- The copilot marks a draft it wrote as source 'ai' (published versions stay immutable: the
+-- storefront_versions_guard trigger refuses any change to them).
+GRANT UPDATE (source) ON control.storefront_versions TO eps_web;
 
 CREATE TABLE control.ai_drafts (
     id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),

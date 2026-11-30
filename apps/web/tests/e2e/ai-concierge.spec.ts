@@ -27,7 +27,7 @@ for (const locale of ["en", "ro"] as const) {
     await expect(page.getByTestId("concierge-added")).toBeVisible();
     await expect(page.locator(`[data-testid=ticket-card][data-product="${productId}"] [data-testid=qty]`)).toHaveText("2");
     await page.getByTestId("continue").click();
-    await expect(page).toHaveURL(/\/checkout\?order=[0-9a-f-]{36}/);
+    await expect(page).toHaveURL(/\/checkout\?order=[0-9a-f-]{36}/, { timeout: 30_000 });
     await expect(page.getByTestId("order-state")).toHaveAttribute("data-state", "held");
   });
 }

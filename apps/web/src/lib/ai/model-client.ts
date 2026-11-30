@@ -6,8 +6,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { AiFeature, Usage } from "./config";
 
 export type ToolDef = { name: string; description: string; input_schema: Record<string, unknown> };
-export type MessageParam = Anthropic.Beta.BetaMessageParam;
-export type ContentParam = Anthropic.Beta.BetaContentBlockParam;
+export type MessageParam = Anthropic.MessageParam;
+export type ContentParam = Anthropic.ContentBlockParam;
 
 export type ModelRequest = {
   feature: AiFeature;
@@ -15,6 +15,10 @@ export type ModelRequest = {
   system: string;
   tools: ToolDef[];
   messages: MessageParam[];
+  /** This call's timeout (the caller passes the smaller of the per-turn limit and the time left). */
+  timeoutMs?: number;
+  /** Aborts the call (the client closed the request). */
+  signal?: AbortSignal;
 };
 
 export type ToolCall = { id: string; name: string; input: unknown };
@@ -39,7 +43,11 @@ export interface ModelClient {
 
 /** The API could not answer after its retries (outage, timeout, rate limit, bad response). */
 export class ModelUnavailableError extends Error {
-  constructor(readonly reason: "timeout" | "unavailable" | "rate_limited" | "invalid_response") {
+  constructor(
+    readonly reason: "timeout" | "unavailable" | "rate_limited" | "invalid_response" | "aborted",
+    /** For the metric: the HTTP status, the error class and a short message (never a prompt). */
+    readonly detail: { status?: number; type?: string; message?: string } = {},
+  ) {
     super(`model unavailable: ${reason}`);
     this.name = "ModelUnavailableError";
   }
@@ -93,6 +101,25 @@ export function lastToolResults(req: ModelRequest): { id: string; isError: boole
   const last = req.messages.at(-1);
   if (!last || last.role !== "user" || typeof last.content === "string") return [];
   return last.content
-    .filter((b): b is Anthropic.Beta.BetaToolResultBlockParam => b.type === "tool_result")
+    .filter((b): b is Anthropic.ToolResultBlockParam => b.type === "tool_result")
     .map((b) => ({ id: b.tool_use_id, isError: b.is_error === true, text: typeof b.content === "string" ? b.content : JSON.stringify(b.content) }));
+}
+
+/**
+ * A strict tool schema kept to keywords every strict tool certainly accepts: types, properties,
+ * required, additionalProperties false, items, enum, anyOf, descriptions. Patterns and formats are
+ * dropped (our zod schemas enforce them after the call).
+ */
+export function plainToolSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const walk = (n: unknown): unknown => {
+    if (Array.isArray(n)) return n.map(walk);
+    if (!n || typeof n !== "object") return n;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(n as Record<string, unknown>)) {
+      if (k === "pattern" || k === "format" || k === "const") continue;
+      out[k] = k === "properties" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([p, x]) => [p, walk(x)])) : walk(v);
+    }
+    return out;
+  };
+  return walk(schema) as Record<string, unknown>;
 }

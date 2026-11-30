@@ -15,6 +15,8 @@ import { LIMITS } from "@/lib/ai/config";
 import { addDays } from "@/lib/catalogue/time";
 import { calls, draft, lowContrast, missingPool, outOfRange, romanian } from "../fixtures/ai/copilot";
 import { asOwner, describeDb, makeOrganiser, tx } from "./db";
+import { ensureStorefront, getStorefrontByBrand, publishDraft, saveDraft } from "@/lib/storefront/domain";
+import { festival } from "./catalog-fixtures";
 import type { Scope } from "@/lib/db/tx";
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -231,13 +233,58 @@ describeDb("copilot with the database", () => {
     // A day of its own (the platform-wide total is shared by every test run on this database).
     const day = new Date(Date.UTC(2030, 0, 1, 12) + Math.floor(Math.random() * 3000) * 86400_000);
     const next = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1));
-    expect(await tx({}, (c) => budgetOpen(c, org.organiserId, day))).toEqual({ ok: true });
-    await tx({}, (c) => spend(c, org.organiserId, 1_999_999, day));
-    expect((await tx({}, (c) => budgetOpen(c, org.organiserId, day))).ok).toBe(true);
-    await tx({}, (c) => spend(c, org.organiserId, 1, day));
-    expect(await tx({}, (c) => budgetOpen(c, org.organiserId, day))).toEqual({ ok: false, retryAt: next });
+    expect(await tx({}, (c) => budgetOpen(c, "copilot", org.organiserId, day))).toEqual({ ok: true });
+    await tx({}, (c) => spend(c, "copilot", org.organiserId, 1_999_999, day));
+    expect((await tx({}, (c) => budgetOpen(c, "copilot", org.organiserId, day))).ok).toBe(true);
+    await tx({}, (c) => spend(c, "copilot", org.organiserId, 1, day));
+    expect(await tx({}, (c) => budgetOpen(c, "copilot", org.organiserId, day))).toEqual({ ok: false, retryAt: next });
     // Another organiser is not affected by this one's spend.
     const other = await makeOrganiser();
-    expect((await tx({}, (c) => budgetOpen(c, other.organiserId, day))).ok).toBe(true);
+    expect((await tx({}, (c) => budgetOpen(c, "copilot", other.organiserId, day))).ok).toBe(true);
+  });
+
+  it("a live shop (like the seeded NIBIRU brands): the event's page is added to the draft, the look and the live version are kept", async () => {
+    const org = await makeOrganiser();
+    // A hand-built shop with its own event, published, then edited again (an unpublished change).
+    const live = await tx(org.scope, async (c) => {
+      const f = await festival(c, org.brandId);
+      const sf = await ensureStorefront(c, org.brandId, org.user.id);
+      const v = await publishDraft(c, { storefrontId: sf.id, revision: sf.draft_revision, userId: org.user.id }, []);
+      const edited = { ...sf.document, tokens: { ...sf.document.tokens, radius: "none" as const } };
+      await saveDraft(c, sf.id, { revision: sf.draft_revision, document: edited });
+      return { sf, version: v, eventId: f.ev.id };
+    });
+    const { result } = await run(org, [calls(lowContrast(TODAY)), calls(draft(TODAY))]);
+    expect(result.status).toBe("saved");
+    const after = await tx(org.scope, (c) => getStorefrontByBrand(c, org.brandId));
+    expect(after!.live_number).toBe(live.version.number);
+    expect(after!.draft_source).toBe("ai");
+    // The organiser's own look and unpublished edit are kept; the AI page is added after the existing pages.
+    expect(after!.document.tokens.radius).toBe("none");
+    expect(after!.document.tokens.light).toEqual(live.sf.document.tokens.light);
+    expect(after!.document.pages.slice(0, live.sf.document.pages.length).map((p) => p.id)).toEqual(live.sf.document.pages.map((p) => p.id));
+    const [, aiEvent] = await eventsOf(org).then((evs) => [evs.find((e) => e.id === live.eventId), evs.find((e) => e.id !== live.eventId)]);
+    expect(after!.document.pages.at(-1)).toMatchObject({ kind: "event", eventId: aiEvent!.id });
+    const ai = await tx(org.scope, async (c) => (await c.query("select storefront from control.ai_drafts")).rows);
+    expect(ai).toEqual([{ storefront: "event_page_added" }]);
+  });
+
+  it("an unpublished hand-built draft is never replaced: only the event's page is added", async () => {
+    const org = await makeOrganiser();
+    const before = await tx(org.scope, (c) => ensureStorefront(c, org.brandId, org.user.id));
+    const { result } = await run(org, [calls(draft(TODAY))]);
+    expect(result.status).toBe("saved");
+    const after = await tx(org.scope, (c) => getStorefrontByBrand(c, org.brandId));
+    expect(after!.live_version_id).toBeNull();
+    expect(after!.document.tokens).toEqual(before.document.tokens);
+    expect(after!.document.pages).toHaveLength(before.document.pages.length + 1);
+  });
+
+  it("budgets are per feature: the concierge spending its budget never closes the copilot", async () => {
+    const org = await makeOrganiser();
+    const day = new Date(Date.UTC(2030, 0, 1, 12) + Math.floor(Math.random() * 3000) * 86400_000);
+    await tx({}, (c) => spend(c, "concierge", org.organiserId, 50_000_000, day));
+    expect((await tx({}, (c) => budgetOpen(c, "concierge", org.organiserId, day))).ok).toBe(false);
+    expect((await tx({}, (c) => budgetOpen(c, "copilot", org.organiserId, day))).ok).toBe(true);
   });
 });

@@ -194,13 +194,21 @@ async function callTool(name: string, args: unknown, deps: McpDeps): Promise<unk
   });
 }
 
+/** Whether a message needs the database (tool calls only; initialize, ping and tools/list never do). */
+export function needsData(message: unknown): boolean {
+  return !!message && typeof message === "object" && !Array.isArray(message) && (message as Rpc).method === "tools/call";
+}
+
 /** One JSON-RPC message (the POST body) to the HTTP reply. */
 export async function handleMcp(message: unknown, protocolHeader: string | null, deps: McpDeps): Promise<McpReply> {
   if (Array.isArray(message)) return err(null, -32600, "Batches are not supported");
   if (!message || typeof message !== "object" || (message as Rpc).jsonrpc !== "2.0") return err(null, -32600, "Invalid Request");
   const m = message as Rpc;
-  // A notification or a response from the client: accepted, nothing to answer.
-  if (m.id === undefined || m.method === undefined) return { status: 202 };
+  // A notification (a method, no id) or a response from the client (an id with a result or an
+  // error): accepted, nothing to answer. Anything else without a method is not a request.
+  if (m.method === undefined) return m.id !== undefined && ("result" in m || "error" in m) ? { status: 202 } : err(null, -32600, "Invalid Request");
+  if (typeof m.method !== "string") return err(null, -32600, "Invalid Request");
+  if (m.id === undefined) return { status: 202 };
   if (typeof m.id !== "string" && typeof m.id !== "number") return err(null, -32600, "Invalid Request");
   if (m.method !== "initialize" && protocolHeader && !(SUPPORTED_VERSIONS as readonly string[]).includes(protocolHeader)) {
     return { status: 400, body: { jsonrpc: "2.0", id: m.id, error: { code: -32600, message: `Unsupported protocol version: ${protocolHeader}` } } };
@@ -223,8 +231,13 @@ export async function handleMcp(message: unknown, protocolHeader: string | null,
       return ok(m.id, { tools: MCP_TOOLS });
     case "tools/call": {
       const p = m.params as { name?: unknown; arguments?: unknown } | undefined;
-      if (!p || typeof p.name !== "string" || !(p.name in inputs)) return err(m.id, -32602, `Unknown tool: ${typeof p?.name === "string" ? p.name.slice(0, 60) : ""}`);
-      return ok(m.id, await callTool(p.name, p.arguments, deps));
+      if (!p || typeof p.name !== "string" || !Object.hasOwn(inputs, p.name)) return err(m.id, -32602, `Unknown tool: ${typeof p?.name === "string" ? p.name.slice(0, 60) : ""}`);
+      try {
+        return ok(m.id, await callTool(p.name, p.arguments, deps));
+      } catch (e) {
+        console.error("mcp tool failed", (e as Error)?.name, String((e as Error)?.message ?? "").slice(0, 160));
+        return err(m.id, -32603, "Internal error");
+      }
     }
     default:
       return err(m.id, -32601, "Method not found");

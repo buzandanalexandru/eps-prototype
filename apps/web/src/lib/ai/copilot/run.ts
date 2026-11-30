@@ -48,7 +48,7 @@ export type SaveOutcome = { ok: true; eventId: string } | { ok: false; issues: P
 export type CopilotResult =
   | { status: "saved"; eventId: string; usage: Usage; turns: number; repairs: number; model: string }
   | { status: "invalid"; failed: Part[]; usage: Usage; turns: number; repairs: number; model: string }
-  | { status: "refused" | "unavailable"; usage: Usage; turns: number; repairs: number; model: string; reason?: string };
+  | { status: "refused" | "unavailable"; usage: Usage; turns: number; repairs: number; model: string; reason?: string; error?: ModelUnavailableError["detail"] };
 
 export type Drafts = { event: EventDraft; products: ProductsDraft; storefront: StorefrontDraft };
 
@@ -83,8 +83,10 @@ export async function runCopilot(p: {
   onProgress?: (e: ProgressEvent) => void;
   /** Called after each model turn (budget accounting). */
   onUsage?: (u: Usage, model: string) => Promise<void> | void;
-  /** Wall-clock deadline (epoch ms): no new model turn starts after it. */
+  /** Wall-clock deadline (epoch ms): no turn runs past it (each turn's timeout is cut to the time left). */
   deadline?: number;
+  /** The request's abort signal: a closed tab stops the run (and its spend). */
+  signal?: AbortSignal;
 }): Promise<CopilotResult> {
   const messages: MessageParam[] = [{ role: "user", content: briefMessage(p.brief, p.ctx) }];
   let usage = ZERO_USAGE;
@@ -96,12 +98,14 @@ export async function runCopilot(p: {
   const base = () => ({ usage, turns, repairs, model });
 
   while (turns < REQUEST.copilot.maxTurns) {
-    if (p.deadline && Date.now() > p.deadline) return { status: "unavailable", reason: "timeout", ...base() };
+    const left = p.deadline ? p.deadline - Date.now() : REQUEST.copilot.timeoutMs;
+    if (left < 5_000) return { status: "unavailable", reason: "timeout", ...base() };
+    if (p.signal?.aborted) return { status: "unavailable", reason: "aborted", ...base() };
     let turn;
     try {
-      turn = await p.client.run({ feature: "copilot", system: COPILOT_SYSTEM, tools: COPILOT_TOOLS, messages });
+      turn = await p.client.run({ feature: "copilot", system: COPILOT_SYSTEM, tools: COPILOT_TOOLS, messages, timeoutMs: Math.min(REQUEST.copilot.timeoutMs, left), signal: p.signal });
     } catch (err) {
-      if (err instanceof ModelUnavailableError) return { status: "unavailable", reason: err.reason, ...base() };
+      if (err instanceof ModelUnavailableError) return { status: "unavailable", reason: err.reason, error: err.detail, ...base() };
       throw err;
     }
     turns++;

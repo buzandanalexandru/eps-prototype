@@ -6,7 +6,7 @@
 import { createHmac } from "node:crypto";
 import type { ClientBase } from "pg";
 import { authSecret } from "../env";
-import { dailyBudgets } from "./config";
+import { dailyBudgets, type AiFeature } from "./config";
 
 export type LimitResult = { ok: true } | { ok: false; retryAt: Date };
 
@@ -40,25 +40,28 @@ export async function unhit(c: ClientBase, bucket: string, seconds: number, now 
 
 const DAY = 86400;
 
-function dayBuckets(organiserId: string | null): string[] {
-  return ["budget:platform", ...(organiserId ? [`budget:org:${organiserId}`] : [])];
+const platformBucket = (f: AiFeature) => `budget_${f}:platform`;
+const orgBucket = (f: AiFeature, organiserId: string) => `budget_${f}:org:${organiserId}`;
+
+function dayBuckets(f: AiFeature, organiserId: string | null): string[] {
+  return [platformBucket(f), ...(organiserId ? [orgBucket(f, organiserId)] : [])];
 }
 
-/** Whether the day's AI spend is still under the platform budget (and the organiser's). */
-export async function budgetOpen(c: ClientBase, organiserId: string | null, now = new Date()): Promise<LimitResult> {
-  const b = dailyBudgets();
+/** Whether the day's spend on this feature is still under its platform budget (and the organiser's). */
+export async function budgetOpen(c: ClientBase, feature: AiFeature, organiserId: string | null, now = new Date()): Promise<LimitResult> {
+  const b = dailyBudgets(feature);
   const start = windowStart(now, DAY);
-  const r = await c.query<{ bucket: string; count: string }>("select bucket, count from control.ai_rate where bucket = any($1) and window_start = $2", [dayBuckets(organiserId), start]);
+  const r = await c.query<{ bucket: string; count: string }>("select bucket, count from control.ai_rate where bucket = any($1) and window_start = $2", [dayBuckets(feature, organiserId), start]);
   const spent = (bucket: string) => Number(r.rows.find((x) => x.bucket === bucket)?.count ?? 0);
-  const over = spent("budget:platform") >= b.platform || (organiserId !== null && spent(`budget:org:${organiserId}`) >= b.organiser);
+  const over = spent(platformBucket(feature)) >= b.platform || (organiserId !== null && spent(orgBucket(feature, organiserId)) >= b.organiser);
   return over ? { ok: false, retryAt: new Date(start.getTime() + DAY * 1000) } : { ok: true };
 }
 
-/** Adds a call's cost (micro-dollars) to the day's platform and organiser totals. */
-export async function spend(c: ClientBase, organiserId: string | null, micros: number, now = new Date()): Promise<void> {
+/** Adds a call's cost (micro-dollars) to the day's platform and organiser totals of the feature. */
+export async function spend(c: ClientBase, feature: AiFeature, organiserId: string | null, micros: number, now = new Date()): Promise<void> {
   if (!(micros > 0)) return;
   const start = windowStart(now, DAY);
-  for (const bucket of dayBuckets(organiserId)) {
+  for (const bucket of dayBuckets(feature, organiserId)) {
     await c.query(
       `insert into control.ai_rate (bucket, window_start, count) values ($1, $2, $3)
        on conflict (bucket, window_start) do update set count = control.ai_rate.count + excluded.count`,

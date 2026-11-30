@@ -1,9 +1,9 @@
 // Saving a copilot draft (step 11, design D3, D4): every part in the caller's one transaction,
 // scoped to the signed-in organiser (row-level security and composite foreign keys keep it there),
 // through the catalogue's and the builder's own functions. The event stays a draft; the storefront
-// changes only in its draft (a shop that was never published gets the themed template, a live shop
-// gets the event's page added to its draft and keeps its look); the published version is never
-// touched. The catalogue's readiness check runs on the result, so an AI draft is publishable by the
+// changes only in its draft (a brand without a storefront gets the themed template; an existing
+// storefront, published or a hand-built draft, keeps its look and only gets the event's page, under
+// a revision check); the published version is never touched. The catalogue's readiness check runs on the result, so an AI draft is publishable by the
 // same rules as a hand-built one; any problem rolls the whole draft back (the caller's transaction).
 import { randomBytes } from "node:crypto";
 import type { ClientBase } from "pg";
@@ -124,14 +124,15 @@ export async function saveCopilotDraft(
     throw new DraftRefused(byPart);
   }
 
-  // The storefront draft: themed template for a shop never published, an added event page otherwise.
+  // The storefront draft: a brand with no storefront yet gets the themed template; an existing one
+  // (published or a hand-built draft) keeps its look and content, and only gets the event's page.
   const evRef = { id: created.id, slug: created.slug, name: created.name };
   const fresh = buildTemplate(storefront.template, { brandName: brand.name, languages: brand.languages, event: evRef });
   const sf = await getStorefrontByBrand(c, brand.id);
   let doc: StorefrontDocument;
   let mode: DraftSummary["storefront"];
-  if (!sf || !sf.live_version_id) {
-    doc = { ...fresh, tokens: { ...storefront.tokens, logo: sf?.document.tokens.logo ?? "" }, pages: fresh.pages.map((pg) => withTagline(pg, storefront.tagline)) };
+  if (!sf) {
+    doc = { ...fresh, tokens: { ...storefront.tokens, logo: "" }, pages: fresh.pages.map((pg) => withTagline(pg, storefront.tagline)) };
     mode = "replaced";
   } else {
     const page = fresh.pages.find((pg) => pg.kind === "event");
@@ -141,17 +142,28 @@ export async function saveCopilotDraft(
     mode = "event_page_added";
   }
   const valid = await step("storefront", "", () => validateForSave(c, brand.id, doc));
-  if (!sf) await ensureStorefront(c, brand.id, p.userId, { document: valid, source: "ai" });
-  else
-    await c.query(
-      `update control.storefront_versions set document = $2, revision = revision + 1, source = 'ai', created_by = $3, updated_at = now()
-       where storefront_id = $1 and state = 'draft'`,
-      [sf.id, JSON.stringify(valid), p.userId],
+  if (!sf) await step("storefront", "", () => ensureStorefront(c, brand.id, p.userId, { document: valid, source: "ai" }));
+  else {
+    // Only over the draft revision read above: a builder save in between is a conflict, never overwritten.
+    const r = await step("storefront", "", () =>
+      c.query(
+        `update control.storefront_versions set document = $2, revision = revision + 1, source = 'ai', updated_at = now()
+         where storefront_id = $1 and state = 'draft' and revision = $3`,
+        [sf.id, JSON.stringify(valid), sf.draft_revision],
+      ),
     );
+    if (r.rowCount !== 1) throw new DomainError("draft_conflict");
+  }
 
-  await c.query(
-    `insert into control.ai_drafts (organiser_id, event_id, brief, model, demo, storefront, created_by) values (${CURRENT_ORG}, $1, $2, $3, $4, $5, $6)`,
-    [created.id, p.brief, p.model.slice(0, 80), p.demo, mode, p.userId],
+  await step("event", "", () =>
+    c.query(`insert into control.ai_drafts (organiser_id, event_id, brief, model, demo, storefront, created_by) values (${CURRENT_ORG}, $1, $2, $3, $4, $5, $6)`, [
+      created.id,
+      p.brief,
+      p.model.slice(0, 80),
+      p.demo,
+      mode,
+      p.userId,
+    ]),
   );
 
   // All-in prices by the organiser's fee policy, computed by the platform (never by the model).

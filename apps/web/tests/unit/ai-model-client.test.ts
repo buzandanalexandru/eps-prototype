@@ -8,6 +8,8 @@ import { aiConfigured, newModelClient } from "@/lib/ai/client";
 import { ClaudeModelClient } from "@/lib/ai/claude-client";
 import { DEFAULT_MODELS, costMicros, modelFor } from "@/lib/ai/config";
 import { runCopilot } from "@/lib/ai/copilot/run";
+import { COPILOT_TOOLS } from "@/lib/ai/copilot/proposal";
+import { CONCIERGE_TOOLS } from "@/lib/ai/concierge";
 
 describe("model client", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -54,4 +56,20 @@ describe("model client", () => {
     // Cost per call in micro-dollars: 10k in + 4k out on Sonnet 5.5 = $0.02 + $0.04.
     expect(costMicros("claude-sonnet-5-5", { inputTokens: 10_000, outputTokens: 4_000, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(60_000);
   });
+
+  it("tool schemas stay within what strict tools certainly accept", () => {
+    const check = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(check);
+      if (!n || typeof n !== "object") return;
+      const o = n as Record<string, unknown>;
+      for (const k of ["pattern", "format", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "$schema", "oneOf", "const", "default"]) expect(o, k).not.toHaveProperty(k);
+      if (o.type === "object") {
+        expect(o.additionalProperties).toBe(false);
+        expect([...(o.required as string[])].sort()).toEqual(Object.keys(o.properties as object).sort());
+      }
+      Object.values(o).forEach(check);
+    };
+    for (const t of [...COPILOT_TOOLS, ...CONCIERGE_TOOLS]) check(t.input_schema);
+  });
 });
+

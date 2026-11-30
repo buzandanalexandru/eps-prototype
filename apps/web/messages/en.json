@@ -1727,7 +1727,7 @@
     "designersOnly": "Only owners and admins can run the copilot.",
     "demoModel": "Demo model: answers are canned. This deployment has no AI key, so every brief gets the same sample draft.",
     "realModel": "Drafts are written by Claude (Anthropic).",
-    "dataNote": "Only your brief and your brand's name, languages, currency and fee policy are sent to the model, never fan or payment data.",
+    "dataNote": "With AI on, your brief, your organisation's and brand's names, the shop's languages and currency, your fee policy and today's date are sent to Anthropic (Claude), our AI provider, which may process them outside the EU. No fan or payment data is sent. The brief is kept with the draft until you delete the event.",
     "brand": "Brand",
     "briefLabel": "Your brief",
     "briefPlaceholder": "Three-day techno festival on the beach in Costinești, 15,000 people, July, early bird from 299 RON",
@@ -1744,8 +1744,8 @@
       "invalid": "being fixed"
     },
     "aiDraftBanner": "AI draft: review before publishing",
-    "shopReplaced": "The shop draft uses the proposed template and colours. Your published shop has not changed.",
-    "shopPageAdded": "Your shop is live, so its look was kept: the event's page was added to the shop draft. Your published shop has not changed.",
+    "shopReplaced": "The new shop draft uses the proposed template and colours. Nothing is published.",
+    "shopPageAdded": "Your shop already had a design, so it was kept: the event's page was added to the shop draft. Your published shop has not changed.",
     "price": "{face} ticket price, {allIn} all-in for fans",
     "feeNote": "All-in prices follow your fee policy ({policy}) and are computed by the platform.",
     "openBuilder": "Open in builder",
@@ -1758,7 +1758,10 @@
       "rate_limited": "You have used the copilot the most times allowed for this hour. Try again at {time}.",
       "budget": "The copilot has reached today's usage limit. Try again tomorrow (from {time}).",
       "brief_too_long": "The brief is too long: at most {max} characters.",
-      "error": "Something went wrong. Nothing was saved and your brief is kept."
-    }
+      "error": "Something went wrong. Nothing was saved and your brief is kept.",
+      "conflict": "The shop draft was changed in the builder while the copilot worked. Nothing was saved and your brief is kept: run it again."
+    },
+    "usuallyMinute": "This usually takes about a minute.",
+    "elapsed": "{seconds, plural, one {# second} other {# seconds}} so far."
   }
 }

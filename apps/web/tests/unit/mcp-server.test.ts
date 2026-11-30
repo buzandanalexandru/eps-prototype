@@ -2,7 +2,7 @@
 // marketplace's published, listed events, availability bands without counts, signed cart links that
 // hold nothing, and the per-address rate limit.
 import { describe, expect, it } from "vitest";
-import { handleMcp, LATEST_VERSION, type McpDeps } from "@/lib/ai/mcp";
+import { handleMcp, LATEST_VERSION, needsData, type McpDeps } from "@/lib/ai/mcp";
 import { signCartLink, verifyCartLink } from "@/lib/ai/cart-link";
 import type { MarketplaceEntry } from "@/lib/growth/marketplace";
 import type { PublicSnapshot } from "@/lib/storefront/published";
@@ -135,3 +135,41 @@ describeDb("MCP rate limit", () => {
     expect(await tx({}, (c) => hit(c, bucket, LIMITS.mcpPerAddress, now))).toEqual({ ok: false, retryAt: new Date("2027-01-10T10:01:00Z") });
   });
 });
+
+// The correctness review's reproductions (step 11 review): protocol and cart-link robustness.
+describe("MCP review reproductions", () => {
+  const empty: McpDeps = { events: async () => [], availability: async () => null, origin: "https://x", now: new Date() };
+  for (const name of ["toString", "constructor", "hasOwnProperty"]) {
+    it(`tools/call ${name} is an unknown tool (-32602), not a throw`, async () => {
+      const r = await handleMcp({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: {} } }, null, empty);
+      expect((r.body as { error?: { code: number } }).error?.code).toBe(-32602);
+    });
+  }
+  it("a payload of null does not throw", () => {
+    const p = Buffer.from("null").toString("base64url");
+    expect(() => verifyCartLink(`${p}.${"x".repeat(43)}`)).not.toThrow();
+    expect(verifyCartLink(`${p}.${"x".repeat(43)}`)).toMatchObject({ ok: false, reason: "invalid" });
+  });
+  it("a non-ASCII mac of the same string length does not throw", () => {
+    const t = signCartLink("0e000000-0000-4000-8000-000000000001", [{ productId: "0e000000-0000-4000-8000-000000000002", qty: 1, instance: null }]).token;
+    const [p, m] = t.split(".");
+    expect(() => verifyCartLink(`${p}.${"é".repeat(m.length)}`)).not.toThrow();
+  });
+  it("a message without method or id is an invalid request", async () => {
+    const r = await handleMcp({ jsonrpc: "2.0" }, null, empty);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ error: { code: -32600 } });
+  });
+  it("a tool that fails inside answers -32603", async () => {
+    const broken: McpDeps = { ...empty, events: async () => { throw new Error("db down"); } };
+    const r = await handleMcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "search_events", arguments: {} } }, null, broken);
+    expect(r.body).toMatchObject({ id: 9, error: { code: -32603 } });
+  });
+  it("initialize, ping and tools/list never read data", async () => {
+    const noData: McpDeps = { ...empty, events: async () => { throw new Error("must not be called"); }, availability: async () => { throw new Error("must not be called"); } };
+    for (const method of ["initialize", "ping", "tools/list"]) expect((await handleMcp({ jsonrpc: "2.0", id: 1, method }, null, noData)).body).toHaveProperty("result");
+    expect(needsData({ jsonrpc: "2.0", id: 1, method: "tools/list" })).toBe(false);
+    expect(needsData({ jsonrpc: "2.0", id: 1, method: "tools/call" })).toBe(true);
+  });
+});
+

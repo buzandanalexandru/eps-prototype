@@ -21,6 +21,8 @@ import { DraftRefused, saveCopilotDraft, type DraftSummary } from "@/lib/ai/copi
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+/** A run stops starting model turns after this (each turn is cut to the time left). */
+const DEADLINE_MS = 200_000;
 
 const body = z.object({ brandId: z.uuid(), brief: z.string().trim().min(1).max(MAX_BRIEF) });
 const headers = { "Cache-Control": "private, no-store" };
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
         await unhit(c, `copilot_org:${orgId}`, LIMITS.copilotPerOrganiser[1]);
         return { code: "rate_limited", retryAt: user.retryAt };
       }
-      const budget = await budgetOpen(c, orgId);
+      const budget = await budgetOpen(c, "copilot", orgId);
       if (!budget.ok) return { code: "budget", retryAt: budget.retryAt };
       return null;
     });
@@ -86,9 +88,24 @@ export async function POST(req: Request) {
   const client = newModelClient();
   const demo = client.kind !== "claude";
   const encoder = new TextEncoder();
+  // The client may go away (a closed tab): the run stops at its next turn and writes stop quietly.
+  const abort = new AbortController();
+  req.signal.addEventListener("abort", () => abort.abort(), { once: true });
+  let closed = false;
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      closed = true;
+      abort.abort();
+    },
     async start(controller) {
-      const write = (x: Record<string, unknown>) => controller.enqueue(encoder.encode(JSON.stringify(x) + "\n"));
+      const write = (x: Record<string, unknown>) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(JSON.stringify(x) + "\n"));
+        } catch {
+          closed = true;
+        }
+      };
       write({ type: "start", demo });
       let summary: DraftSummary | null = null;
       let cost = 0;
@@ -98,13 +115,15 @@ export async function POST(req: Request) {
           client,
           brief,
           ctx,
-          deadline: started + 240_000,
+          // Within the route's maxDuration (300 s), leaving room for the save.
+          deadline: started + DEADLINE_MS,
+          signal: abort.signal,
           onProgress: (e) => write({ type: "progress", ...e }),
           onUsage: async (u, model) => {
             served = model;
             const c = demo ? 0 : costMicros(model, u);
             cost += c;
-            await withTx(getAppPool(), {}, (tx) => spend(tx, orgId, c));
+            await withTx(getAppPool(), {}, (tx) => spend(tx, "copilot", orgId, c));
           },
           save: async (drafts) => {
             try {
@@ -116,17 +135,47 @@ export async function POST(req: Request) {
             }
           },
         });
-        logAi({ feature: "copilot", outcome: result.status, model: result.model, demo, turns: result.turns, repairs: result.repairs, usage: result.usage, costMicros: cost, latencyMs: Date.now() - started });
+        logAi({
+          feature: "copilot",
+          outcome: result.status,
+          model: result.model,
+          demo,
+          turns: result.turns,
+          repairs: result.repairs,
+          usage: result.usage,
+          costMicros: cost,
+          latencyMs: Date.now() - started,
+          detail:
+            result.status === "invalid"
+              ? { failed: result.failed.join(",") }
+              : result.status === "unavailable"
+                ? { reason: result.reason ?? "", status: result.error?.status ?? 0, error: result.error?.type ?? "", message: result.error?.message ?? "" }
+                : undefined,
+        });
         if (result.status === "saved") write({ type: "done", status: "saved", summary });
         else if (result.status === "invalid") write({ type: "done", status: "invalid", failed: result.failed });
         else write({ type: "done", status: result.status });
       } catch (err) {
         const d = err instanceof DomainError ? err : fromPgError(err);
-        logAi({ feature: "copilot", outcome: "error", demo, latencyMs: Date.now() - started, detail: { code: d?.code ?? "unexpected" } });
-        console.error("copilot failed", (err as Error)?.message);
-        write({ type: "done", status: "unavailable" });
+        const e = err as { name?: string; code?: string; message?: string };
+        logAi({
+          feature: "copilot",
+          outcome: "error",
+          demo,
+          latencyMs: Date.now() - started,
+          costMicros: cost,
+          detail: { code: d?.code ?? "unexpected", error: e?.name ?? typeof err, pg: typeof e?.code === "string" ? e.code : "", message: String(e?.message ?? "").slice(0, 160) },
+        });
+        write({ type: "done", status: d?.code === "draft_conflict" ? "conflict" : "unavailable" });
       }
-      controller.close();
+      if (!closed) {
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          /* already closed by the client */
+        }
+      }
     },
   });
   return new Response(stream, { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Content-Type-Options": "nosniff" } });

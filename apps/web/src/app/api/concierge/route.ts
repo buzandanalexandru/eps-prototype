@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       if (!a.ok) return { code: "rate_limited", retryAt: a.retryAt };
       const o = await hit(c, `concierge_org:${shop.organiserId}`, LIMITS.conciergePerOrganiser);
       if (!o.ok) return { code: "rate_limited", retryAt: o.retryAt };
-      const b = await budgetOpen(c, shop.organiserId);
+      const b = await budgetOpen(c, "concierge", shop.organiserId);
       if (!b.ok) return { code: "budget", retryAt: b.retryAt };
       return null;
     });
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
   const demo = client.kind !== "claude";
   const r = await runConcierge({ client, message: p.data.message, locale: p.data.locale, event: ev, availability: load.data, now });
   const cost = demo ? 0 : costMicros(r.model, r.usage);
-  await withTx(getAppPool(), {}, (c) => spend(c, shop.organiserId, cost)).catch((err) => console.error("concierge spend failed", (err as Error)?.message));
+  await withTx(getAppPool(), {}, (c) => spend(c, "concierge", shop.organiserId, cost)).catch((err) => console.error("concierge spend failed", (err as Error)?.message));
   logAi({
     feature: "concierge",
     outcome: r.status,

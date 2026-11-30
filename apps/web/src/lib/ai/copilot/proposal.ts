@@ -12,6 +12,7 @@ import { contrastFailures } from "../../storefront/contrast";
 import { FONT_IDS } from "../../storefront/fonts";
 import { MODES, RADII, paletteSchema, strictSchemaOf, tokensSchema, type Locale, type Tokens } from "../../storefront/schema";
 import { TEMPLATE_IDS, type TemplateId } from "../../storefront/templates";
+import { plainToolSchema } from "../model-client";
 
 /** Sanity caps for AI drafts (a hand-built draft may go further; the organiser edits it there). */
 export const AI_CAPS = { poolCapacity: 250_000, priceMinor: 10_000_000, days: 31, maxPerOrder: 20, maxPerAccount: 50 } as const;
@@ -79,13 +80,13 @@ export type Part = "event" | "products" | "storefront";
 export const PART_TOOLS: Record<string, Part> = { propose_event: "event", propose_products: "products", propose_storefront: "storefront" };
 
 export const COPILOT_TOOLS = [
-  { name: "propose_event", description: "Propose the event: names, description, dates, daily hours, venue, line-up and buying rules.", input_schema: strictSchemaOf(eventProposal) },
+  { name: "propose_event", description: "Propose the event: names, description, dates, daily hours, venue, line-up and buying rules.", input_schema: plainToolSchema(strictSchemaOf(eventProposal)) },
   {
     name: "propose_products",
     description: "Propose capacity pools and products (passes, day tickets, add-ons) with price ladders. Call after propose_event succeeded, using its days.",
-    input_schema: strictSchemaOf(productsProposal),
+    input_schema: plainToolSchema(strictSchemaOf(productsProposal)),
   },
-  { name: "propose_storefront", description: "Propose the shop: a starting template, colours for light and dark, fonts, corner radius and a tagline.", input_schema: strictSchemaOf(storefrontProposal) },
+  { name: "propose_storefront", description: "Propose the shop: a starting template, colours for light and dark (each a lowercase #rrggbb hex), fonts, corner radius and a tagline.", input_schema: plainToolSchema(strictSchemaOf(storefrontProposal)) },
 ];
 
 export type Issue = { path: string; code: string; hint?: string };

@@ -6,7 +6,7 @@
 // all-in price in force) and builds the cart lines the fan confirms. Nothing is held, bought or paid:
 // "Add to cart" puts the lines into the normal picker, and checkout applies its usual rules.
 import { REQUEST, type Usage } from "./config";
-import { ModelUnavailableError, ZERO_USAGE, type ContentParam, type MessageParam, type ModelClient } from "./model-client";
+import { ModelUnavailableError, ZERO_USAGE, plainToolSchema, type ContentParam, type MessageParam, type ModelClient } from "./model-client";
 import type { ShopEvent, ShopProduct } from "../storefront/catalogue";
 import { addOne, blockedReason, instanceFor, missingRequirements, total, type AvailabilityState, type Line, type PickerCtx } from "../storefront/picker";
 import { priceAt } from "../storefront/sale-view";
@@ -39,8 +39,8 @@ const tools = {
 };
 
 export const CONCIERGE_TOOLS = [
-  { name: "search_products", description: "Lists the products this shop sells now, with all-in prices in minor units and the days they admit on.", input_schema: strictSchemaOf(tools.search) },
-  { name: "suggest_cart", description: "Suggests a cart to the fan, who reviews it before anything is bought.", input_schema: strictSchemaOf(tools.suggest) },
+  { name: "search_products", description: "Lists the products this shop sells now, with all-in prices in minor units and the days they admit on.", input_schema: plainToolSchema(strictSchemaOf(tools.search)) },
+  { name: "suggest_cart", description: "Suggests a cart to the fan, who reviews it before anything is bought.", input_schema: plainToolSchema(strictSchemaOf(tools.suggest)) },
 ];
 
 export type DropReason = "not_in_shop" | "not_on_sale" | "choose_time" | "choose_day" | "capped" | "needs_ticket";
