@@ -1,5 +1,5 @@
 // Renders docs/deliverables/vision.<lang>.md to a one-page A4 PDF next to it, and checks the page
-// count. Usage: node scripts/vision-pdf.js [en|ro ...]   (default: en ro)
+// count. Usage: node scripts/vision-pdf.js [en|ro|<name>.<lang> ...]   (default: en ro; e.g. part4.ro)
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require(path.join(__dirname, '../node_modules/playwright'));
@@ -32,10 +32,11 @@ function html(md, lang) {
   const browser = await chromium.launch();
   let bad = 0;
   for (const lang of langs) {
-    const md = fs.readFileSync(path.join(__dirname, `../docs/deliverables/vision.${lang}.md`), 'utf8');
+    const base = lang.includes('.') ? lang : `vision.${lang}`;
+    const md = fs.readFileSync(path.join(__dirname, `../docs/deliverables/${base}.md`), 'utf8');
     const page = await browser.newPage();
-    await page.setContent(html(md, lang), { waitUntil: 'load' });
-    const file = path.join(__dirname, `../docs/deliverables/vision.${lang}.pdf`);
+    await page.setContent(html(md, base.split('.').pop()), { waitUntil: 'load' });
+    const file = path.join(__dirname, `../docs/deliverables/${base}.pdf`);
     const pdf = await page.pdf({ path: file, format: 'A4', printBackground: true, preferCSSPageSize: true });
     const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
     console.log(`${lang}: ${pages} page(s), ${md.split(/\s+/).length} words -> ${path.relative(process.cwd(), file)}`);
