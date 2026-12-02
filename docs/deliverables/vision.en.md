@@ -2,7 +2,7 @@
 
 ## What next-gen means here, and why
 
-Today a NIBIRU ticket is a named PDF that cannot be passed on, the 2.5% fee appears only at checkout, on-sale day is a refresh race with no fair queue, groups cannot split a purchase, and Beach, Please! runs on a second stack. Next-gen means four things, all working in the prototype:
+Today a NIBIRU ticket is a named PDF that cannot be passed on, the 2.5% fee appears only at checkout, on-sale day is a refresh race with no fair queue, and groups cannot split a purchase. Next-gen means four things, all working in the prototype:
 
 - **Open and white-label.** Any organiser signs up, builds a themed shop in a builder and sells under its own brand; NIBIRU is organiser #1, never hard-coded. Organisers' data is kept apart.
 - **Fair and honest on-sale.** All-in prices from the first screen, a waiting room with signed passes, silent bot scoring, two payment providers with automatic failover.
@@ -12,7 +12,7 @@ Today a NIBIRU ticket is a named PDF that cannot be passed on, the 2.5% fee appe
 ## The first 6 months
 
 - **Months 1–2:** real payments behind the existing provider adapter (two Romanian acquirers, so failover stays real), refunds and chargebacks, invoicing; a security and GDPR review.
-- **Months 3–4:** NIBIRU and Beach, Please! move onto one stack; the box office and door app go to the gates; Apple and Google Wallet passes; an e-money partner for the wallet.
+- **Months 3–4:** the box office and door app go to the gates; Apple and Google Wallet passes; an e-money partner for the wallet; NIBIRU's next on-sale runs on EPS.
 - **Months 5–6:** partner channels such as eMAG as extra shops on the same capacity; the first outside organisers through self-service onboarding; the marketplace and MCP access opened to them.
 
 ## 100,000 people in 10 minutes, with bots and failing payments
@@ -25,4 +25,4 @@ Identity before demand (accounts and pre-registration), a pre-queue that shuffle
 
 ## The team
 
-Eight people for the first 6 months: a CTO who also owns architecture and security; three full-stack engineers (control plane, shop builder, fan apps); two backend engineers on the Go data plane, payments and reliability; a product designer; and a QA and DevOps engineer who owns load tests and releases. Each works with AI agents and adversarial review, as this prototype was built: 48 hours, one person, a team of agents.
+Six people for the first 6 months: a CTO who owns architecture and security; two full-stack engineers (Studio and the shop builder, the fan apps); one backend engineer on the Go data plane and payments; a UI designer for the shop themes, Studio and the fan apps; and an SRE/DevOps engineer who owns the cluster, load tests, monitoring and releases. Each works with AI agents and adversarial review, as this prototype was built: 48 hours, one person, a team of agents.
