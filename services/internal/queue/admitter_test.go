@@ -130,3 +130,23 @@ func TestPauseAndLiveRate(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// A sale that opened more than three days ago and is still on sale keeps admitting fans who join
+// late: the admitter only stops ticking it once nobody is waiting.
+func TestLongRunningSaleStillAdmitsLateFans(t *testing.T) {
+	env := onsaletest.Setup(t)
+	st := env.Open()
+	st.OpensAt = env.Clock.Now().Add(-73 * time.Hour).Truncate(time.Second)
+	s := env.NewSale(t, env.Env.NewSale(t, 100, 100), st)
+	f := onsaletest.NewFan()
+	env.Join(t, s, f)
+	a := &queue.Admitter{Engine: env.Engine}
+	ctx := context.Background()
+	for i := 0; i < 6; i++ {
+		env.Clock.Add(queue.Tick)
+		a.RunOnce(ctx)
+	}
+	if got := env.Status(t, s, f); got.State != queue.PlaceAdmitted || got.Pass == "" {
+		t.Fatalf("a late fan on a sale open for three days was not let in: %+v", got)
+	}
+}

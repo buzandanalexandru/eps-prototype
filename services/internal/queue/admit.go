@@ -456,7 +456,16 @@ func (a *Admitter) tick(ctx context.Context, m string) {
 	}
 	sale, err := e.Sales.Lookup(ctx, p[2])
 	now := e.now()
-	if err != nil || now.After(sale.Settings.OpensAt.Add(72*time.Hour)) {
+	// Three days after opening the rush is over and the sale stops being ticked, unless fans are
+	// still in its pre-queue or line: a sale that stays on sale with its waiting room on keeps
+	// letting late arrivals in (a join adds the sale back to the index).
+	stale := err == nil && now.After(sale.Settings.OpensAt.Add(72*time.Hour))
+	if stale {
+		if n, _ := e.Redis.Exists(ctx, k.Line(), k.Pre()).Result(); n > 0 {
+			stale = false
+		}
+	}
+	if err != nil || stale {
 		if err == nil || strings.Contains(err.Error(), "not found") {
 			// Long over or deleted: stop ticking it and drop its gauges.
 			_ = e.Redis.SRem(ctx, salesIndex(), m).Err()
