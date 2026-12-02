@@ -12,7 +12,7 @@ Un organizator nou scrie o singură frază. Claude pregătește evenimentul, cat
 
 ## 0:57 · Actul 2: ziua vânzării (62 s)
 
-Ziua în care se pun biletele în vânzare e momentul în care, de obicei, totul cade. Aici facem o repetiție pe sistemul real, în producție: o mie de fani simulați, o sută de boți, iar în primele patruzeci și cinci de secunde procesatorul de plăți A e oprit. Fanii stau la o coadă corectă, cu permise semnate, așa că nimeni nu trece în față. Când procesatorul A pică, panoul arată problema, iar plățile se mută singure pe procesatorul B. În repetiția completă, nouăzeci și șapte la sută dintre comenzile la care s-a apăsat „Plătește” au trecut. Boții sunt prinși, fanii reali nu. Iar când cineva cumpără prin linkul și codul unui influencer, clasamentul organizatorului se schimbă într-o secundă.
+Ziua în care se pun biletele în vânzare e momentul în care, de obicei, totul cade. Aici facem o repetiție pe sistemul real, în producție: o mie de fani simulați, o sută de boți, iar în primele patruzeci și cinci de secunde procesatorul de plăți A e oprit. Fanii stau la o coadă corectă, cu permise semnate, așa că nimeni nu trece în față. Fanul ăsta își așteaptă rândul, intră și plătește. Când procesatorul A pică, panoul arată problema, iar plățile se mută singure pe procesatorul B. În repetiția completă, nouăzeci și șapte la sută dintre comenzile la care s-a apăsat „Plătește” au trecut. Boții sunt prinși, fanii reali nu. Iar când cineva cumpără prin linkul și codul unui influencer, clasamentul organizatorului se schimbă într-o secundă.
 
 ## 1:59 · Actul 3: seara fanului (86 s)
 

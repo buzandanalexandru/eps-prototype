@@ -1,6 +1,6 @@
 // Act 2, fan side: after the waiting room lets them in, a fan on a phone buys a Promenada ticket on the
 // NIBIRU Resort shop (sample data), pays at the simulated provider and gets the ticket in the wallet.
-// Spliced after the rehearsal's queue clip (act2-queue) by compose.py.
+// compose.py puts it beside the rehearsal's live dashboard (it replaces the earlier queue-only clip).
 const { BASE, log, launch, ctx, pause, mark, tap, type, finish } = require('./lib');
 const email = (n) => `${n}-${Date.now().toString(36)}@example.test`;
 

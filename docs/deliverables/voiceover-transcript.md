@@ -14,7 +14,7 @@ A new organiser writes one sentence. Claude drafts the event, the ticket tiers, 
 
 ## Act 2: on-sale day
 
-On-sale day is where ticketing breaks. This is a rehearsal against the real production system: a thousand simulated fans, a hundred bots, and payment provider A switched off for the first forty-five seconds. Fans wait in a fair queue with signed passes, so nobody jumps the line. When provider A fails, the dashboard flags it and payments move to provider B on their own; in our full production rehearsal, ninety-seven percent of the orders where Pay was pressed still went through. Bots get flagged; real fans don't. And when a fan buys through an influencer's link and code, the organiser's leaderboard moves within a second.
+On-sale day is where ticketing breaks. This is a rehearsal against the real production system: a thousand simulated fans, a hundred bots, and payment provider A switched off for the first forty-five seconds. Fans wait in a fair queue with signed passes, so nobody jumps the line; this fan waits their turn, is let in, and pays. When provider A fails, the dashboard flags it and payments move to provider B on their own; in our full production rehearsal, ninety-seven percent of the orders where Pay was pressed still went through. Bots get flagged; real fans don't. And when a fan buys through an influencer's link and code, the organiser's leaderboard moves within a second.
 
 ## Act 3: the fan's night
 
