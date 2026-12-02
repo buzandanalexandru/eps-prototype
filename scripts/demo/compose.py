@@ -86,9 +86,9 @@ S("02-act2",
 L = a2["dashboard"]; dashlen = (a2["truth"] + 4 - L) / 4
 # The phone: a fan on Promenada's real sale goes through the waiting room, is let in and pays at the
 # simulated provider (act2-buy), sped up to fill the dashboard segment.
-b = M["act2-buy"]; bsp = (b["end"] - b["start"]) / dashlen
+b = M["act2-buy"]; bsp = max(1.0, (b["end"] - b["start"]) / dashlen)  # real time when it fits; the last frame (the paid ticket) holds
 S("02-act2", segment("02b-run", dashlen, split_desk_phone(dict(src="act2", ss=L, speed=4), dict(src="act2-buy", ss=b["start"], speed=bsp)),
-          [label("Live dashboard · simulated run · 4x speed", 30), label(f"A fan: queue → paid · {bsp:.1f}x", 1300, 60)]))
+          [label("Live dashboard · simulated run · 4x speed", 30), label("A fan: queue → paid" + (f" · {bsp:.1f}x" if bsp > 1 else " · real time"), 1300, 60)]))
 ps, pf = M["promoter-studio"], M["promoter-fan"]
 off = pf["t0"] - ps["t0"]; ln = (pf["end"] - pf["start"]) / 1.5
 S("02-act2", segment("02c-promoter", ln, split_desk_phone(dict(src="promoter-studio", ss=pf["start"] + off, speed=1.5), dict(src="promoter-fan", ss=pf["start"], speed=1.5)),
